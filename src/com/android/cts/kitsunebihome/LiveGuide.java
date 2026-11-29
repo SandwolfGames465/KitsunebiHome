@@ -103,9 +103,9 @@ class LiveGuide {
     for (int i = 0; i < chs.size(); i++) { uris[i] = chs.get(i).url; titles[i] = chs.get(i).name; subs[i] = LiveData.nowNextText(chs.get(i).id); }
     for (int i = 0; i < chs.size(); i++) {
       final int ix = i; final LiveData.Channel ch = chs.get(i);
-      LinearLayout cc = new LinearLayout(a); cc.setGravity(Gravity.CENTER_VERTICAL); cc.setPadding(a.dp(4), 0, a.dp(4), 0); cc.setFocusable(true); cc.setClickable(true); cc.setBackground(a.focusBg(0xfff7f7f7));
+      LinearLayout cc = new LinearLayout(a); cc.setGravity(Gravity.CENTER_VERTICAL); cc.setPadding(a.dp(4), 0, a.dp(4), 0); cc.setFocusable(true); cc.setClickable(true); cc.setBackground(a.focusBg(0xff0B2A5B));
       ImageView iv = new ImageView(a); cc.addView(iv, new LinearLayout.LayoutParams(a.dp(36), a.dp(36))); loadLogo(a, ch.logo, iv);
-      TextView nm = new TextView(a); nm.setText((fav.contains(ch.id) ? "\u2605 " : "") + ch.name); nm.setTextColor(0xff222222); nm.setMaxLines(2); nm.setEllipsize(TextUtils.TruncateAt.END); nm.setTextSize(a.land ? 15 : 12); nm.setPadding(a.dp(4), 0, 0, 0); cc.addView(nm);
+      TextView nm = new TextView(a); nm.setText((fav.contains(ch.id) ? "\u2605 " : "") + ch.name); nm.setTextColor(0xffffffff); nm.setMaxLines(2); nm.setEllipsize(TextUtils.TruncateAt.END); nm.setTextSize(a.land ? 15 : 12); nm.setPadding(a.dp(4), 0, 0, 0); cc.addView(nm);
       View.OnClickListener play = new View.OnClickListener() { public void onClick(View v) { Intent in = new Intent(a, PlayerActivity.class); in.putExtra("uris", uris); in.putExtra("titles", titles); in.putExtra("subs", subs); in.putExtra("index", ix); in.putExtra("live", true); a.startActivity(in); }};
       View.OnLongClickListener favl = new View.OnLongClickListener() { public boolean onLongClick(View v) {
         boolean on = LiveData.toggleFav(a, ch.id); Toast.makeText(a, on ? "Added to favorites" : "Removed from favorites", Toast.LENGTH_SHORT).show();
