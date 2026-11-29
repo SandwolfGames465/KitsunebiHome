@@ -315,10 +315,11 @@ public class MainActivity extends Activity {
     List<ApplicationInfo> l = new ArrayList<ApplicationInfo>();
     for (String pk : favApps()) { try { l.add(getPackageManager().getApplicationInfo(pk, 0)); } catch (Exception e) {} }
     if (l.size() > 0) p.addView(grid(l, true), new LinearLayout.LayoutParams(-1, 0, 1.4f));
-    // dock: row 1 always, row 2 slides up
+    // Dock grows upward, revealing row 2 below the always-visible row 1.
+    if (dockAnimator != null) { dockAnimator.cancel(); dockAnimator = null; }
     dockOpen = false;
     DockBox d = new DockBox(this); d.setOrientation(LinearLayout.VERTICAL); d.setBackgroundColor(0x11000000);
-    GridLayout g1 = new GridLayout(this); g1.setColumnCount(5); g1.setRowCount(1);
+    final GridLayout g1 = new GridLayout(this); g1.setColumnCount(5); g1.setRowCount(1);
     final GridLayout g2 = new GridLayout(this); g2.setColumnCount(5); g2.setRowCount(1);
     List<String> dock = Arrays.asList(sp.getString("dock", "").split(","));
     for (int i = 0; i < 10; i++) {
@@ -328,35 +329,63 @@ public class MainActivity extends Activity {
       c = a != null ? cell(a, 0) : emptyDock(i);
       GridLayout.LayoutParams lp = new GridLayout.LayoutParams(GridLayout.spec(0), GridLayout.spec(i % 5, 1f));
       lp.width = 0;
+      final int column = i % 5;
       if (i < 5) {
         c.setOnKeyListener(new View.OnKeyListener() { public boolean onKey(View v, int k, KeyEvent e) {
-          if (e.getAction() == KeyEvent.ACTION_DOWN && k == KeyEvent.KEYCODE_DPAD_UP && !dockOpen) { setDock(true); return true; } return false; }});
+          if (k == KeyEvent.KEYCODE_DPAD_DOWN) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN) { setDock(true); g2.getChildAt(column).requestFocus(); }
+            return true;
+          } return false; }});
         g1.addView(c, lp);
       } else {
         c.setOnKeyListener(new View.OnKeyListener() { public boolean onKey(View v, int k, KeyEvent e) {
-          if (e.getAction() == KeyEvent.ACTION_DOWN && k == KeyEvent.KEYCODE_DPAD_DOWN && dockOpen) { setDock(false); return true; } return false; }});
+          if (k == KeyEvent.KEYCODE_DPAD_UP) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN) { g1.getChildAt(column).requestFocus(); setDock(false); }
+            return true;
+          } return false; }});
         g2.addView(c, lp);
       }
     }
-    dockRow2 = g2; g2.setVisibility(View.GONE);
-    d.addView(g2, new LinearLayout.LayoutParams(-1, 0));
+    dockRow1 = g1; dockRow2 = g2; g2.setVisibility(View.GONE);
     d.addView(g1, new LinearLayout.LayoutParams(-1, -2));
+    d.addView(g2, new LinearLayout.LayoutParams(-1, 0));
     p.addView(d, new LinearLayout.LayoutParams(-1, -2));
     return p;
   }
 
-  boolean dockOpen; View dockRow2;
+  boolean dockOpen; GridLayout dockRow1, dockRow2;
+  android.animation.ValueAnimator dockAnimator;
   void setDock(final boolean open) {
-    final View r = dockRow2; if (r == null || open == dockOpen) return;
+    final GridLayout r = dockRow2; if (r == null || open == dockOpen) return;
+    if (dockAnimator != null) { dockAnimator.cancel(); dockAnimator = null; }
     dockOpen = open;
-    r.measure(View.MeasureSpec.makeMeasureSpec(getResources().getDisplayMetrics().widthPixels, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+    int start = r.getVisibility() == View.GONE ? 0 : r.getHeight();
+    if (!open) {
+      View focused = r.findFocus();
+      if (focused != null && dockRow1 != null) {
+        while (focused.getParent() != r && focused.getParent() instanceof View) focused = (View) focused.getParent();
+        int column = Math.max(0, r.indexOfChild(focused));
+        dockRow1.getChildAt(Math.min(column, dockRow1.getChildCount() - 1)).requestFocus();
+      }
+    }
+    int width = ((View) r.getParent()).getWidth();
+    if (width <= 0) width = getResources().getDisplayMetrics().widthPixels;
+    r.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
     int full = r.getMeasuredHeight();
     if (open) r.setVisibility(View.VISIBLE);
-    android.animation.ValueAnimator an = android.animation.ValueAnimator.ofInt(open ? 0 : full, open ? full : 0); an.setDuration(220);
+    final android.animation.ValueAnimator an = android.animation.ValueAnimator.ofInt(start, open ? full : 0); an.setDuration(220);
+    dockAnimator = an;
     an.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() { public void onAnimationUpdate(android.animation.ValueAnimator va) {
       ViewGroup.LayoutParams lp = r.getLayoutParams(); lp.height = (Integer) va.getAnimatedValue(); r.setLayoutParams(lp); }});
-    an.addListener(new android.animation.AnimatorListenerAdapter() { public void onAnimationEnd(android.animation.Animator x) {
-      if (!open) r.setVisibility(View.GONE); else if (r instanceof ViewGroup && ((ViewGroup) r).getChildCount() > 0) ((ViewGroup) r).getChildAt(0).requestFocus(); }});
+    an.addListener(new android.animation.AnimatorListenerAdapter() {
+      boolean cancelled;
+      @Override public void onAnimationCancel(android.animation.Animator x) { cancelled = true; }
+      @Override public void onAnimationEnd(android.animation.Animator x) {
+        if (cancelled || dockAnimator != an) return;
+        dockAnimator = null;
+        if (!open) r.setVisibility(View.GONE);
+      }
+    });
     an.start();
   }
   class DockBox extends LinearLayout {
@@ -364,15 +393,15 @@ public class MainActivity extends Activity {
     DockBox(Context c) { super(c); }
     @Override public boolean onInterceptTouchEvent(MotionEvent e) {
       int a = e.getActionMasked();
-      if (a == MotionEvent.ACTION_DOWN) { y0 = e.getY(); drag = false; }
-      else if (a == MotionEvent.ACTION_MOVE && Math.abs(e.getY() - y0) > dp(14)) { drag = true; return true; }
+      if (a == MotionEvent.ACTION_DOWN) { y0 = e.getRawY(); drag = false; }
+      else if (a == MotionEvent.ACTION_MOVE && Math.abs(e.getRawY() - y0) > dp(14)) { drag = true; return true; }
       return false;
     }
     @Override public boolean onTouchEvent(MotionEvent e) {
       int a = e.getActionMasked();
       if (a == MotionEvent.ACTION_DOWN) return true;
       if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-        float dy = e.getY() - y0;
+        float dy = e.getRawY() - y0;
         if (dy < -dp(20)) setDock(true); else if (dy > dp(20)) setDock(false);
         return true;
       }
