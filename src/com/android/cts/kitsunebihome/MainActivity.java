@@ -105,14 +105,14 @@ public class MainActivity extends Activity {
     // search bar
     TextView search = new TextView(this);
     search.setText("  Search Device, Web...");
-    search.setTextColor(0xffffffff); shadow(search); search.setTextSize(land ? 18 : 16);
+    search.setTextColor(0xffffffff); shadow(search); search.setTextSize(16);
     search.setGravity(Gravity.CENTER_VERTICAL);
     search.setBackground(focusBg(0x66000000)); search.setFocusable(true); search.setClickable(true);
     search.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { openSearch(); }});
     LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, dp(land ? 56 : 44));
     sl.setMargins(dp(16), dp(10), dp(16), dp(6));
     LinearLayout sr = new LinearLayout(this); sr.setGravity(Gravity.CENTER_VERTICAL);
-    sl = new LinearLayout.LayoutParams(0, dp(land ? 56 : 44), 1); sl.setMargins(0, 0, dp(4), 0); sr.addView(searchSlot(search), sl);
+    sl = new LinearLayout.LayoutParams(0, dp(48), 1); sl.setMargins(0, 0, dp(4), 0); sr.addView(searchSlot(search), sl);
     sr.addView(iconBtn("Library", new View.OnClickListener() { public void onClick(View v) { select("apps"); }}));
     sr.addView(iconBtn("Shop", new View.OnClickListener() { public void onClick(View v) { getMore(); }}));
     LinearLayout.LayoutParams srl = new LinearLayout.LayoutParams(-1, -2); srl.setMargins(dp(16), dp(10), dp(8), dp(6)); root.addView(sr, srl);
@@ -224,7 +224,7 @@ public class MainActivity extends Activity {
 
   View recoPage() {
     LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setPadding(dp(16), dp(12), dp(16), dp(12));
-    if (!sp.getBoolean("recoEnabled", false)) { TextView t = new TextView(this); t.setText("Recommendations are disabled. Add the tab from + to enable."); l.addView(t); return l; }
+    if (!sp.getBoolean("recoEnabled", false)) { TextView t = new TextView(this); t.setTextColor(0xffffffff); shadow(t); t.setText("Recommendations are disabled. Add the tab from + to enable."); l.addView(t); return l; }
     boolean any = false;
     if (!RecoListener.enabled(this)) {
       TextView t = new TextView(this); t.setText("Grant notification access to show legacy recommendations (tap here)."); t.setTextColor(ORANGE); t.setFocusable(true); t.setBackground(focusBg(0)); t.setPadding(dp(8), dp(8), dp(8), dp(8));
@@ -257,7 +257,7 @@ public class MainActivity extends Activity {
         }
       }
     }
-    if (!any) { TextView t = new TextView(this); t.setText("No recommendations available on this device."); l.addView(t); }
+    if (!any) { TextView t = new TextView(this); t.setTextColor(0xffffffff); shadow(t); t.setText("No recommendations available on this device."); l.addView(t); }
     ScrollView s = new ScrollView(this); s.addView(l); return s;
   }
 
