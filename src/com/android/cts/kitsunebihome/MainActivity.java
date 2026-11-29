@@ -1,0 +1,618 @@
+package com.android.cts.kitsunebihome;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.appwidget.*;
+import android.content.*;
+import android.content.pm.*;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.hardware.input.InputManager;
+import android.net.Uri;
+import android.net.TrafficStats;
+import android.os.*;
+import android.provider.Settings;
+import android.view.*;
+import android.widget.*;
+import java.io.*;
+import java.util.*;
+
+public class MainActivity extends Activity {
+  static final int ORANGE = 0xffff9900, DARK = 0xff232f3e, GRAY = 0xffe3e6e6;
+  SharedPreferences sp;
+  LinearLayout root, tabRow, content, hint;
+  String cur = "home";
+  List<String> tabs = new ArrayList<String>();
+  List<ApplicationInfo> allApps = new ArrayList<ApplicationInfo>();
+  Set<String> gameSet = new HashSet<String>();
+  AppWidgetHost host; AppWidgetManager awm;
+  Handler h = new Handler(Looper.getMainLooper());
+  Runnable dataTick; long lastBytes, lastT; int interval = 3000;
+  boolean land;
+
+  int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+  @Override protected void onCreate(Bundle b) {
+    super.onCreate(b);
+    sp = getSharedPreferences("k", 0);
+    awm = AppWidgetManager.getInstance(this);
+    host = new AppWidgetHost(this, 1024);
+    String t = sp.getString("tabs", "home,books,video,games,apps,music,audiobooks,livetv,widgets");
+    for (String s : t.split(",")) if (s.length() > 0) tabs.add(s);
+    loadGameList();
+    build();
+  }
+
+  void saveTabs() {
+    StringBuilder sb = new StringBuilder();
+    for (String s : tabs) { if (sb.length() > 0) sb.append(','); sb.append(s); }
+    sp.edit().putString("tabs", sb.toString()).apply();
+  }
+
+  void loadGameList() {
+    try {
+      BufferedReader r = new BufferedReader(new InputStreamReader(getAssets().open("games.txt")));
+      String l; while ((l = r.readLine()) != null) if (l.trim().length() > 0) gameSet.add(l.trim());
+      r.close();
+    } catch (Exception e) {}
+  }
+
+  void loadApps() {
+    allApps.clear();
+    Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+    List<ResolveInfo> l = getPackageManager().queryIntentActivities(i, 0);
+    Intent i2 = new Intent(Intent.ACTION_MAIN).addCategory("android.intent.category.LEANBACK_LAUNCHER");
+    l.addAll(getPackageManager().queryIntentActivities(i2, 0));
+    Set<String> seen = new HashSet<String>();
+    for (ResolveInfo r : l) {
+      ApplicationInfo a = r.activityInfo.applicationInfo;
+      if (a.packageName.equals(getPackageName())) continue;
+      if (seen.add(a.packageName)) allApps.add(a);
+    }
+    final PackageManager pm = getPackageManager();
+    Collections.sort(allApps, new Comparator<ApplicationInfo>() {
+      public int compare(ApplicationInfo x, ApplicationInfo y) {
+        return x.loadLabel(pm).toString().compareToIgnoreCase(y.loadLabel(pm).toString());
+      }});
+  }
+
+  boolean isGame(ApplicationInfo a) {
+    String ov = sp.getString("ov_" + a.packageName, null);
+    if (ov != null) return ov.equals("games");
+    if (Build.VERSION.SDK_INT >= 26 && a.category == ApplicationInfo.CATEGORY_GAME) return true;
+    if ((a.flags & ApplicationInfo.FLAG_IS_GAME) != 0) return true;
+    return gameSet.contains(a.packageName);
+  }
+
+  GradientDrawable rr(int c, int r) { GradientDrawable g = new GradientDrawable(); g.setColor(c); g.setCornerRadius(dp(r)); return g; }
+
+  Drawable focusBg(int base) {
+    StateListDrawable s = new StateListDrawable();
+    GradientDrawable f = rr(0x33ff9900, 8); f.setStroke(dp(3), ORANGE);
+    s.addState(new int[]{android.R.attr.state_focused}, f);
+    s.addState(new int[]{android.R.attr.state_pressed}, rr(0x22000000, 8));
+    s.addState(new int[]{}, rr(base, 8));
+    return s;
+  }
+
+  void build() {
+    land = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+    root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
+    root.setBackgroundColor(0xfff5f5f5);
+    root.setFitsSystemWindows(true);
+    // search bar
+    TextView search = new TextView(this);
+    search.setText("  Search Device, Web...");
+    search.setTextColor(0xff666666); search.setTextSize(land ? 18 : 16);
+    search.setGravity(Gravity.CENTER_VERTICAL);
+    search.setBackground(focusBg(GRAY)); search.setFocusable(true); search.setClickable(true);
+    search.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { openSearch(); }});
+    LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, dp(land ? 56 : 44));
+    sl.setMargins(dp(16), dp(10), dp(16), dp(6));
+    root.addView(search, sl);
+    // tab row
+    LinearLayout tr = new LinearLayout(this); tr.setOrientation(LinearLayout.HORIZONTAL);
+    tr.setGravity(Gravity.CENTER_VERTICAL);
+    HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false);
+    tabRow = new LinearLayout(this); hs.addView(tabRow);
+    tr.addView(hs, new LinearLayout.LayoutParams(0, -2, 1));
+    tr.addView(iconBtn("Library", new View.OnClickListener() { public void onClick(View v) { select("apps"); }}));
+    tr.addView(iconBtn("Shop", new View.OnClickListener() { public void onClick(View v) { getMore(); }}));
+    root.addView(tr, new LinearLayout.LayoutParams(-1, -2));
+    content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL);
+    root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
+    hint = new LinearLayout(this); hint.setBackgroundColor(DARK);
+    root.addView(hint, new LinearLayout.LayoutParams(-1, -2));
+    setContentView(root);
+    refreshTabs(); select(cur); updateHint();
+  }
+
+  View iconBtn(String label, View.OnClickListener c) {
+    TextView t = new TextView(this); t.setText(label); t.setTextSize(land ? 16 : 13); t.setTextColor(0xff444444);
+    t.setPadding(dp(12), dp(8), dp(12), dp(8)); t.setBackground(focusBg(0)); t.setFocusable(true); t.setOnClickListener(c);
+    return t;
+  }
+
+  String tabName(String id) {
+    if (id.startsWith("w:")) return "Widget";
+    if (id.equals("audiobooks")) return "Audiobooks"; if (id.equals("livetv")) return "Live TV";
+    return id.substring(0, 1).toUpperCase() + id.substring(1);
+  }
+
+  void refreshTabs() {
+    tabRow.removeAllViews();
+    for (final String id : tabs) {
+      TextView t = new TextView(this);
+      t.setText(tabName(id)); t.setTextSize(land ? 20 : 16);
+      boolean on = id.equals(cur);
+      t.setTextColor(on ? ORANGE : 0xff333333); t.setTypeface(null, on ? Typeface.BOLD : Typeface.NORMAL);
+      t.setPadding(dp(14), dp(10), dp(14), dp(8));
+      t.setBackground(on ? new LayerDrawable(new Drawable[]{focusBg(0), underline()}) : focusBg(0));
+      t.setFocusable(true); t.setClickable(true);
+      t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { select(id); }});
+      t.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { tabMenu(id); return true; }});
+      tabRow.addView(t);
+    }
+    TextView plus = new TextView(this); plus.setText("+"); plus.setTextSize(22); plus.setPadding(dp(14), dp(6), dp(14), dp(6));
+    plus.setFocusable(true); plus.setBackground(focusBg(0));
+    plus.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { addTab(); }});
+    tabRow.addView(plus);
+  }
+
+  Drawable underline() {
+    GradientDrawable g = new GradientDrawable(); g.setColor(ORANGE);
+    LayerDrawable l = new LayerDrawable(new Drawable[]{g});
+    l.setLayerInset(0, dp(8), 0, dp(8), 0);
+    // draw only bottom 3dp: wrap in gravity clip
+    ClipDrawable c = new ClipDrawable(l, Gravity.BOTTOM, ClipDrawable.VERTICAL); c.setLevel(1000);
+    return new BottomLine();
+  }
+
+  class BottomLine extends Drawable {
+    Paint p = new Paint(); { p.setColor(ORANGE); }
+    public void draw(Canvas c) { Rect r = getBounds(); c.drawRect(r.left + dp(8), r.bottom - dp(3), r.right - dp(8), r.bottom, p); }
+    public void setAlpha(int a) {} public void setColorFilter(ColorFilter f) {}
+    public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+  }
+
+  void tabMenu(final String id) {
+    final String[] o = {"Move left", "Move right", "Remove tab"};
+    new AlertDialog.Builder(this).setTitle(tabName(id)).setItems(o, new DialogInterface.OnClickListener() {
+      public void onClick(DialogInterface d, int w) {
+        int i = tabs.indexOf(id);
+        if (w == 0 && i > 0) Collections.swap(tabs, i, i - 1);
+        if (w == 1 && i < tabs.size() - 1) Collections.swap(tabs, i, i + 1);
+        if (w == 2 && !id.equals("home")) { tabs.remove(id); if (id.equals("recommendations")) sp.edit().putBoolean("recoEnabled", false).apply(); if (cur.equals(id)) cur = "home"; }
+        saveTabs(); refreshTabs(); select(cur);
+      }}).show();
+  }
+
+  void addTab() {
+    final List<String> avail = new ArrayList<String>();
+    for (String s : new String[]{"books", "video", "games", "apps", "music", "audiobooks", "livetv", "widgets", "recommendations"}) if (!tabs.contains(s)) avail.add(s);
+    avail.add("(fullscreen widget page)");
+    new AlertDialog.Builder(this).setTitle("Add tab").setItems(avail.toArray(new String[0]), new DialogInterface.OnClickListener() {
+      public void onClick(DialogInterface d, int w) {
+        String s = avail.get(w);
+        if (w == avail.size() - 1) { pickWidget(true); return; }
+        if (s.equals("recommendations")) sp.edit().putBoolean("recoEnabled", true).apply();
+        tabs.add(s); saveTabs(); refreshTabs();
+      }}).show();
+  }
+
+  void select(String id) {
+    cur = id; refreshTabs(); content.removeAllViews(); stopTick();
+    View v;
+    if (id.equals("home")) v = homePage();
+    else if (id.equals("apps")) v = appsPage(false);
+    else if (id.equals("games")) v = appsPage(true);
+    else if (id.equals("widgets")) v = widgetsPage();
+    else if (id.equals("recommendations")) v = recoPage();
+    else if (id.startsWith("w:")) v = widgetFull(Integer.parseInt(id.substring(2)));
+    else v = stub(id);
+    content.addView(v, new LinearLayout.LayoutParams(-1, -1));
+  }
+
+  View recoPage() {
+    LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setPadding(dp(16), dp(12), dp(16), dp(12));
+    if (!sp.getBoolean("recoEnabled", false)) { TextView t = new TextView(this); t.setText("Recommendations are disabled. Add the tab from + to enable."); l.addView(t); return l; }
+    boolean any = false;
+    if (!RecoListener.enabled(this)) {
+      TextView t = new TextView(this); t.setText("Grant notification access to show legacy recommendations (tap here)."); t.setTextColor(ORANGE); t.setFocusable(true); t.setBackground(focusBg(0)); t.setPadding(dp(8), dp(8), dp(8), dp(8));
+      t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { try { startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); } catch (Exception e) { Toast.makeText(MainActivity.this, "Unavailable on this device", Toast.LENGTH_SHORT).show(); } }});
+      l.addView(t);
+    }
+    for (final RecoListener.Item it : RecoListener.items) { any = true;
+      TextView t = new TextView(this); t.setText(it.title + (it.text.length() > 0 ? "\n" + it.text : "")); t.setTextSize(land ? 18 : 15); t.setPadding(dp(10), dp(10), dp(10), dp(10)); t.setFocusable(true); t.setClickable(true); t.setBackground(focusBg(0xffffffff));
+      t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { try { if (it.pi != null) it.pi.send(); } catch (Exception e) {} }});
+      l.addView(t); }
+    if (Build.VERSION.SDK_INT >= 26) {
+      if (checkSelfPermission("android.permission.READ_TV_LISTINGS") != PackageManager.PERMISSION_GRANTED) {
+        requestPermissions(new String[]{"android.permission.READ_TV_LISTINGS"}, 7);
+      } else {
+        Uri[] us = {android.media.tv.TvContract.WatchNextPrograms.CONTENT_URI, android.media.tv.TvContract.PreviewPrograms.CONTENT_URI};
+        String[] lab = {"Watch Next: ", "Preview: "};
+        for (int k = 0; k < us.length; k++) {
+          android.database.Cursor c = null;
+          try {
+            c = getContentResolver().query(us[k], new String[]{"_id", "title", "intent_uri"}, null, null, null);
+            int n = 0;
+            while (c != null && c.moveToNext() && n++ < 40) {
+              any = true; final String iu = c.getString(2); String ti = c.getString(1);
+              TextView t = new TextView(this); t.setText(lab[k] + (ti == null ? "(untitled)" : ti)); t.setTextSize(land ? 18 : 15); t.setPadding(dp(10), dp(10), dp(10), dp(10)); t.setFocusable(true); t.setClickable(true); t.setBackground(focusBg(0xffffffff));
+              t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { try { if (iu != null) startActivity(Intent.parseUri(iu, Intent.URI_INTENT_SCHEME)); } catch (Exception x) {} }});
+              l.addView(t);
+            }
+          } catch (Throwable x) { /* provider or permission missing: skip silently */ }
+          finally { if (c != null) c.close(); }
+        }
+      }
+    }
+    if (!any) { TextView t = new TextView(this); t.setText("No recommendations available on this device."); l.addView(t); }
+    ScrollView s = new ScrollView(this); s.addView(l); return s;
+  }
+
+  View stub(String id) {
+    TextView t = new TextView(this); t.setGravity(Gravity.CENTER); t.setTextSize(18); t.setPadding(dp(24), dp(24), dp(24), dp(24));
+    String m = id.equals("books") ? "Books (ePUB reader): not implemented yet."
+      : id.equals("livetv") ? "Live TV: not implemented yet.\nPlanned: exactly 3 M3U/M3U8 slots + XMLTV, libVLC."
+      : tabName(id) + ": media playback via libVLC is not implemented yet (stub).";
+    t.setText(m); return t;
+  }
+
+  int cols() {
+    int w = getResources().getDisplayMetrics().widthPixels / dp(104);
+    return Math.max(3, Math.min(w, 12));
+  }
+
+  View homePage() {
+    loadApps();
+    LinearLayout p = new LinearLayout(this); p.setOrientation(LinearLayout.VERTICAL);
+    // widgets above icons
+    LinearLayout wl = new LinearLayout(this); wl.setOrientation(LinearLayout.VERTICAL); wl.setPadding(dp(12), 0, dp(12), 0);
+    wl.addView(dataWidget());
+    for (int id : intList("homew")) { View v = hostView(id); if (v != null) wl.addView(v, new LinearLayout.LayoutParams(-1, dp(110))); }
+    TextView add = new TextView(this); add.setText("+ Add widget"); add.setPadding(dp(8), dp(6), dp(8), dp(6)); add.setFocusable(true); add.setBackground(focusBg(0));
+    add.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { pickWidget(false); }});
+    wl.addView(add);
+    ScrollView ws = new ScrollView(this); ws.addView(wl);
+    p.addView(ws, new LinearLayout.LayoutParams(-1, 0, 0.9f));
+    // recents
+    HorizontalScrollView rs = new HorizontalScrollView(this); rs.setHorizontalScrollBarEnabled(false);
+    LinearLayout rl = new LinearLayout(this); rs.addView(rl);
+    List<String> rec = recents(); int n = 0;
+    for (String pkg : rec) { try { ApplicationInfo a = getPackageManager().getApplicationInfo(pkg, 0); rl.addView(cell(a, dp(84))); } catch (Exception e) {} }
+    p.addView(rs, new LinearLayout.LayoutParams(-1, -2));
+    // grid: non-hidden apps
+    List<ApplicationInfo> l = new ArrayList<ApplicationInfo>();
+    boolean hideG = sp.getBoolean("hideGames", false);
+    for (ApplicationInfo a : allApps) if (!(hideG && isGame(a))) l.add(a);
+    p.addView(grid(l), new LinearLayout.LayoutParams(-1, 0, 1.4f));
+    // dock 2x5
+    GridLayout d = new GridLayout(this); d.setColumnCount(5); d.setRowCount(2);
+    d.setBackgroundColor(0x11000000);
+    List<String> dock = Arrays.asList(sp.getString("dock", "").split(","));
+    for (int i = 0; i < 10; i++) {
+      View c; String pk = i < dock.size() ? dock.get(i) : "";
+      ApplicationInfo a = null;
+      try { if (pk.length() > 0) a = getPackageManager().getApplicationInfo(pk, 0); } catch (Exception e) {}
+      c = a != null ? cell(a, 0) : emptyDock(i);
+      GridLayout.LayoutParams lp = new GridLayout.LayoutParams(GridLayout.spec(i / 5), GridLayout.spec(i % 5, 1f));
+      lp.width = 0; d.addView(c, lp);
+    }
+    p.addView(d, new LinearLayout.LayoutParams(-1, -2));
+    return p;
+  }
+
+  View emptyDock(final int slot) {
+    TextView t = new TextView(this); t.setText("+"); t.setGravity(Gravity.CENTER); t.setTextColor(0x55000000); t.setTextSize(22);
+    t.setMinHeight(dp(56)); t.setFocusable(true); t.setBackground(focusBg(0));
+    t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { pickDock(slot); }});
+    return t;
+  }
+
+  void pickDock(final int slot) {
+    loadApps(); final PackageManager pm = getPackageManager();
+    String[] names = new String[allApps.size()];
+    for (int i = 0; i < names.length; i++) names[i] = allApps.get(i).loadLabel(pm).toString();
+    new AlertDialog.Builder(this).setTitle("Dock slot " + (slot + 1)).setItems(names, new DialogInterface.OnClickListener() {
+      public void onClick(DialogInterface d, int w) {
+        String[] cur2 = new String[10]; String[] old = sp.getString("dock", "").split(",");
+        for (int i = 0; i < 10; i++) cur2[i] = i < old.length ? old[i] : "";
+        cur2[slot] = allApps.get(w).packageName;
+        sp.edit().putString("dock", TextUtils_join(cur2)).apply(); select(cur);
+      }}).show();
+  }
+  static String TextUtils_join(String[] a) { StringBuilder sb = new StringBuilder(); for (int i = 0; i < a.length; i++) { if (i > 0) sb.append(','); sb.append(a[i]); } return sb.toString(); }
+
+  List<String> recents() { List<String> l = new ArrayList<String>(); for (String s : sp.getString("recents", "").split(",")) if (s.length() > 0) l.add(s); return l; }
+  void pushRecent(String pkg) {
+    List<String> l = recents(); l.remove(pkg); l.add(0, pkg); while (l.size() > 8) l.remove(l.size() - 1);
+    sp.edit().putString("recents", TextUtils_join(l.toArray(new String[0]))).apply();
+  }
+
+  List<Integer> intList(String key) { List<Integer> l = new ArrayList<Integer>(); for (String s : sp.getString(key, "").split(",")) if (s.length() > 0) l.add(Integer.parseInt(s)); return l; }
+  void addInt(String key, int v) { String o = sp.getString(key, ""); sp.edit().putString(key, o.length() == 0 ? "" + v : o + "," + v).apply(); }
+
+  View cell(final ApplicationInfo a, int w) {
+    PackageManager pm = getPackageManager();
+    LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setGravity(Gravity.CENTER_HORIZONTAL);
+    c.setPadding(dp(4), dp(6), dp(4), dp(6)); c.setFocusable(true); c.setClickable(true); c.setBackground(focusBg(0));
+    ImageView iv = new ImageView(this); iv.setImageDrawable(a.loadIcon(pm));
+    int s = dp(land ? 56 : 48); c.addView(iv, new LinearLayout.LayoutParams(s, s));
+    TextView t = new TextView(this); t.setText(a.loadLabel(pm)); t.setTextSize(land ? 14 : 12); t.setMaxLines(1); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    t.setGravity(Gravity.CENTER); c.addView(t, new LinearLayout.LayoutParams(-1, -2));
+    if (w > 0) c.setLayoutParams(new LinearLayout.LayoutParams(w, -2));
+    c.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { launch(a.packageName); }});
+    c.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { itemMenu(a); return true; }});
+    return c;
+  }
+
+  void launch(String pkg) {
+    Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+    if (i == null) i = getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
+    if (i != null) { pushRecent(pkg); startActivity(i); }
+  }
+
+  void itemMenu(final ApplicationInfo a) {
+    final boolean g = isGame(a);
+    String[] o = {g ? "Move to Apps" : "Move to Games", "Pin to Home dock", "Add to folder...", "App info", "Uninstall"};
+    new AlertDialog.Builder(this).setTitle(a.loadLabel(getPackageManager())).setItems(o, new DialogInterface.OnClickListener() {
+      public void onClick(DialogInterface d, int w) {
+        if (w == 0) { sp.edit().putString("ov_" + a.packageName, g ? "apps" : "games").apply(); reportPrompt(a, g ? "apps" : "games"); select(cur); }
+        if (w == 1) { String[] c = new String[10]; String[] old = sp.getString("dock", "").split(","); int slot = -1;
+          for (int i = 0; i < 10; i++) { c[i] = i < old.length ? old[i] : ""; if (slot < 0 && c[i].length() == 0) slot = i; }
+          if (slot >= 0) { c[slot] = a.packageName; sp.edit().putString("dock", TextUtils_join(c)).apply(); } select(cur); }
+        if (w == 2) folderPick(a);
+        if (w == 3) startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.packageName)));
+        if (w == 4) startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.packageName)));
+      }}).show();
+  }
+
+  void reportPrompt(final ApplicationInfo a, final String cat) {
+    if (sp.getInt("reportAsked_" + a.packageName, 0) == 1) return;
+    new AlertDialog.Builder(this).setTitle("Report incorrect categories to developer?")
+      .setMessage("This sends only the package name, app name, icon, and the category you chose. No device or account identifiers. Endpoint is configurable (currently a stub: nothing is sent).")
+      .setPositiveButton("Report", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+        Toast.makeText(MainActivity.this, "Report stub: not sent (no endpoint configured)", Toast.LENGTH_LONG).show(); }})
+      .setNegativeButton("No thanks", null).show();
+    sp.edit().putInt("reportAsked_" + a.packageName, 1).apply();
+  }
+
+  // Folders: name -> list of packages, stored as f_<name>
+  Set<String> folderNames() { return new TreeSet<String>(sp.getStringSet("folders", new HashSet<String>())); }
+  List<String> folderApps(String n) { List<String> l = new ArrayList<String>(); for (String s : sp.getString("f_" + n, "").split(",")) if (s.length() > 0) l.add(s); return l; }
+  void folderPick(final ApplicationInfo a) {
+    final List<String> n = new ArrayList<String>(folderNames()); n.add("(new folder)");
+    new AlertDialog.Builder(this).setTitle("Folder").setItems(n.toArray(new String[0]), new DialogInterface.OnClickListener() {
+      public void onClick(DialogInterface d, int w) {
+        if (w == n.size() - 1) {
+          final EditText e = new EditText(MainActivity.this);
+          new AlertDialog.Builder(MainActivity.this).setTitle("Folder name").setView(e).setPositiveButton("OK", new DialogInterface.OnClickListener() {
+            public void onClick(DialogInterface d2, int w2) { String nm = e.getText().toString().trim().replace(",", ""); if (nm.length() > 0) addToFolder(nm, a.packageName); }}).show();
+        } else addToFolder(n.get(w), a.packageName);
+      }}).show();
+  }
+  void addToFolder(String n, String pkg) {
+    Set<String> f = new HashSet<String>(folderNames()); f.add(n);
+    for (String fn : f) { List<String> l = folderApps(fn); if (l.remove(pkg)) sp.edit().putString("f_" + fn, TextUtils_join(l.toArray(new String[0]))).apply(); }
+    List<String> l = folderApps(n); l.add(pkg);
+    sp.edit().putStringSet("folders", f).putString("f_" + n, TextUtils_join(l.toArray(new String[0]))).apply(); select(cur);
+  }
+  View folderCell(final String n) {
+    TextView t = new TextView(this); t.setText("\uD83D\uDCC1 " + n + " (" + folderApps(n).size() + ")"); t.setTextSize(land ? 18 : 15);
+    t.setPadding(dp(14), dp(12), dp(14), dp(12)); t.setFocusable(true); t.setClickable(true); t.setBackground(focusBg(0xffdddddd));
+    t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { openFolder = n; select(cur); }});
+    t.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) {
+      Set<String> pn = new HashSet<String>(sp.getStringSet("pinnedFolders", new HashSet<String>()));
+      if (!pn.add(n)) pn.remove(n); sp.edit().putStringSet("pinnedFolders", pn).apply();
+      Toast.makeText(MainActivity.this, pn.contains(n) ? "Folder pinned to Home" : "Folder unpinned", Toast.LENGTH_SHORT).show(); return true; }});
+    return t;
+  }
+  String openFolder = null;
+
+  View grid(List<ApplicationInfo> l) {
+    GridView g = new GridView(this); g.setNumColumns(cols()); g.setSelector(new ColorDrawable(0)); g.setPadding(dp(8), dp(4), dp(8), dp(4));
+    final List<ApplicationInfo> ll = l;
+    g.setAdapter(new BaseAdapter() {
+      public int getCount() { return ll.size(); }
+      public Object getItem(int i) { return ll.get(i); }
+      public long getItemId(int i) { return i; }
+      public View getView(int i, View cv, ViewGroup p) { return cell(ll.get(i), 0); }
+    });
+    return g;
+  }
+
+  View appsPage(boolean games) {
+    loadApps();
+    LinearLayout p = new LinearLayout(this); p.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout top = new LinearLayout(this); top.setPadding(dp(12), dp(4), dp(12), dp(4)); top.setGravity(Gravity.CENTER_VERTICAL);
+    if (games) {
+      final CheckBox cb = new CheckBox(this); cb.setText("Hide Games from Home"); cb.setChecked(sp.getBoolean("hideGames", false));
+      cb.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton b, boolean c) { sp.edit().putBoolean("hideGames", c).apply(); }});
+      top.addView(cb);
+    } else {
+      if (openFolder != null) {
+        TextView back = new TextView(this); back.setText("< " + openFolder); back.setTextSize(18); back.setFocusable(true); back.setBackground(focusBg(0)); back.setPadding(dp(8), dp(8), dp(8), dp(8));
+        back.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { openFolder = null; select(cur); }});
+        top.addView(back);
+      } else {
+        TextView more = new TextView(this); more.setText("Get More Apps"); more.setTextSize(land ? 18 : 15); more.setTextColor(ORANGE); more.setFocusable(true); more.setBackground(focusBg(0)); more.setPadding(dp(10), dp(8), dp(10), dp(8));
+        more.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { getMore(); }});
+        top.addView(more);
+      }
+    }
+    p.addView(top);
+    if (!games && openFolder == null) {
+      for (String n : folderNames()) p.addView(folderCell(n), new LinearLayout.LayoutParams(-1, -2));
+    }
+    List<ApplicationInfo> l = new ArrayList<ApplicationInfo>();
+    Set<String> inFolder = new HashSet<String>();
+    for (String n : folderNames()) inFolder.addAll(folderApps(n));
+    for (ApplicationInfo a : allApps) {
+      if (games) { if (isGame(a)) l.add(a); }
+      else if (openFolder != null) { if (folderApps(openFolder).contains(a.packageName)) l.add(a); }
+      else if (!isGame(a) && !inFolder.contains(a.packageName)) l.add(a);
+    }
+    p.addView(grid(l), new LinearLayout.LayoutParams(-1, 0, 1));
+    return p;
+  }
+
+  void getMore() {
+    String[] pk = {"org.fdroid.fdroid", "com.looker.droidify", "org.fdroid.basic", "com.machiav3lli.fdroid", "in.sunilpaulmathew.izzyondroid", "org.fdroid.fdroid.privileged", "com.aurora.store"};
+    for (String s : pk) { Intent i = getPackageManager().getLaunchIntentForPackage(s); if (i != null) { startActivity(i); return; } }
+    new AlertDialog.Builder(this).setTitle("No F-Droid client found").setMessage("Open f-droid.org to download F-Droid?")
+      .setPositiveButton("Open", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://f-droid.org/"))); } catch (Exception e) { Toast.makeText(MainActivity.this, "No browser", Toast.LENGTH_SHORT).show(); } }})
+      .setNegativeButton("Cancel", null).show();
+  }
+
+  void openSearch() {
+    final EditText e = new EditText(this); e.setSingleLine();
+    new AlertDialog.Builder(this).setTitle("Search").setView(e).setPositiveButton("Go", new DialogInterface.OnClickListener() {
+      public void onClick(DialogInterface d, int w) {
+        String q = e.getText().toString().trim(); if (q.length() == 0) return;
+        loadApps(); PackageManager pm = getPackageManager();
+        for (ApplicationInfo a : allApps) if (a.loadLabel(pm).toString().toLowerCase().contains(q.toLowerCase())) { launch(a.packageName); return; }
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://duckduckgo.com/?q=" + Uri.encode(q)))); } catch (Exception x) {}
+      }}).show();
+  }
+
+  // ---- widgets ----
+  boolean pickFull;
+  View hostView(int id) {
+    AppWidgetProviderInfo info = awm.getAppWidgetInfo(id); if (info == null) return null;
+    AppWidgetHostView v = host.createView(this, id, info); v.setAppWidget(id, info); return v;
+  }
+  void pickWidget(boolean full) {
+    pickFull = full;
+    int id = host.allocateAppWidgetId();
+    Intent i = new Intent(AppWidgetManager.ACTION_APPWIDGET_PICK); i.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+    i.putParcelableArrayListExtra(AppWidgetManager.EXTRA_CUSTOM_INFO, new ArrayList<Parcelable>());
+    i.putParcelableArrayListExtra(AppWidgetManager.EXTRA_CUSTOM_EXTRAS, new ArrayList<Parcelable>());
+    try { startActivityForResult(i, 1); } catch (Exception e) { Toast.makeText(this, "No widget picker on this device", Toast.LENGTH_LONG).show(); }
+  }
+  @Override protected void onActivityResult(int rq, int rs, Intent d) {
+    if (d == null) return;
+    int id = d.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1); if (id < 0) return;
+    if (rs != RESULT_OK) { host.deleteAppWidgetId(id); return; }
+    if (rq == 1) {
+      AppWidgetProviderInfo info = awm.getAppWidgetInfo(id);
+      if (info != null && info.configure != null) {
+        Intent c = new Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE); c.setComponent(info.configure); c.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        try { startActivityForResult(c, 2); return; } catch (Exception e) {}
+      }
+      placeWidget(id);
+    } else if (rq == 2) placeWidget(id);
+  }
+  void placeWidget(int id) {
+    if (pickFull) { tabs.add("w:" + id); saveTabs(); refreshTabs(); }
+    else if (cur.equals("widgets")) addInt("smallw", id); else addInt("homew", id);
+    select(cur);
+  }
+  View widgetFull(int id) { View v = hostView(id); if (v == null) { TextView t = new TextView(this); t.setText("Widget unavailable"); return t; } return v; }
+  View widgetsPage() {
+    LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setPadding(dp(12), dp(8), dp(12), dp(8));
+    l.addView(dataWidget()); l.addView(powerWidget());
+    for (int id : intList("smallw")) { View v = hostView(id); if (v != null) l.addView(v, new LinearLayout.LayoutParams(-1, dp(80))); }
+    TextView add = new TextView(this); add.setText("+ Add 4x1 widget"); add.setPadding(dp(8), dp(10), dp(8), dp(10)); add.setFocusable(true); add.setBackground(focusBg(0));
+    add.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { pickWidget(false); }});
+    l.addView(add);
+    ScrollView s = new ScrollView(this); s.addView(l); return s;
+  }
+
+  TextView dataTv;
+  View dataWidget() {
+    dataTv = new TextView(this); dataTv.setTextSize(land ? 18 : 15); dataTv.setPadding(dp(14), dp(10), dp(14), dp(10));
+    dataTv.setBackground(rr(0xffffffff, 8)); dataTv.setText("Data usage: starting...");
+    lastBytes = TrafficStats.getTotalRxBytes() + TrafficStats.getTotalTxBytes(); lastT = SystemClock.elapsedRealtime(); interval = 3000;
+    startTick(); return dataTv;
+  }
+  void startTick() {
+    stopTick();
+    dataTick = new Runnable() { public void run() {
+      long now = SystemClock.elapsedRealtime(); long b = TrafficStats.getTotalRxBytes() + TrafficStats.getTotalTxBytes();
+      if (dataTv != null && b >= 0 && lastBytes >= 0) {
+        double rate = (b - lastBytes) * 1000.0 / Math.max(1, now - lastT);
+        dataTv.setText(String.format(Locale.US, "Data since boot: %.1f MB   Now: %.1f KB/s", b / 1048576.0, rate / 1024.0));
+        // adaptive: busy -> fast, idle -> back off to 120s
+        if (rate > 50 * 1024) interval = 3000; else interval = Math.min(120000, interval * 2);
+      } else if (dataTv != null) dataTv.setText("Data usage: not supported on this device");
+      lastBytes = b; lastT = now; h.postDelayed(this, interval);
+    }};
+    h.postDelayed(dataTick, interval);
+  }
+  void stopTick() { if (dataTick != null) h.removeCallbacks(dataTick); }
+
+  View powerWidget() {
+    LinearLayout r = new LinearLayout(this); r.setPadding(0, dp(8), 0, dp(8)); r.setBackground(rr(0xff333333, 8));
+    String[][] b = {{"WiFi", Settings.ACTION_WIFI_SETTINGS}, {"BT", Settings.ACTION_BLUETOOTH_SETTINGS}, {"GPS", Settings.ACTION_LOCATION_SOURCE_SETTINGS},
+      {"Data", Settings.ACTION_DATA_ROAMING_SETTINGS}, {"Bright", Settings.ACTION_DISPLAY_SETTINGS}, {"NFC", Settings.ACTION_NFC_SETTINGS}};
+    for (final String[] x : b) {
+      TextView t = new TextView(this); t.setText(x[0]); t.setTextColor(0xffffffff); t.setGravity(Gravity.CENTER); t.setPadding(0, dp(12), 0, dp(12)); t.setFocusable(true); t.setBackground(focusBg(0));
+      t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { toggle(x[0], x[1]); }});
+      r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+    }
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(8);
+    LinearLayout w = new LinearLayout(this); w.addView(r, new LinearLayout.LayoutParams(-1, -2)); w.setLayoutParams(lp); return w;
+  }
+  @SuppressWarnings("deprecation")
+  void toggle(String name, String action) {
+    // Direct toggles only attempted for WiFi/BT where legacy APIs still permit it (old Android / priv-app); otherwise open Settings.
+    try {
+      if (name.equals("WiFi") && Build.VERSION.SDK_INT < 29 && checkSelfPermission_("android.permission.CHANGE_WIFI_STATE")) {
+        android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+        wm.setWifiEnabled(!wm.isWifiEnabled()); return;
+      }
+    } catch (Throwable t) {}
+    try { startActivity(new Intent(action)); } catch (Exception e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
+  }
+  boolean checkSelfPermission_(String p) { return getPackageManager().checkPermission(p, getPackageName()) == PackageManager.PERMISSION_GRANTED; }
+
+  // ---- input / remote ----
+  boolean gamepad() {
+    for (int id : InputDevice.getDeviceIds()) { InputDevice d = InputDevice.getDevice(id); if (d != null && (d.getSources() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) return true; }
+    return false;
+  }
+  String remoteSet() {
+    try {
+      java.io.InputStream in = getAssets().open("remote_profiles.json"); byte[] b = new byte[in.available()]; in.read(b); in.close();
+      org.json.JSONArray a = new org.json.JSONObject(new String(b, "UTF-8")).getJSONArray("profiles");
+      for (int id : InputDevice.getDeviceIds()) {
+        InputDevice d = InputDevice.getDevice(id); if (d == null || d.isVirtual()) continue;
+        for (int i = 0; i < a.length(); i++) { org.json.JSONObject p = a.getJSONObject(i);
+          org.json.JSONArray vs = p.getJSONArray("vendorIds"); for (int j = 0; j < vs.length(); j++) if (vs.getInt(j) == d.getVendorId()) return p.getString("iconSet");
+          org.json.JSONArray ns = p.getJSONArray("btNameContains"); for (int j = 0; j < ns.length(); j++) if (d.getName().toLowerCase().contains(ns.getString(j).toLowerCase()) && (d.getSources() & InputDevice.SOURCE_KEYBOARD) != 0) return p.getString("iconSet"); }
+      }
+    } catch (Exception e) {}
+    return null;
+  }
+  void updateHint() {
+    hint.removeAllViews(); String rs = remoteSet(); boolean gp = gamepad();
+    if (!gp && rs == null) { hint.setVisibility(View.GONE); return; }
+    hint.setVisibility(View.VISIBLE);
+    TextView t = new TextView(this); t.setTextColor(0xffffffff); t.setPadding(dp(12), dp(6), dp(12), dp(6));
+    String s = gp ? "(A) Select   (B) Back   (X) Add Media   (Y) View Options   (Menu) Options" : "";
+    if (rs != null) s += (s.length() > 0 ? "   |   " : "") + "Remote icon set: " + rs;
+    t.setText(s); hint.addView(t);
+  }
+  @Override public boolean onKeyDown(int k, KeyEvent e) {
+    if (k == KeyEvent.KEYCODE_BUTTON_X) { Toast.makeText(this, "Add Media: not implemented yet", Toast.LENGTH_SHORT).show(); return true; }
+    if (k == KeyEvent.KEYCODE_BUTTON_Y) { Toast.makeText(this, "View Options: not implemented yet", Toast.LENGTH_SHORT).show(); return true; }
+    if (k == KeyEvent.KEYCODE_BUTTON_A) { View f = getCurrentFocus(); if (f != null) { f.performClick(); return true; } }
+    if (k == KeyEvent.KEYCODE_BUTTON_B) { onBackPressed(); return true; }
+    if (k == KeyEvent.KEYCODE_BUTTON_START || k == KeyEvent.KEYCODE_MENU) { View f = getCurrentFocus(); if (f != null && f.performLongClick()) return true; }
+    if (k == KeyEvent.KEYCODE_GUIDE || k == KeyEvent.KEYCODE_TV) { if (!tabs.contains("livetv")) { tabs.add("livetv"); saveTabs(); } select("livetv"); return true; }
+    return super.onKeyDown(k, e);
+  }
+  @Override public void onBackPressed() {
+    if (openFolder != null) { openFolder = null; select(cur); return; }
+    if (!cur.equals("home")) select("home");
+  }
+  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); openFolder = null; select("home"); }
+  @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); build(); }
+  @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) { if (rq == 7 && cur.equals("recommendations")) select(cur); }
+  @Override protected void onStart() { super.onStart(); try { host.startListening(); } catch (Exception e) {} }
+  @Override protected void onStop() { super.onStop(); try { host.stopListening(); } catch (Exception e) {} stopTick(); }
+  @Override protected void onResume() { super.onResume(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
+}

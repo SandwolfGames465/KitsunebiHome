@@ -1,0 +1,7 @@
+com.mojang.minecraftpe
+com.supercell.clashofclans
+com.supercell.brawlstars
+com.epicgames.fortnite
+com.roblox.client
+com.king.candycrushsaga
+org.ppsspp.ppsspp
