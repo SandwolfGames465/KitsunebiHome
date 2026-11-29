@@ -830,6 +830,7 @@ public class MainActivity extends Activity {
   void stopTick() { if (dataTick != null) h.removeCallbacks(dataTick); }
 
   View powerWidget() {
+    if (Build.VERSION.SDK_INT >= 28 && (getApplicationInfo().flags & ApplicationInfo.FLAG_SYSTEM) == 0) return null;
     LinearLayout r = new LinearLayout(this); r.setPadding(0, dp(8), 0, dp(8)); r.setBackground(rr(0xff333333, 8));
     String[][] b = {{"WiFi", Settings.ACTION_WIFI_SETTINGS}, {"BT", Settings.ACTION_BLUETOOTH_SETTINGS}, {"GPS", Settings.ACTION_LOCATION_SOURCE_SETTINGS},
       {"Data", Settings.ACTION_DATA_ROAMING_SETTINGS}, {"Bright", Settings.ACTION_DISPLAY_SETTINGS}, {"NFC", Settings.ACTION_NFC_SETTINGS}};
