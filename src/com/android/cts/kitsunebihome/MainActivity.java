@@ -556,6 +556,22 @@ public class MainActivity extends Activity {
     new AlertDialog.Builder(this).setTitle("Add widget").setItems(new String[]{"Android widget...", hid ? "Built-in: Data usage (restore)" : "Built-in: Data usage (shown)"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       if (w == 0) pickWidget(false); else if (hid) { sp.edit().putBoolean("dataHidden", false).apply(); select(cur); } }}).show();
   }
+  String mediaKind = "video";
+  void addMedia(String kind) {
+    mediaKind = kind;
+    Intent i;
+    if (kind.equals("video")) { i = new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("video/*"); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true); }
+    else i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+    try { startActivityForResult(i, 11); } catch (Exception e) { Toast.makeText(this, "No file picker on this device", Toast.LENGTH_LONG).show(); }
+  }
+  void removeMedia(final String kind, final int ix) {
+    new AlertDialog.Builder(this).setTitle("Library").setItems(new String[]{kind.equals("video") ? "Remove from library" : "Remove folder"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+      String[] es = sp.getString("lib_" + kind, "").split("\n"); StringBuilder sb = new StringBuilder(); int n = 0;
+      for (String e : es) { if (e.indexOf('\t') <= 0) continue; if (n++ == ix) continue; if (sb.length() > 0) sb.append('\n'); sb.append(e); }
+      sp.edit().putString("lib_" + kind, sb.toString()).apply(); select(cur);
+    }}).show();
+  }
   boolean pickSearch;
   void pickWidget(boolean full) { pickSearch = false; pickWidgetReal(full); }
   void pickWidgetReal(boolean full) {
@@ -567,6 +583,26 @@ public class MainActivity extends Activity {
     try { startActivityForResult(i, 1); } catch (Exception e) { Toast.makeText(this, "No widget picker on this device", Toast.LENGTH_LONG).show(); }
   }
   @Override protected void onActivityResult(int rq, int rs, Intent d) {
+    if (rq == 11) {
+      if (rs == RESULT_OK && d != null) {
+        List<Uri> us = new ArrayList<Uri>();
+        if (d.getClipData() != null) for (int i = 0; i < d.getClipData().getItemCount(); i++) us.add(d.getClipData().getItemAt(i).getUri());
+        else if (d.getData() != null) us.add(d.getData());
+        StringBuilder sb = new StringBuilder(sp.getString("lib_" + mediaKind, ""));
+        for (Uri u : us) {
+          try { getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception e) {}
+          if (sb.indexOf(u.toString() + "\t") >= 0) continue;
+          String nm = u.getLastPathSegment();
+          android.database.Cursor c = null;
+          try { c = getContentResolver().query(u, new String[]{"_display_name"}, null, null, null); if (c != null && c.moveToFirst() && c.getString(0) != null) nm = c.getString(0); } catch (Exception e) {} finally { if (c != null) c.close(); }
+          if (!mediaKind.equals("video")) { String ls = u.getLastPathSegment(); if (ls != null) { nm = ls; int cc = nm.lastIndexOf(':'); if (cc >= 0) nm = nm.substring(cc + 1); int sl2 = nm.lastIndexOf('/'); if (sl2 >= 0) nm = nm.substring(sl2 + 1); if (nm.length() == 0) nm = ls; } }
+          nm = nm.replace("\n", " ").replace("\t", " ");
+          if (sb.length() > 0) sb.append('\n'); sb.append(u.toString()).append('\t').append(nm);
+        }
+        sp.edit().putString("lib_" + mediaKind, sb.toString()).apply();
+      }
+      select(cur); return;
+    }
     if (d == null) return;
     int id = d.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1); if (id < 0) return;
     if (rs != RESULT_OK) { host.deleteAppWidgetId(id); return; }
@@ -810,7 +846,7 @@ public class MainActivity extends Activity {
     t.setText(s); hint.addView(t);
   }
   @Override public boolean onKeyDown(int k, KeyEvent e) {
-    if (k == KeyEvent.KEYCODE_BUTTON_X) { Toast.makeText(this, "Add Media: not implemented yet", Toast.LENGTH_SHORT).show(); return true; }
+    if (k == KeyEvent.KEYCODE_BUTTON_X) { if (cur.equals("video") || cur.equals("music") || cur.equals("audiobooks")) addMedia(cur); else Toast.makeText(this, "Open Video, Music or Audiobooks to add media", Toast.LENGTH_SHORT).show(); return true; }
     if (k == KeyEvent.KEYCODE_BUTTON_Y) { Toast.makeText(this, "View Options: not implemented yet", Toast.LENGTH_SHORT).show(); return true; }
     if (k == KeyEvent.KEYCODE_BUTTON_A) { View f = getCurrentFocus(); if (f != null) { f.performClick(); return true; } }
     if (k == KeyEvent.KEYCODE_BUTTON_B) { onBackPressed(); return true; }

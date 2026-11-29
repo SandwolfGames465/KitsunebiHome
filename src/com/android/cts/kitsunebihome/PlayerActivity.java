@@ -11,7 +11,7 @@ import java.util.*;
 
 /** Fullscreen libVLC player for video, music, audiobooks and live TV. */
 public class PlayerActivity extends Activity implements SurfaceHolder.Callback, MediaPlayer.EventListener {
-  LibVLC vlc; MediaPlayer mp; SurfaceView sv; TextView overlay; Handler h = new Handler(Looper.getMainLooper());
+  android.os.ParcelFileDescriptor pfd; LibVLC vlc; MediaPlayer mp; SurfaceView sv; TextView overlay; Handler h = new Handler(Looper.getMainLooper());
   String[] uris, titles, subs; int idx; boolean live; Runnable hide = new Runnable() { public void run() { overlay.setVisibility(View.GONE); }};
   boolean attached;
 
@@ -38,7 +38,12 @@ public class PlayerActivity extends Activity implements SurfaceHolder.Callback, 
   }
 
   void start() {
-    Media m = new Media(vlc, Uri.parse(uris[idx])); mp.setMedia(m); m.release(); mp.play(); showInfo();
+    Media m;
+    Uri cu = Uri.parse(uris[idx]);
+    try { if (pfd != null) { try { pfd.close(); } catch (Exception x) {} pfd = null; }
+      if ("content".equals(cu.getScheme())) { pfd = getContentResolver().openFileDescriptor(cu, "r"); m = new Media(vlc, pfd.getFileDescriptor()); } else m = new Media(vlc, cu);
+    } catch (Exception ex) { m = new Media(vlc, cu); }
+    mp.setMedia(m); m.release(); mp.play(); showInfo();
   }
   void showInfo() {
     String t = titles != null && idx < titles.length ? titles[idx] : uris[idx];
