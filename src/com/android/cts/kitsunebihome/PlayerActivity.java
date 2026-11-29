@@ -14,9 +14,11 @@ public class PlayerActivity extends Activity implements SurfaceHolder.Callback, 
   android.os.ParcelFileDescriptor pfd; LibVLC vlc; MediaPlayer mp; SurfaceView sv; TextView overlay; Handler h = new Handler(Looper.getMainLooper());
   String[] uris, titles, subs; int idx; boolean live; Runnable hide = new Runnable() { public void run() { overlay.setVisibility(View.GONE); }};
   boolean attached;
+  static PlayerActivity current;
+  static void stopCurrent() { PlayerActivity p = current; if (p != null) p.finish(); }
 
   @Override protected void onCreate(Bundle b) {
-    super.onCreate(b);
+    super.onCreate(b); current = this;
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     uris = getIntent().getStringArrayExtra("uris"); titles = getIntent().getStringArrayExtra("titles"); subs = getIntent().getStringArrayExtra("subs");
     idx = getIntent().getIntExtra("index", 0); live = getIntent().getBooleanExtra("live", false);
@@ -78,7 +80,7 @@ public class PlayerActivity extends Activity implements SurfaceHolder.Callback, 
 
   @Override protected void onStop() { super.onStop(); if (mp != null) mp.pause(); }
   @Override protected void onDestroy() {
-    super.onDestroy(); h.removeCallbacksAndMessages(null);
+    super.onDestroy(); if (current == this) current = null; h.removeCallbacksAndMessages(null);
     if (mp != null) { mp.stop(); try { mp.getVLCVout().detachViews(); } catch (Exception e) {} mp.release(); }
     if (vlc != null) vlc.release();
   }

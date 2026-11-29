@@ -34,6 +34,7 @@ public class PermActivity extends Activity {
       new Item("tv", "TV listings (recommendations)", 26, 99, "Used by the optional Recommendations tab to read Watch Next and preview rows that your TV apps publish. Without it the Recommendations tab stays empty. Many phones do not offer this permission at all, which is fine."),
       new Item("notif", "Notification access", 18, 99, "Used by the optional Recommendations tab to show legacy recommendation notifications on older Android TV. It only looks for recommendation notifications and does not store or send anything. Without it only the newer Watch Next rows can appear. This opens a Settings list where you switch KitsunebiHome on."),
       new Item("write", "Modify system settings", 23, 99, "Lets the video and Live TV players adjust screen brightness, like a brightness control while watching and an optional dynamic contrast effect that shifts brightness with the picture (off by default). Without it, brightness stays wherever your system has it."),
+      new Item("homekey", "Home button (accessibility service)", 16, 99, "Optional, for Android TV and Google TV boxes where the stock launcher can't be replaced. Lets Kitsunebi Home open when you press Home and stops any video playing in its players. It only watches the Home key, reads no screen content, and every other button is passed through untouched. Opens Settings > Accessibility, where you turn on Kitsunebi Home button. Off by default. If your device never delivers the Home key to apps, nothing breaks."),
       new Item("net", "Network state", 1, 99, "Used to check Wi-Fi and mobile connection state for the Live TV guide and the power control widget. Android grants this automatically when you install, so there is nothing to approve.")};
     for (Item i : all) if (api >= i.min && api <= i.max) items.add(i);
     ScrollView sv = new ScrollView(this); sv.setBackgroundColor(DARK); sv.setFillViewport(true);
@@ -52,6 +53,7 @@ public class PermActivity extends Activity {
       if (id.equals("tv")) return checkSelfPermission("android.permission.READ_TV_LISTINGS") == PackageManager.PERMISSION_GRANTED;
       if (id.equals("notif")) return RecoListener.enabled(this);
       if (id.equals("write")) return Settings.System.canWrite(this);
+      if (id.equals("homekey")) return HomeKeyService.enabled(this);
     } catch (Throwable t) { return false; }
     return true;
   }
@@ -69,6 +71,7 @@ public class PermActivity extends Activity {
       if (id.equals("phone")) { requestPermissions(new String[]{"android.permission.READ_PHONE_STATE"}, 1); return true; }
       if (id.equals("tv")) { requestPermissions(new String[]{"android.permission.READ_TV_LISTINGS"}, 1); return true; }
       if (id.equals("notif")) { startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); return true; }
+      if (id.equals("homekey")) { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); return true; }
       if (id.equals("write")) { startActivity(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, pkg)); return true; }
     } catch (Throwable t) { Toast.makeText(this, "Not available on this device", Toast.LENGTH_SHORT).show(); }
     return false;
