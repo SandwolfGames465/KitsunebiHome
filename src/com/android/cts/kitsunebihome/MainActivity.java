@@ -294,24 +294,72 @@ public class MainActivity extends Activity {
     p.addView(rs, new LinearLayout.LayoutParams(-1, -2));
     // grid: non-hidden apps
     List<ApplicationInfo> l = new ArrayList<ApplicationInfo>();
-    for (String pk : homeApps()) { try { l.add(getPackageManager().getApplicationInfo(pk, 0)); } catch (Exception e) {} }
+    for (String pk : favApps()) { try { l.add(getPackageManager().getApplicationInfo(pk, 0)); } catch (Exception e) {} }
     if (l.size() > 0) p.addView(grid(l, true), new LinearLayout.LayoutParams(-1, 0, 1.4f));
-    // dock 2x5
-    GridLayout d = new GridLayout(this); d.setColumnCount(5); d.setRowCount(2);
-    d.setBackgroundColor(0x11000000);
+    // dock: row 1 always, row 2 slides up
+    dockOpen = false;
+    DockBox d = new DockBox(this); d.setOrientation(LinearLayout.VERTICAL); d.setBackgroundColor(0x11000000);
+    GridLayout g1 = new GridLayout(this); g1.setColumnCount(5); g1.setRowCount(1);
+    final GridLayout g2 = new GridLayout(this); g2.setColumnCount(5); g2.setRowCount(1);
     List<String> dock = Arrays.asList(sp.getString("dock", "").split(","));
     for (int i = 0; i < 10; i++) {
       View c; String pk = i < dock.size() ? dock.get(i) : "";
       ApplicationInfo a = null;
       try { if (pk.length() > 0) a = getPackageManager().getApplicationInfo(pk, 0); } catch (Exception e) {}
       c = a != null ? cell(a, 0) : emptyDock(i);
-      GridLayout.LayoutParams lp = new GridLayout.LayoutParams(GridLayout.spec(i / 5), GridLayout.spec(i % 5, 1f));
-      lp.width = 0; d.addView(c, lp);
+      GridLayout.LayoutParams lp = new GridLayout.LayoutParams(GridLayout.spec(0), GridLayout.spec(i % 5, 1f));
+      lp.width = 0;
+      if (i < 5) {
+        c.setOnKeyListener(new View.OnKeyListener() { public boolean onKey(View v, int k, KeyEvent e) {
+          if (e.getAction() == KeyEvent.ACTION_DOWN && k == KeyEvent.KEYCODE_DPAD_UP && !dockOpen) { setDock(true); return true; } return false; }});
+        g1.addView(c, lp);
+      } else {
+        c.setOnKeyListener(new View.OnKeyListener() { public boolean onKey(View v, int k, KeyEvent e) {
+          if (e.getAction() == KeyEvent.ACTION_DOWN && k == KeyEvent.KEYCODE_DPAD_DOWN && dockOpen) { setDock(false); return true; } return false; }});
+        g2.addView(c, lp);
+      }
     }
+    dockRow2 = g2; g2.setVisibility(View.GONE);
+    d.addView(g2, new LinearLayout.LayoutParams(-1, 0));
+    d.addView(g1, new LinearLayout.LayoutParams(-1, -2));
     p.addView(d, new LinearLayout.LayoutParams(-1, -2));
     return p;
   }
 
+  boolean dockOpen; View dockRow2;
+  void setDock(final boolean open) {
+    final View r = dockRow2; if (r == null || open == dockOpen) return;
+    dockOpen = open;
+    r.measure(View.MeasureSpec.makeMeasureSpec(getResources().getDisplayMetrics().widthPixels, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+    int full = r.getMeasuredHeight();
+    if (open) r.setVisibility(View.VISIBLE);
+    android.animation.ValueAnimator an = android.animation.ValueAnimator.ofInt(open ? 0 : full, open ? full : 0); an.setDuration(220);
+    an.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() { public void onAnimationUpdate(android.animation.ValueAnimator va) {
+      ViewGroup.LayoutParams lp = r.getLayoutParams(); lp.height = (Integer) va.getAnimatedValue(); r.setLayoutParams(lp); }});
+    an.addListener(new android.animation.AnimatorListenerAdapter() { public void onAnimationEnd(android.animation.Animator x) {
+      if (!open) r.setVisibility(View.GONE); else if (r instanceof ViewGroup && ((ViewGroup) r).getChildCount() > 0) ((ViewGroup) r).getChildAt(0).requestFocus(); }});
+    an.start();
+  }
+  class DockBox extends LinearLayout {
+    float y0; boolean drag;
+    DockBox(Context c) { super(c); }
+    @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+      int a = e.getActionMasked();
+      if (a == MotionEvent.ACTION_DOWN) { y0 = e.getY(); drag = false; }
+      else if (a == MotionEvent.ACTION_MOVE && Math.abs(e.getY() - y0) > dp(14)) { drag = true; return true; }
+      return false;
+    }
+    @Override public boolean onTouchEvent(MotionEvent e) {
+      int a = e.getActionMasked();
+      if (a == MotionEvent.ACTION_DOWN) return true;
+      if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+        float dy = e.getY() - y0;
+        if (dy < -dp(20)) setDock(true); else if (dy > dp(20)) setDock(false);
+        return true;
+      }
+      return true;
+    }
+  }
   View emptyDock(final int slot) {
     TextView t = new TextView(this); t.setText("+"); t.setGravity(Gravity.CENTER); t.setTextColor(0xaaffffff); shadow(t); t.setTextSize(22);
     t.setMinHeight(dp(56)); t.setFocusable(true); t.setBackground(focusBg(0));
@@ -353,7 +401,7 @@ public class MainActivity extends Activity {
     t.setGravity(Gravity.CENTER); t.setTextColor(0xffffffff); shadow(t); c.addView(t, new LinearLayout.LayoutParams(-1, -2));
     if (w > 0) c.setLayoutParams(new LinearLayout.LayoutParams(w, -2));
     c.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { launch(a.packageName); }});
-    c.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { if (home) homeMenu(a); else itemMenu(a); return true; }});
+    c.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { if (home) favMenu(a); else itemMenu(a); return true; }});
     return c;
   }
 
@@ -372,7 +420,7 @@ public class MainActivity extends Activity {
         if (w == 1) { String[] c = new String[10]; String[] old = sp.getString("dock", "").split(","); int slot = -1;
           for (int i = 0; i < 10; i++) { c[i] = i < old.length ? old[i] : ""; if (slot < 0 && c[i].length() == 0) slot = i; }
           if (slot >= 0) { c[slot] = a.packageName; sp.edit().putString("dock", TextUtils_join(c)).apply(); } select(cur); }
-        if (w == 5) { List<String> hl = homeApps(); if (!hl.contains(a.packageName)) { hl.add(a.packageName); saveHomeApps(hl); } Toast.makeText(MainActivity.this, "Added to Home", Toast.LENGTH_SHORT).show(); }
+        if (w == 5) { List<String> hl = favApps(); if (!hl.contains(a.packageName)) { hl.add(a.packageName); saveFavApps(hl); } Toast.makeText(MainActivity.this, "Added to Home", Toast.LENGTH_SHORT).show(); }
         if (w == 2) folderPick(a);
         if (w == 3) startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.packageName)));
         if (w == 4) startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.packageName)));
@@ -591,11 +639,11 @@ public class MainActivity extends Activity {
       sp.edit().putString(key, sb.toString()).apply(); select(cur);
     }}).show();
   }
-  List<String> homeApps() { List<String> l = new ArrayList<String>(); for (String s : sp.getString("homeApps", "").split(",")) if (s.length() > 0) l.add(s); return l; }
-  void saveHomeApps(List<String> l) { sp.edit().putString("homeApps", TextUtils_join(l.toArray(new String[0]))).apply(); }
-  void homeMenu(final ApplicationInfo a) {
+  List<String> favApps() { List<String> l = new ArrayList<String>(); for (String s : sp.getString("homeApps", "")  /* favorites, legacy key */.split(",")) if (s.length() > 0) l.add(s); return l; }
+  void saveFavApps(List<String> l) { sp.edit().putString("homeApps", TextUtils_join(l.toArray(new String[0]))).apply(); }
+  void favMenu(final ApplicationInfo a) {
     new AlertDialog.Builder(this).setTitle(a.loadLabel(getPackageManager())).setItems(new String[]{"Remove from Home", "App info"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
-      if (w == 0) { List<String> l = homeApps(); l.remove(a.packageName); saveHomeApps(l); select(cur); }
+      if (w == 0) { List<String> l = favApps(); l.remove(a.packageName); saveFavApps(l); select(cur); }
       if (w == 1) startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.packageName)));
     }}).show();
   }
@@ -694,6 +742,7 @@ public class MainActivity extends Activity {
     return super.onKeyDown(k, e);
   }
   @Override public void onBackPressed() {
+    if (dockOpen) { setDock(false); return; }
     if (openFolder != null) { openFolder = null; select(cur); return; }
     if (!cur.equals("home")) select("home");
   }
