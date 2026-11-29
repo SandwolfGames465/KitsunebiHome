@@ -861,6 +861,13 @@ public class MainActivity extends Activity {
         Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, nb); Toast.makeText(this, "Brightness " + (nb * 100 / 255) + "%", Toast.LENGTH_SHORT).show(); return; } catch (Throwable t) {}
     }
     // Direct toggles only attempted for WiFi/BT where legacy APIs still permit it (old Android / priv-app); otherwise open Settings.
+    if (name.equals("BT") && Build.VERSION.SDK_INT < 33) {
+      try {
+        if (Build.VERSION.SDK_INT >= 31 && !checkSelfPermission_("android.permission.BLUETOOTH_CONNECT")) { startActivity(new Intent(this, PermActivity.class)); return; }
+        android.bluetooth.BluetoothAdapter ba = android.bluetooth.BluetoothAdapter.getDefaultAdapter();
+        if (ba != null) { boolean on = ba.isEnabled(); boolean ok = on ? ba.disable() : ba.enable(); Toast.makeText(this, ok ? (on ? "Bluetooth off" : "Bluetooth on") : "Bluetooth change refused", Toast.LENGTH_SHORT).show(); if (ok) return; }
+      } catch (Throwable t) {}
+    }
     try {
       if (name.equals("WiFi") && Build.VERSION.SDK_INT < 29 && checkSelfPermission_("android.permission.CHANGE_WIFI_STATE")) {
         android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
