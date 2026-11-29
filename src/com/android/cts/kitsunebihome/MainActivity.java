@@ -25,7 +25,7 @@ public class MainActivity extends Activity {
   List<String> tabs = new ArrayList<String>();
   List<ApplicationInfo> allApps = new ArrayList<ApplicationInfo>();
   Set<String> gameSet = new HashSet<String>();
-  AppWidgetHost host; AppWidgetManager awm;
+  AppWidgetHost host; AppWidgetManager awm; boolean widgetsOk = true;
   Handler h = new Handler(Looper.getMainLooper());
   Runnable dataTick; long lastBytes, lastT; int interval = 3000;
   boolean land;
@@ -39,10 +39,21 @@ public class MainActivity extends Activity {
     awm = AppWidgetManager.getInstance(this);
     host = new AppWidgetHost(this, 1024);
     String t = sp.getString("tabs", "home,books,video,games,apps,music,audiobooks,livetv,widgets");
-    for (String s : t.split(",")) if (s.length() > 0) tabs.add(s);
+    widgetsOk = detectWidgets();
+    for (String s : t.split(",")) if (s.length() > 0 && (widgetsOk || !(s.equals("widgets") || s.startsWith("w:")))) tabs.add(s);
     loadGameList();
     build();
     if (!sp.getBoolean("permOnboarded", false)) { sp.edit().putBoolean("permOnboarded", true).apply(); startActivity(new Intent(this, PermActivity.class).putExtra("first", true)); }
+  }
+
+  boolean detectWidgets() {
+    try {
+      PackageManager pm = getPackageManager();
+      boolean feat = pm.hasSystemFeature("android.software.app_widgets") || Build.VERSION.SDK_INT < 29;
+      boolean pick = pm.resolveActivity(new Intent(AppWidgetManager.ACTION_APPWIDGET_PICK), 0) != null;
+      boolean bind = pm.resolveActivity(new Intent("android.appwidget.action.APPWIDGET_BIND"), 0) != null;
+      return feat && (pick || bind);
+    } catch (Throwable t) { return false; }
   }
 
   void saveTabs() {
@@ -197,8 +208,8 @@ public class MainActivity extends Activity {
 
   void addTab() {
     final List<String> avail = new ArrayList<String>();
-    for (String s : new String[]{"books", "video", "games", "apps", "music", "audiobooks", "livetv", "widgets", "recommendations"}) if (!tabs.contains(s)) avail.add(s);
-    avail.add("(fullscreen widget page)");
+    for (String s : new String[]{"books", "video", "games", "apps", "music", "audiobooks", "livetv", "widgets", "recommendations"}) if (!tabs.contains(s) && (widgetsOk || !s.equals("widgets"))) avail.add(s);
+    if (widgetsOk) avail.add("(fullscreen widget page)");
     avail.add("Permissions...");
     avail.add(sp.getBoolean("showRecents", false) ? "Setting: recents row on Home (ON, tap to turn off)" : "Setting: recents row on Home (OFF, tap to turn on)");
     new AlertDialog.Builder(this).setTitle("Add tab").setItems(avail.toArray(new String[0]), new DialogInterface.OnClickListener() {
@@ -206,7 +217,7 @@ public class MainActivity extends Activity {
         String s = avail.get(w);
         if (w == avail.size() - 2) { startActivity(new Intent(MainActivity.this, PermActivity.class)); return; }
         if (w == avail.size() - 1) { sp.edit().putBoolean("showRecents", !sp.getBoolean("showRecents", false)).apply(); select(cur); return; }
-        if (w == avail.size() - 3) { pickWidget(true); return; }
+        if (widgetsOk && w == avail.size() - 3) { pickWidget(true); return; }
         if (s.equals("recommendations")) sp.edit().putBoolean("recoEnabled", true).apply();
         tabs.add(s); saveTabs(); refreshTabs();
       }}).show();
@@ -286,10 +297,11 @@ public class MainActivity extends Activity {
     // widgets above icons
     LinearLayout wl = new LinearLayout(this); wl.setOrientation(LinearLayout.VERTICAL); wl.setPadding(dp(12), 0, dp(12), 0);
     wl.addView(dataWidget());
-    for (int id : intList("homew")) { View v = widgetBox(id, "homew", 110); if (v != null) wl.addView(v); }
+    if (widgetsOk) for (int id : intList("homew")) { View v = widgetBox(id, "homew", 110); if (v != null) wl.addView(v); }
+    if (!widgetsOk) wl.addView(powerWidget());
     TextView add = new TextView(this); add.setText("+ Add widget"); add.setTextColor(0xffffffff); shadow(add); add.setPadding(dp(8), dp(6), dp(8), dp(6)); add.setFocusable(true); add.setBackground(focusBg(0));
     add.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { addChoice(); }});
-    wl.addView(add);
+    if (widgetsOk) wl.addView(add);
     ScrollView ws = new ScrollView(this); ws.setClipChildren(true); ws.addView(wl);
     p.addView(ws, new LinearLayout.LayoutParams(-1, 0, 0.9f));
     // recents
@@ -546,6 +558,7 @@ public class MainActivity extends Activity {
   // ---- widgets ----
   boolean pickFull;
   View hostView(int id) {
+    if (!widgetsOk) return null;
     AppWidgetProviderInfo info = awm.getAppWidgetInfo(id); if (info == null) return null;
     final AppWidgetHostView v = host.createView(this, id, info); v.setAppWidget(id, info);
     final float dn = getResources().getDisplayMetrics().density;
@@ -640,12 +653,13 @@ public class MainActivity extends Activity {
   View searchSlot(View def) {
     LPFrame f = new LPFrame(this);
     View v = null; int id = sp.getInt("searchWidget", -1);
-    if (id >= 0) v = hostView(id);
+    if (id >= 0 && widgetsOk) v = hostView(id);
     f.addView(v != null ? v : def, new FrameLayout.LayoutParams(-1, -1));
     f.cb = new Runnable() { public void run() { searchMenu(); }};
     return f;
   }
   void searchMenu() {
+    if (!widgetsOk) return;
     new AlertDialog.Builder(this).setTitle("Search bar").setItems(new String[]{"Replace with widget", "Restore default search"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       if (w == 0) { pickSearch = true; pickWidgetReal(false); }
       if (w == 1) { int o = sp.getInt("searchWidget", -1); if (o >= 0) host.deleteAppWidgetId(o); sp.edit().remove("searchWidget").apply(); build(); }
