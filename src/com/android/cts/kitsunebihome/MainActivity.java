@@ -201,7 +201,7 @@ public class MainActivity extends Activity {
       }}).show();
   }
 
-  void select(String id) {
+  public void select(String id) {
     cur = id; refreshTabs(); content.removeAllViews(); stopTick();
     View v;
     if (id.equals("home")) v = homePage();
@@ -209,6 +209,7 @@ public class MainActivity extends Activity {
     else if (id.equals("games")) v = appsPage(true);
     else if (id.equals("widgets")) v = widgetsPage();
     else if (id.equals("recommendations")) v = recoPage();
+    else if (id.equals("livetv")) v = LiveGuide.build(this);
     else if (id.equals("video") || id.equals("music") || id.equals("audiobooks")) v = MediaPage.build(this, id);
     else if (id.startsWith("w:")) v = widgetFull(Integer.parseInt(id.substring(2)));
     else v = stub(id);

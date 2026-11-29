@@ -20,7 +20,11 @@ public class PlayerActivity extends Activity implements SurfaceHolder.Callback, 
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     uris = getIntent().getStringArrayExtra("uris"); titles = getIntent().getStringArrayExtra("titles"); subs = getIntent().getStringArrayExtra("subs");
     idx = getIntent().getIntExtra("index", 0); live = getIntent().getBooleanExtra("live", false);
-    if (uris == null && getIntent().getData() != null) { uris = new String[]{getIntent().getData().toString()}; titles = new String[]{getIntent().getData().getLastPathSegment()}; }
+    if (uris == null && getIntent().getData() != null && !"kitsunebi".equals(getIntent().getData().getScheme())) { uris = new String[]{getIntent().getData().toString()}; titles = new String[]{getIntent().getData().getLastPathSegment()}; }
+    if (uris == null && getIntent().getData() != null && "kitsunebi".equals(getIntent().getData().getScheme())) {
+      LiveData.loadCache(this); LiveData.Channel ch = LiveData.byId(getIntent().getData().getLastPathSegment());
+      if (ch != null) { uris = new String[]{ch.url}; titles = new String[]{ch.name}; live = true; }
+    }
     if (uris == null) { finish(); return; }
     FrameLayout f = new FrameLayout(this); f.setBackgroundColor(0xff000000);
     sv = new SurfaceView(this); f.addView(sv, new FrameLayout.LayoutParams(-1, -1));

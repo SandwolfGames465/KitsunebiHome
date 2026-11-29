@@ -1,0 +1,143 @@
+package com.android.cts.kitsunebihome;
+
+import android.app.AlertDialog;
+import android.content.*;
+import android.graphics.*;
+import android.os.*;
+import android.text.TextUtils;
+import android.view.*;
+import android.widget.*;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.text.SimpleDateFormat;
+import java.util.*;
+
+/** SpectrumU-style guide grid for Live TV. */
+class LiveGuide {
+  static final int MAX_ROWS = 150, HOURS = 6, PPM_DP_X10 = 35; // 3.5dp per minute
+  static final android.util.LruCache<String, Bitmap> logos = new android.util.LruCache<String, Bitmap>(80);
+  static String filter = "all"; // all, favs, slot0.., g:<group>
+
+  static View build(final MainActivity a) {
+    final LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL);
+    LiveData.loadCache(a);
+    final LinearLayout bar = new LinearLayout(a); bar.setGravity(Gravity.CENTER_VERTICAL);
+    final HorizontalScrollView bs = new HorizontalScrollView(a); bs.setHorizontalScrollBarEnabled(false); bs.addView(bar);
+    root.addView(bs, new LinearLayout.LayoutParams(-1, -2));
+    final TextView status = new TextView(a); status.setPadding(a.dp(14), a.dp(2), a.dp(14), a.dp(2)); status.setTextSize(12); root.addView(status);
+    final FrameLayout body = new FrameLayout(a); root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
+    final Runnable[] redraw = new Runnable[1];
+    redraw[0] = new Runnable() { public void run() {
+      bar.removeAllViews();
+      bar.addView(chip(a, "All", "all", redraw)); bar.addView(chip(a, "Favorites", "favs", redraw));
+      for (int i = 0; i < LiveData.SLOTS; i++) if (LiveData.m3u(a, i).length() > 0) bar.addView(chip(a, "Slot " + (i + 1), "slot" + i, redraw));
+      TreeSet<String> gs = new TreeSet<String>(); synchronized (LiveData.channels) { for (LiveData.Channel c : LiveData.channels) if (c.group.length() > 0) gs.add(c.group); }
+      int gc = 0; for (String g : gs) { if (gc++ >= 25) break; bar.addView(chip(a, g, "g:" + g, redraw)); }
+      TextView set = chip(a, "Playlists...", "", redraw); set.setTextColor(0xffff9900);
+      set.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { slotsDialog(a, redraw); }}); bar.addView(set);
+      TextView rl = chip(a, "Reload", "", redraw);
+      rl.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { reload(a, status, redraw); }}); bar.addView(rl);
+      body.removeAllViews(); body.addView(grid(a, redraw));
+      status.setText(LiveData.channels.isEmpty() ? "No channels. Use Playlists... to set up to " + LiveData.SLOTS + " M3U/M3U8 slots." : LiveData.channels.size() + " channels. " + LiveData.status);
+    }};
+    redraw[0].run();
+    if (LiveData.progs.isEmpty() && LiveData.m3u(a, 0).length() + LiveData.m3u(a, 1).length() + LiveData.m3u(a, 2).length() > 0) reload(a, status, redraw);
+    return root;
+  }
+
+  static void reload(final MainActivity a, final TextView status, final Runnable[] redraw) {
+    status.setText("Loading playlists and guide...");
+    LiveData.load(a, new LiveData.Done() { public void done() {
+      a.runOnUiThread(new Runnable() { public void run() { redraw[0].run(); }});
+      final long made = TvPublish.publish(a);
+      if (made >= 0) a.runOnUiThread(new Runnable() { public void run() { TvPublish.requestBrowsable(a, made); }});
+    }});
+  }
+
+  static TextView chip(MainActivity a, String label, final String f, final Runnable[] redraw) {
+    TextView t = new TextView(a); t.setText(label); t.setTextSize(a.land ? 18 : 14); t.setPadding(a.dp(14), a.dp(8), a.dp(14), a.dp(8));
+    boolean on = f.equals(filter); t.setTextColor(on ? 0xffffffff : 0xff333333); t.setBackground(a.focusBg(on ? 0xff232f3e : 0xffdddddd)); t.setFocusable(true); t.setClickable(true);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2); lp.setMargins(a.dp(4), a.dp(4), a.dp(4), a.dp(4)); t.setLayoutParams(lp);
+    if (f.length() > 0) t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { filter = f; redraw[0].run(); }});
+    return t;
+  }
+
+  static void slotsDialog(final MainActivity a, final Runnable[] redraw) {
+    final EditText[] m = new EditText[LiveData.SLOTS], e = new EditText[LiveData.SLOTS];
+    LinearLayout l = new LinearLayout(a); l.setOrientation(LinearLayout.VERTICAL); l.setPadding(a.dp(16), a.dp(8), a.dp(16), a.dp(8));
+    for (int i = 0; i < LiveData.SLOTS; i++) {
+      TextView h = new TextView(a); h.setText("Slot " + (i + 1)); l.addView(h);
+      m[i] = new EditText(a); m[i].setHint("M3U / M3U8 URL"); m[i].setSingleLine(); m[i].setText(LiveData.m3u(a, i)); l.addView(m[i]);
+      e[i] = new EditText(a); e[i].setHint("XMLTV URL (optional, else url-tvg from M3U)"); e[i].setSingleLine(); e[i].setText(LiveData.epg(a, i)); l.addView(e[i]);
+    }
+    ScrollView s = new ScrollView(a); s.addView(l);
+    new AlertDialog.Builder(a).setTitle("Live TV playlists").setView(s).setPositiveButton("Save", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+      for (int i = 0; i < LiveData.SLOTS; i++) LiveData.setSlot(a, i, m[i].getText().toString(), e[i].getText().toString());
+      a.select("livetv"); }}).setNegativeButton("Cancel", null).show();
+  }
+
+  static List<LiveData.Channel> visible(Context c) {
+    List<LiveData.Channel> o = new ArrayList<LiveData.Channel>(); Set<String> fav = LiveData.favs(c);
+    synchronized (LiveData.channels) { for (LiveData.Channel ch : LiveData.channels) {
+      boolean ok = filter.equals("all") || (filter.equals("favs") && fav.contains(ch.id)) || (filter.startsWith("slot") && filter.equals("slot" + ch.slot)) || (filter.startsWith("g:") && filter.substring(2).equals(ch.group));
+      if (ok) o.add(ch); } }
+    if (o.size() > MAX_ROWS) o = new ArrayList<LiveData.Channel>(o.subList(0, MAX_ROWS));
+    return o;
+  }
+
+  static View grid(final MainActivity a, final Runnable[] redraw) {
+    final List<LiveData.Channel> chs = visible(a); final Set<String> fav = LiveData.favs(a);
+    final float ppm = a.dp(PPM_DP_X10) / 10f; final int rowH = a.dp(a.land ? 64 : 56), chW = a.dp(a.land ? 170 : 130);
+    long now = System.currentTimeMillis(); final long t0 = now - (now % (30 * 60000L));
+    ScrollView vs = new ScrollView(a); LinearLayout both = new LinearLayout(a); vs.addView(both);
+    LinearLayout names = new LinearLayout(a); names.setOrientation(LinearLayout.VERTICAL); both.addView(names, new LinearLayout.LayoutParams(chW, -2));
+    HorizontalScrollView hs = new HorizontalScrollView(a); both.addView(hs, new LinearLayout.LayoutParams(0, -2, 1));
+    LinearLayout rows = new LinearLayout(a); rows.setOrientation(LinearLayout.VERTICAL); hs.addView(rows);
+    // header
+    TextView corner = new TextView(a); corner.setText("Channels"); corner.setGravity(Gravity.CENTER_VERTICAL); corner.setPadding(a.dp(8), 0, 0, 0); names.addView(corner, new LinearLayout.LayoutParams(-1, a.dp(32)));
+    LinearLayout th = new LinearLayout(a); SimpleDateFormat f = new SimpleDateFormat("h:mm a", Locale.US);
+    for (int i = 0; i < HOURS * 2; i++) { TextView t = new TextView(a); t.setText(f.format(new Date(t0 + i * 30 * 60000L))); t.setPadding(a.dp(6), 0, 0, 0); t.setGravity(Gravity.CENTER_VERTICAL); t.setBackgroundColor(i % 2 == 0 ? 0xffeeeeee : 0xffe2e2e2); th.addView(t, new LinearLayout.LayoutParams(Math.round(30 * ppm), a.dp(32))); }
+    rows.addView(th);
+    final String[] uris = new String[chs.size()], titles = new String[chs.size()], subs = new String[chs.size()];
+    for (int i = 0; i < chs.size(); i++) { uris[i] = chs.get(i).url; titles[i] = chs.get(i).name; subs[i] = LiveData.nowNextText(chs.get(i).id); }
+    for (int i = 0; i < chs.size(); i++) {
+      final int ix = i; final LiveData.Channel ch = chs.get(i);
+      LinearLayout cc = new LinearLayout(a); cc.setGravity(Gravity.CENTER_VERTICAL); cc.setPadding(a.dp(4), 0, a.dp(4), 0); cc.setFocusable(true); cc.setClickable(true); cc.setBackground(a.focusBg(0xfff7f7f7));
+      ImageView iv = new ImageView(a); cc.addView(iv, new LinearLayout.LayoutParams(a.dp(36), a.dp(36))); loadLogo(a, ch.logo, iv);
+      TextView nm = new TextView(a); nm.setText((fav.contains(ch.id) ? "\u2605 " : "") + ch.name); nm.setMaxLines(2); nm.setEllipsize(TextUtils.TruncateAt.END); nm.setTextSize(a.land ? 15 : 12); nm.setPadding(a.dp(4), 0, 0, 0); cc.addView(nm);
+      View.OnClickListener play = new View.OnClickListener() { public void onClick(View v) { Intent in = new Intent(a, PlayerActivity.class); in.putExtra("uris", uris); in.putExtra("titles", titles); in.putExtra("subs", subs); in.putExtra("index", ix); in.putExtra("live", true); a.startActivity(in); }};
+      View.OnLongClickListener favl = new View.OnLongClickListener() { public boolean onLongClick(View v) {
+        boolean on = LiveData.toggleFav(a, ch.id); Toast.makeText(a, on ? "Added to favorites" : "Removed from favorites", Toast.LENGTH_SHORT).show();
+        new Thread(new Runnable() { public void run() { final long made = TvPublish.publish(a); if (made >= 0) a.runOnUiThread(new Runnable() { public void run() { TvPublish.requestBrowsable(a, made); }}); }}).start();
+        redraw[0].run(); return true; }};
+      cc.setOnClickListener(play); cc.setOnLongClickListener(favl); names.addView(cc, new LinearLayout.LayoutParams(-1, rowH));
+      LinearLayout row = new LinearLayout(a); long end = t0 + HOURS * 3600000L, cur = t0;
+      List<LiveData.Prog> pl = LiveData.progs.get(ch.id);
+      if (pl != null) synchronized (LiveData.progs) { for (LiveData.Prog p : pl) {
+        if (p.stop <= cur || p.start >= end) continue;
+        if (p.start > cur) { row.addView(cell(a, "", (p.start - cur) / 60000f * ppm, rowH, null, null, false)); cur = p.start; }
+        long e2 = Math.min(p.stop, end); row.addView(cell(a, p.title, (e2 - cur) / 60000f * ppm, rowH, play, favl, p.start <= System.currentTimeMillis() && p.stop > System.currentTimeMillis())); cur = e2; } }
+      if (cur < end) row.addView(cell(a, pl == null ? "No guide data" : "", (end - cur) / 60000f * ppm, rowH, play, favl, false));
+      rows.addView(row);
+    }
+    return vs;
+  }
+
+  static View cell(MainActivity a, String title, float w, int h, View.OnClickListener c, View.OnLongClickListener l, boolean now) {
+    TextView t = new TextView(a); t.setText(title); t.setMaxLines(2); t.setEllipsize(TextUtils.TruncateAt.END); t.setGravity(Gravity.CENTER_VERTICAL); t.setPadding(a.dp(8), 0, a.dp(8), 0); t.setTextSize(a.land ? 15 : 13);
+    t.setBackground(a.focusBg(title.length() == 0 ? 0xfff0f0f0 : now ? 0xffffe0b0 : 0xffffffff));
+    if (c != null) { t.setFocusable(true); t.setClickable(true); t.setOnClickListener(c); t.setOnLongClickListener(l); }
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Math.max(2, Math.round(w) - 2), h); lp.setMargins(1, 1, 1, 1); t.setLayoutParams(lp); return t;
+  }
+
+  static void loadLogo(final MainActivity a, final String url, final ImageView iv) {
+    if (url == null || !url.startsWith("http")) return;
+    Bitmap b = logos.get(url); if (b != null) { iv.setImageBitmap(b); return; }
+    new Thread(new Runnable() { public void run() {
+      try { HttpURLConnection cn = (HttpURLConnection) new URL(url).openConnection(); cn.setConnectTimeout(8000); cn.setReadTimeout(8000);
+        InputStream in = cn.getInputStream(); BitmapFactory.Options o = new BitmapFactory.Options(); o.inSampleSize = 2; final Bitmap bm = BitmapFactory.decodeStream(in, null, o); in.close();
+        if (bm != null) { logos.put(url, bm); a.runOnUiThread(new Runnable() { public void run() { iv.setImageBitmap(bm); }}); } } catch (Throwable e) {}
+    }}).start();
+  }
+}
