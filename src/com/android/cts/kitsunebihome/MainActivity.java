@@ -29,8 +29,9 @@ public class MainActivity extends Activity {
   Handler h = new Handler(Looper.getMainLooper());
   Runnable dataTick; long lastBytes, lastT; int interval = 3000;
   boolean land;
+  // reopen media tabs after permission result
 
-  int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+  public int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
@@ -84,9 +85,9 @@ public class MainActivity extends Activity {
     return gameSet.contains(a.packageName);
   }
 
-  GradientDrawable rr(int c, int r) { GradientDrawable g = new GradientDrawable(); g.setColor(c); g.setCornerRadius(dp(r)); return g; }
+  public GradientDrawable rr(int c, int r) { GradientDrawable g = new GradientDrawable(); g.setColor(c); g.setCornerRadius(dp(r)); return g; }
 
-  Drawable focusBg(int base) {
+  public Drawable focusBg(int base) {
     StateListDrawable s = new StateListDrawable();
     GradientDrawable f = rr(0x33ff9900, 8); f.setStroke(dp(3), ORANGE);
     s.addState(new int[]{android.R.attr.state_focused}, f);
@@ -208,6 +209,7 @@ public class MainActivity extends Activity {
     else if (id.equals("games")) v = appsPage(true);
     else if (id.equals("widgets")) v = widgetsPage();
     else if (id.equals("recommendations")) v = recoPage();
+    else if (id.equals("video") || id.equals("music") || id.equals("audiobooks")) v = MediaPage.build(this, id);
     else if (id.startsWith("w:")) v = widgetFull(Integer.parseInt(id.substring(2)));
     else v = stub(id);
     content.addView(v, new LinearLayout.LayoutParams(-1, -1));
@@ -611,7 +613,7 @@ public class MainActivity extends Activity {
   }
   @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); openFolder = null; select("home"); }
   @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); build(); }
-  @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) { if (rq == 7 && cur.equals("recommendations")) select(cur); }
+  @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) { if ((rq == 7 || rq == 8) && (cur.equals("recommendations") || cur.equals("video") || cur.equals("music") || cur.equals("audiobooks"))) select(cur); }
   @Override protected void onStart() { super.onStart(); try { host.startListening(); } catch (Exception e) {} }
   @Override protected void onStop() { super.onStop(); try { host.stopListening(); } catch (Exception e) {} stopTick(); }
   @Override protected void onResume() { super.onResume(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
