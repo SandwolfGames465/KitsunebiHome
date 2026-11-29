@@ -1,0 +1,76 @@
+package com.android.cts.kitsunebihome;
+
+import android.app.AlertDialog;
+import android.content.*;
+import android.os.Environment;
+import android.widget.Toast;
+import java.io.File;
+import java.util.*;
+
+final class LibrarySettings {
+  static final String[] KINDS = {"video", "music", "audiobooks", "books"};
+  static final String[] NAMES = {"Video files", "Music folders", "Audiobooks folders", "Books folders"};
+  static void show(final MainActivity a) {
+    new AlertDialog.Builder(a).setTitle("Libraries & Paths").setItems(new String[]{
+      NAMES[0], NAMES[1], NAMES[2], NAMES[3], "Kitsunebi default folders"
+    }, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+      if (w < 4) library(a, KINDS[w], NAMES[w]); else defaults(a);
+    }}).setNegativeButton("Cancel", null).show();
+  }
+
+  static File defaultFolder(String kind) {
+    return new File(Environment.getExternalStorageDirectory(), "Kitsunebi/"
+      + (kind.equals("video") ? "Movies" : kind.equals("music") ? "Music" : kind.equals("books") ? "Books" : "Audiobooks"));
+  }
+
+  private static List<String[]> saved(MainActivity a, String kind) {
+    List<String[]> out = new ArrayList<String[]>();
+    for (String entry : a.sp.getString("lib_" + kind, "").split("\n")) {
+      int t = entry.indexOf('\t');
+      if (t > 0) out.add(new String[]{entry.substring(0, t), entry.substring(t + 1)});
+    }
+    return out;
+  }
+
+  private static void library(final MainActivity a, final String kind, final String title) {
+    final List<String[]> entries = saved(a, kind);
+    List<String> labels = new ArrayList<String>(); labels.add(kind.equals("video") ? "Add video files..." : "Add folder...");
+    labels.add((a.sp.getBoolean("default_" + kind, true) ? "Disable" : "Enable") + " default folder");
+    for (String[] entry : entries) labels.add(entry[1] + "\n" + entry[0]);
+    new AlertDialog.Builder(a).setTitle(title).setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() {
+      public void onClick(DialogInterface d, int w) {
+        if (w == 0) { a.addMedia(kind); return; }
+        if (w == 1) {
+          a.sp.edit().putBoolean("default_" + kind, !a.sp.getBoolean("default_" + kind, true)).apply();
+          a.select(a.cur); library(a, kind, title); return;
+        }
+        final String[] entry = entries.get(w - 2);
+        new AlertDialog.Builder(a).setTitle(entry[1]).setMessage(entry[0] + "\n\nRemove from library only. Files will not be deleted.")
+          .setPositiveButton("Remove", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+            StringBuilder sb = new StringBuilder();
+            for (String[] item : saved(a, kind)) if (!item[0].equals(entry[0])) {
+              if (sb.length() > 0) sb.append('\n'); sb.append(item[0]).append('\t').append(item[1]);
+            }
+            a.sp.edit().putString("lib_" + kind, sb.toString()).apply(); a.select(a.cur); library(a, kind, title);
+          }}).setNegativeButton("Cancel", null).show();
+      }
+    }).setNeutralButton("Default path", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+      new AlertDialog.Builder(a).setTitle(title).setMessage(defaultFolder(kind).getAbsolutePath()
+        + (kind.equals("books") ? "\n\nBooks folder saved for the reader. The ePUB reader is not implemented yet." : ""))
+        .setPositiveButton("Done", null).show();
+    }}).setNegativeButton("Done", null).show();
+  }
+
+  private static void defaults(final MainActivity a) {
+    StringBuilder paths = new StringBuilder("Auto-detected folders\n\n");
+    for (String kind : KINDS) paths.append(defaultFolder(kind).getAbsolutePath()).append("\n");
+    paths.append("\nAdditional sources are selected per library. Storage permission is required for default folders. The Books reader is not implemented yet.");
+    new AlertDialog.Builder(a).setTitle("Kitsunebi default folders").setMessage(paths.toString())
+      .setPositiveButton("Create folders", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+        boolean ok = true; for (String kind : KINDS) { File f = defaultFolder(kind); if (!f.isDirectory() && !f.mkdirs()) ok = false; }
+        Toast.makeText(a, ok ? "Default folders ready" : "Storage access needed. Open Permissions.", Toast.LENGTH_LONG).show();
+      }}).setNeutralButton("Permissions", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+        a.startActivity(new Intent(a, PermActivity.class));
+      }}).setNegativeButton("Done", null).show();
+  }
+}

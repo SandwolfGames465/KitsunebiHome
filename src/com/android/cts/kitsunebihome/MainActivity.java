@@ -298,10 +298,11 @@ public class MainActivity extends Activity {
     // widgets above icons
     LinearLayout wl = new LinearLayout(this); wl.setOrientation(LinearLayout.VERTICAL); wl.setPadding(dp(12), 0, dp(12), 0);
     wl.addView(dataWidget());
+    View inputs = HostInputs.widget(this, "home"); if (inputs != null) wl.addView(inputs);
     if (widgetsOk) for (int id : intList("homew")) { View v = widgetBox(id, "homew", 110); if (v != null) wl.addView(v); }
     TextView add = new TextView(this); add.setText("+ Add widget"); add.setTextColor(0xffffffff); shadow(add); add.setPadding(dp(8), dp(6), dp(8), dp(6)); add.setFocusable(true); add.setBackground(focusBg(0));
     add.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { addChoice(); }});
-    if (widgetsOk) wl.addView(add);
+    if (widgetsOk || !HostInputs.detected(this).isEmpty()) wl.addView(add);
     ScrollView ws = new ScrollView(this); ws.setClipChildren(true); ws.addView(wl);
     p.addView(ws, new LinearLayout.LayoutParams(-1, 0, 0.9f));
     // recents
@@ -574,9 +575,19 @@ public class MainActivity extends Activity {
     return v;
   }
   void addChoice() {
-    final boolean hid = sp.getBoolean("dataHidden", false);
-    new AlertDialog.Builder(this).setTitle("Add widget").setItems(new String[]{"Android widget...", hid ? "Built-in: Data usage (restore)" : "Built-in: Data usage (shown)"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
-      if (w == 0) pickWidget(false); else if (hid) { sp.edit().putBoolean("dataHidden", false).apply(); select(cur); } }}).show();
+    final List<String> options = new ArrayList<String>();
+    if (widgetsOk) options.add("Android widget...");
+    options.add(sp.getBoolean("dataHidden", false) ? "Data usage (restore)" : "Data usage (shown)");
+    if (!HostInputs.detected(this).isEmpty()) options.add("Inputs");
+    new AlertDialog.Builder(this).setTitle("Add widget").setItems(options.toArray(new String[0]), new DialogInterface.OnClickListener() {
+      public void onClick(DialogInterface d, int w) {
+        String label = options.get(w);
+        if (label.equals("Android widget...")) { pickWidget(false); return; }
+        if (label.equals("Inputs")) sp.edit().putBoolean("inputsWidget", true).putString("inputsPlace", cur.equals("widgets") ? "widgets" : "home").apply();
+        else sp.edit().putBoolean("dataHidden", false).apply();
+        select(cur);
+      }
+    }).setNegativeButton("Cancel", null).show();
   }
   boolean askedStorage;
   void ensureDirs() {
@@ -728,6 +739,7 @@ public class MainActivity extends Activity {
   View widgetsPage() {
     LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setPadding(dp(12), dp(8), dp(12), dp(8));
     l.addView(dataWidget());
+    View inputs = HostInputs.widget(this, "widgets"); if (inputs != null) l.addView(inputs);
     for (int id : intList("smallw")) { View v = widgetBox(id, "smallw", 80); if (v != null) l.addView(v); }
     TextView add = new TextView(this); add.setText("+ Add 4x1 widget"); add.setPadding(dp(8), dp(10), dp(8), dp(10)); add.setFocusable(true); add.setBackground(focusBg(0));
     add.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { addChoice(); }});

@@ -99,15 +99,26 @@ final class LauncherControls {
     });
   }
 
-  static void show(final MainActivity a, final View anchor) {
+  static void show(final MainActivity a, final View anchor) { drawer(a, anchor, false); }
+
+  private static void drawer(final MainActivity a, final View anchor, final boolean launcherMode) {
     final Dialog d = new Dialog(a); d.requestWindowFeature(Window.FEATURE_NO_TITLE);
     LinearLayout panel = new LinearLayout(a); panel.setOrientation(LinearLayout.VERTICAL);
     panel.setPadding(a.dp(12), a.dp(12), a.dp(12), a.dp(12)); panel.setBackgroundColor(0xff172332);
-    TextView title = new TextView(a); title.setText("KitsunebiHome"); title.setTextSize(22); title.setTextColor(MainActivity.ORANGE);
+    TextView title = new TextView(a); title.setText(launcherMode ? "Launcher Settings" : "KitsunebiHome"); title.setTextSize(22); title.setTextColor(MainActivity.ORANGE);
     title.setPadding(a.dp(16), a.dp(16), a.dp(16), a.dp(20)); panel.addView(title);
     ScrollView scroll = new ScrollView(a); scroll.setFillViewport(false);
     LinearLayout body = new LinearLayout(a); body.setOrientation(LinearLayout.VERTICAL);
     scroll.addView(body); panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+    if (!launcherMode) {
+      action(a, body, d, "System Settings", new Runnable() { public void run() { NativeSettings.launch(a, new Intent(android.provider.Settings.ACTION_SETTINGS)); }});
+      action(a, body, d, "Launcher Settings", new Runnable() { public void run() { drawer(a, anchor, true); }});
+      if (!HostInputs.detected(a).isEmpty()) action(a, body, d, "Video Inputs", new Runnable() { public void run() { HostInputs.show(a); }});
+      final Intent aml = NativeSettings.amlogic(a);
+      if (aml != null) action(a, body, d, "AmLogic Settings", new Runnable() { public void run() { NativeSettings.launch(a, aml); }});
+      action(a, body, d, "Live TV Settings", new Runnable() { public void run() { liveSettings(a); }});
+      action(a, body, d, "Libraries & Paths", new Runnable() { public void run() { LibrarySettings.show(a); }});
+    } else {
     action(a, body, d, "Permissions", new Runnable() { public void run() { a.startActivity(new Intent(a, PermActivity.class)); }});
     action(a, body, d, "Remote buttons", new Runnable() { public void run() { a.startActivity(new Intent(a, RemoteButtonsActivity.class)); }});
     action(a, body, d, "Launcher wallpaper", new Runnable() { public void run() { a.wallpaper.menu(); }});
@@ -115,16 +126,16 @@ final class LauncherControls {
     toggle(a, body, "Recents row on Home", "showRecents", new Runnable() { public void run() { a.select(a.cur); }});
     action(a, body, d, "Add tab", new Runnable() { public void run() { a.addTab(); }});
     action(a, body, d, "Remove or reorder tabs", new Runnable() { public void run() { manageTabs(a); }});
-    if (a.widgetsOk) action(a, body, d, "Widgets", new Runnable() { public void run() { widgets(a); }});
+    if (a.widgetsOk || !HostInputs.detected(a).isEmpty()) action(a, body, d, "Widgets", new Runnable() { public void run() { widgets(a); }});
     action(a, body, d, "Data usage widget", new Runnable() { public void run() { data(a); }});
-    action(a, body, d, "Live TV playlist slots", new Runnable() { public void run() { LiveGuide.slotsDialog(a, new Runnable[1]); }});
     action(a, body, d, "About / version", new Runnable() { public void run() { about(a); }});
-    TextView close = row(a, panel, "Close menu");
-    close.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { d.dismiss(); }});
+    }
+    TextView close = row(a, panel, launcherMode ? "Back" : "Close menu");
+    close.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { d.dismiss(); if (launcherMode) show(a, anchor); }});
     d.setContentView(panel);
     d.setOnKeyListener(new DialogInterface.OnKeyListener() { public boolean onKey(DialogInterface dialog, int key, KeyEvent event) {
-      if (key == KeyEvent.KEYCODE_BUTTON_B || key == KeyEvent.KEYCODE_ESCAPE) {
-        if (event.getAction() == KeyEvent.ACTION_UP) d.dismiss(); return true;
+      if (key == KeyEvent.KEYCODE_BUTTON_B || key == KeyEvent.KEYCODE_ESCAPE || (launcherMode && key == KeyEvent.KEYCODE_BACK)) {
+        if (event.getAction() == KeyEvent.ACTION_UP) { d.dismiss(); if (launcherMode) show(a, anchor); } return true;
       }
       return false;
     }});
@@ -156,19 +167,67 @@ final class LauncherControls {
   }
 
   private static void widgets(final MainActivity a) {
-    new AlertDialog.Builder(a).setTitle("Widgets").setItems(new String[]{
-      "Add widget to Home", "Add widget to Widgets tab", "Add fullscreen widget tab",
-      "Search bar widget", "Remove, resize or reorder widgets"
-    }, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
-      if (w == 0) { a.select("home"); a.pickWidget(false); }
-      if (w == 1) {
-        if (!a.tabs.contains("widgets")) { a.tabs.add("widgets"); a.saveTabs(); }
-        a.select("widgets"); a.pickWidget(false);
+    final List<String> choices = new ArrayList<String>();
+    if (a.widgetsOk) {
+      choices.add("Add widget to Home"); choices.add("Add widget to Widgets tab"); choices.add("Add fullscreen widget tab");
+      choices.add("Search bar widget"); choices.add("Remove, resize or reorder widgets");
+    }
+    if (!HostInputs.detected(a).isEmpty()) choices.add(a.sp.getBoolean("inputsWidget", false) ? "Remove Inputs widget" : "Add Inputs widget");
+    new AlertDialog.Builder(a).setTitle("Widgets").setItems(choices.toArray(new String[0]), new DialogInterface.OnClickListener() {
+      public void onClick(DialogInterface d, int w) {
+        String choice = choices.get(w);
+        if (choice.equals("Add widget to Home")) { a.select("home"); a.pickWidget(false); }
+        if (choice.equals("Add widget to Widgets tab")) {
+          if (!a.tabs.contains("widgets")) { a.tabs.add("widgets"); a.saveTabs(); }
+          a.select("widgets"); a.pickWidget(false);
+        }
+        if (choice.equals("Add fullscreen widget tab")) a.pickWidget(true);
+        if (choice.equals("Search bar widget")) a.searchMenu();
+        if (choice.equals("Remove, resize or reorder widgets")) manageWidgets(a);
+        if (choice.endsWith("Inputs widget")) {
+          a.sp.edit().putBoolean("inputsWidget", choice.startsWith("Add")).putString("inputsPlace", "home").apply(); a.select(a.cur);
+        }
       }
-      if (w == 2) a.pickWidget(true);
-      if (w == 3) a.searchMenu();
-      if (w == 4) manageWidgets(a);
+    }).setNegativeButton("Cancel", null).show();
+  }
+
+  private static void liveSettings(final MainActivity a) {
+    new AlertDialog.Builder(a).setTitle("Live TV Settings").setItems(new String[]{
+      "Playlist slots (3 M3U8 + XMLTV)", "Refresh playlists and guide", "Favorites", "Open Live TV"
+    }, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+      if (w == 0) LiveGuide.slotsDialog(a, new Runnable[1]);
+      if (w == 1) {
+        Toast.makeText(a, "Refreshing playlists and guide...", Toast.LENGTH_SHORT).show();
+        LiveData.load(a, new LiveData.Done() { public void done() { a.runOnUiThread(new Runnable() { public void run() {
+          if (a.isFinishing() || a.isDestroyed()) return;
+          Toast.makeText(a, LiveData.status, Toast.LENGTH_LONG).show();
+          if (a.cur.equals("livetv")) a.select(a.cur);
+        }}); }});
+      }
+      if (w == 2) favorites(a);
+      if (w == 3) a.select("livetv");
     }}).setNegativeButton("Cancel", null).show();
+  }
+
+  private static void favorites(final MainActivity a) {
+    LiveData.loadCache(a);
+    final List<LiveData.Channel> channels; synchronized (LiveData.channels) { channels = new ArrayList<LiveData.Channel>(LiveData.channels); }
+    if (channels.isEmpty()) { Toast.makeText(a, "Refresh Live TV to load channels first", Toast.LENGTH_LONG).show(); return; }
+    String[] names = new String[channels.size()]; boolean[] checked = new boolean[channels.size()];
+    Set<String> favs = LiveData.favs(a);
+    for (int n = 0; n < names.length; n++) { names[n] = channels.get(n).name; checked[n] = favs.contains(channels.get(n).id); }
+    new AlertDialog.Builder(a).setTitle("Favorites").setMultiChoiceItems(names, checked, new DialogInterface.OnMultiChoiceClickListener() {
+      public void onClick(DialogInterface d, int w, boolean on) {
+        String id = channels.get(w).id;
+        if (LiveData.favs(a).contains(id) != on) LiveData.toggleFav(a, id);
+      }
+    }).setPositiveButton("Done", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+      if (a.cur.equals("livetv")) a.select(a.cur);
+      new Thread(new Runnable() { public void run() {
+        final long made = TvPublish.publish(a);
+        if (made >= 0) a.runOnUiThread(new Runnable() { public void run() { if (!a.isFinishing() && !a.isDestroyed()) TvPublish.requestBrowsable(a, made); }});
+      }}).start();
+    }}).show();
   }
 
   private static void manageWidgets(final MainActivity a) {

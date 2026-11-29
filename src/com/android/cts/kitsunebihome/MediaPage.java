@@ -22,7 +22,7 @@ class MediaPage {
     l.addView(addB, new LinearLayout.LayoutParams(-1, -2));
     if (!kind.equals("video")) return folders(a, kind, l, sc);
     for (String e : a.sp.getString("lib_" + kind, "").split("\n")) { int t = e.indexOf('\t'); if (t > 0) { uris.add(e.substring(0, t)); titles.add(e.substring(t + 1)); } }
-    final int nd = defaults(kind, uris, titles);
+    final int nd = a.sp.getBoolean("default_" + kind, true) ? defaults(kind, uris, titles) : 0;
     if (uris.isEmpty()) { TextView t = new TextView(a); t.setTextColor(0xffffffff); t.setShadowLayer(4f, 0f, 1.5f, 0xcc000000); t.setText("Your library is empty. Tap + Add media (or X on a controller) to choose files."); t.setPadding(a.dp(4), a.dp(16), a.dp(4), 0); l.addView(t); }
     for (int i = 0; i < uris.size(); i++) {
       final int ix = i; TextView t = new TextView(a); t.setText(titles.get(i)); t.setTextSize(a.land ? 20 : 16); t.setPadding(a.dp(12), a.dp(12), a.dp(12), a.dp(12));
@@ -68,7 +68,7 @@ class MediaPage {
     final boolean ab = kind.equals("audiobooks");
     final File defDir = new File(ROOT + (ab ? "Audiobooks" : "Music"));
     final List<String[]> defs = new ArrayList<String[]>();
-    File[] dfs = defDir.listFiles();
+    File[] dfs = a.sp.getBoolean("default_" + kind, true) ? defDir.listFiles() : null;
     if (dfs != null) {
       Arrays.sort(dfs); boolean loose = false;
       for (File f : dfs) { if (f.isDirectory() && ab) defs.add(new String[]{"file:" + f.getAbsolutePath(), f.getName()}); else if (f.isFile() && isAudio(null, f.getName())) loose = true; }
