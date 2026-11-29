@@ -211,13 +211,15 @@ public class MainActivity extends Activity {
     for (String s : new String[]{"books", "video", "games", "apps", "music", "audiobooks", "livetv", "widgets", "recommendations"}) if (!tabs.contains(s) && (widgetsOk || !s.equals("widgets"))) avail.add(s);
     if (widgetsOk) avail.add("(fullscreen widget page)");
     avail.add("Permissions...");
+    avail.add("Remote buttons...");
     avail.add(sp.getBoolean("showRecents", false) ? "Setting: recents row on Home (ON, tap to turn off)" : "Setting: recents row on Home (OFF, tap to turn on)");
     new AlertDialog.Builder(this).setTitle("Add tab").setItems(avail.toArray(new String[0]), new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
         String s = avail.get(w);
-        if (w == avail.size() - 2) { startActivity(new Intent(MainActivity.this, PermActivity.class)); return; }
+        if (w == avail.size() - 3) { startActivity(new Intent(MainActivity.this, PermActivity.class)); return; }
+        if (w == avail.size() - 2) { startActivity(new Intent(MainActivity.this, RemoteButtonsActivity.class)); return; }
         if (w == avail.size() - 1) { sp.edit().putBoolean("showRecents", !sp.getBoolean("showRecents", false)).apply(); select(cur); return; }
-        if (widgetsOk && w == avail.size() - 3) { pickWidget(true); return; }
+        if (widgetsOk && w == avail.size() - 4) { pickWidget(true); return; }
         if (s.equals("recommendations")) sp.edit().putBoolean("recoEnabled", true).apply();
         tabs.add(s); saveTabs(); refreshTabs();
       }}).show();
@@ -870,7 +872,7 @@ public class MainActivity extends Activity {
     if (openFolder != null) { openFolder = null; select(cur); return; }
     if (!cur.equals("home")) select("home");
   }
-  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); openFolder = null; select("home"); }
+  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); openFolder = null; String ot = i.getStringExtra("openTab"); if (ot != null) { if (!tabs.contains(ot)) { tabs.add(ot); saveTabs(); } select(ot); } else select("home"); }
   @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); build(); }
   @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) { if (rq == 10) { askedPhone = false; return; }
     if (rq == 9) { ensureDirs(); select(cur); return; }

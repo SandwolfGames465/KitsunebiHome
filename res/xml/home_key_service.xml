@@ -3,4 +3,5 @@
     android:accessibilityFlags="flagRequestFilterKeyEvents"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:canRetrieveWindowContent="false"
+    android:canPerformGestures="true"
     android:description="@string/home_key_desc"/>

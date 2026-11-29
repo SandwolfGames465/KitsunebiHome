@@ -1,30 +1,115 @@
 package com.android.cts.kitsunebihome;
 
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.GestureDescription;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.*;
+import android.os.Build;
+import android.os.SystemClock;
 import android.provider.Settings;
-import android.view.KeyEvent;
+import android.view.*;
 import android.view.accessibility.AccessibilityEvent;
+import android.widget.Toast;
 
-/** Optional: sends the Home key to Kitsunebi Home. Watches key events only, reads no screen content. */
+/** Optional key service: remappable remote buttons (Home, Mouse mode, Settings, Guide). Watches key events only, reads no screen content. */
 public class HomeKeyService extends AccessibilityService {
+  WindowManager wm; View cursor; WindowManager.LayoutParams clp;
+  boolean mouse; float cx, cy; int sw, sh; long holdStart; int holdKey;
+
   @Override public void onAccessibilityEvent(AccessibilityEvent e) {}
   @Override public void onInterrupt() {}
+  @Override public boolean onUnbind(Intent i) { exitMouse(); return super.onUnbind(i); }
+  @Override public void onDestroy() { exitMouse(); super.onDestroy(); }
+
+  void open(String tab) {
+    try {
+      PlayerActivity.stopCurrent();
+      Intent i = new Intent(this, MainActivity.class);
+      if (tab != null) i.putExtra("openTab", tab); else i.putExtra("goHome", true);
+      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+      startActivity(i);
+    } catch (Throwable t) {}
+  }
 
   @Override protected boolean onKeyEvent(KeyEvent e) {
-    if (e.getKeyCode() != KeyEvent.KEYCODE_HOME) return false;
-    if (e.getAction() == KeyEvent.ACTION_UP) {
-      try {
-        PlayerActivity.stopCurrent();
-        Intent i = new Intent(this, MainActivity.class);
-        i.putExtra("goHome", true);
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        startActivity(i);
-      } catch (Throwable t) {}
+    if (RemoteMap.learning) return false;
+    int k = e.getKeyCode(); boolean up = e.getAction() == KeyEvent.ACTION_UP;
+    String a = RemoteMap.actionFor(this, k);
+    if (a != null) {
+      if (a.equals("mouse") && Build.VERSION.SDK_INT < 24) return false;
+      if (up) {
+        try {
+          if (a.equals("home")) open(null);
+          else if (a.equals("guide")) open("livetv");
+          else if (a.equals("settings")) { Intent i = new Intent(Settings.ACTION_SETTINGS); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); }
+          else if (a.equals("mouse")) { if (mouse) exitMouse(); else enterMouse(); }
+        } catch (Throwable t) {}
+      }
+      return true;
     }
-    return true;
+    if (!mouse) return false;
+    switch (k) {
+      case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_DPAD_DOWN: case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_DPAD_RIGHT:
+        if (up) { holdKey = 0; return true; }
+        long now = SystemClock.uptimeMillis();
+        if (holdKey != k) { holdKey = k; holdStart = now; }
+        float held = Math.min(now - holdStart, 1500) / 1500f;
+        float step = dpx(6) + held * dpx(36);
+        if (k == KeyEvent.KEYCODE_DPAD_UP) cy -= step; else if (k == KeyEvent.KEYCODE_DPAD_DOWN) cy += step;
+        else if (k == KeyEvent.KEYCODE_DPAD_LEFT) cx -= step; else cx += step;
+        cx = Math.max(0, Math.min(sw - 1, cx)); cy = Math.max(0, Math.min(sh - 1, cy));
+        moveCursor(); return true;
+      case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER:
+        if (up) tap(cx, cy);
+        return true;
+    }
+    return false;
+  }
+
+  float dpx(int v) { return v * getResources().getDisplayMetrics().density; }
+
+  void enterMouse() {
+    if (Build.VERSION.SDK_INT < 24 || mouse) return;
+    try {
+      wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
+      android.util.DisplayMetrics dm = getResources().getDisplayMetrics(); sw = dm.widthPixels; sh = dm.heightPixels;
+      cx = sw / 2f; cy = sh / 2f;
+      cursor = new View(this) {
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG); Path p = new Path();
+        @Override protected void onDraw(Canvas c) {
+          float s = dpx(24); p.reset(); p.moveTo(0, 0); p.lineTo(0, s); p.lineTo(s * 0.28f, s * 0.78f); p.lineTo(s * 0.52f, s * 1.1f); p.lineTo(s * 0.68f, s * 1.0f); p.lineTo(s * 0.44f, s * 0.68f); p.lineTo(s * 0.8f, s * 0.64f); p.close();
+          fill.setColor(0xffffffff); fill.setStyle(Paint.Style.FILL); c.drawPath(p, fill);
+          line.setColor(0xff000000); line.setStyle(Paint.Style.STROKE); line.setStrokeWidth(dpx(2)); c.drawPath(p, line);
+        }
+      };
+      int sz = Math.round(dpx(32));
+      clp = new WindowManager.LayoutParams(sz, sz, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT);
+      clp.gravity = Gravity.TOP | Gravity.LEFT; clp.x = Math.round(cx); clp.y = Math.round(cy);
+      wm.addView(cursor, clp); mouse = true;
+    } catch (Throwable t) { mouse = false; cursor = null; }
+  }
+
+  void exitMouse() {
+    mouse = false; holdKey = 0;
+    try { if (cursor != null && wm != null) wm.removeView(cursor); } catch (Throwable t) {}
+    cursor = null;
+  }
+
+  void moveCursor() {
+    try { clp.x = Math.round(cx); clp.y = Math.round(cy); wm.updateViewLayout(cursor, clp); } catch (Throwable t) {}
+  }
+
+  void tap(float x, float y) {
+    if (Build.VERSION.SDK_INT < 24) return;
+    try {
+      Path p = new Path(); p.moveTo(x, y);
+      GestureDescription.Builder g = new GestureDescription.Builder();
+      g.addStroke(new GestureDescription.StrokeDescription(p, 0, 60));
+      dispatchGesture(g.build(), null, null);
+    } catch (Throwable t) {}
   }
 
   static boolean enabled(Context c) {
