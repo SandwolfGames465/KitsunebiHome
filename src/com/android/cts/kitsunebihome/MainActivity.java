@@ -198,10 +198,12 @@ public class MainActivity extends Activity {
     final List<String> avail = new ArrayList<String>();
     for (String s : new String[]{"books", "video", "games", "apps", "music", "audiobooks", "livetv", "widgets", "recommendations"}) if (!tabs.contains(s)) avail.add(s);
     avail.add("(fullscreen widget page)");
+    avail.add(sp.getBoolean("showRecents", false) ? "Setting: recents row on Home (ON, tap to turn off)" : "Setting: recents row on Home (OFF, tap to turn on)");
     new AlertDialog.Builder(this).setTitle("Add tab").setItems(avail.toArray(new String[0]), new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
         String s = avail.get(w);
-        if (w == avail.size() - 1) { pickWidget(true); return; }
+        if (w == avail.size() - 1) { sp.edit().putBoolean("showRecents", !sp.getBoolean("showRecents", false)).apply(); select(cur); return; }
+        if (w == avail.size() - 2) { pickWidget(true); return; }
         if (s.equals("recommendations")) sp.edit().putBoolean("recoEnabled", true).apply();
         tabs.add(s); saveTabs(); refreshTabs();
       }}).show();
@@ -289,9 +291,9 @@ public class MainActivity extends Activity {
     // recents
     HorizontalScrollView rs = new HorizontalScrollView(this); rs.setHorizontalScrollBarEnabled(false);
     LinearLayout rl = new LinearLayout(this); rs.addView(rl);
-    List<String> rec = recents(); int n = 0;
+    List<String> rec = sp.getBoolean("showRecents", false) ? recents() : new ArrayList<String>(); int n = 0;
     for (String pkg : rec) { try { ApplicationInfo a = getPackageManager().getApplicationInfo(pkg, 0); rl.addView(cell(a, dp(84))); } catch (Exception e) {} }
-    p.addView(rs, new LinearLayout.LayoutParams(-1, -2));
+    if (!rec.isEmpty()) p.addView(rs, new LinearLayout.LayoutParams(-1, -2));
     // grid: non-hidden apps
     List<ApplicationInfo> l = new ArrayList<ApplicationInfo>();
     for (String pk : favApps()) { try { l.add(getPackageManager().getApplicationInfo(pk, 0)); } catch (Exception e) {} }
