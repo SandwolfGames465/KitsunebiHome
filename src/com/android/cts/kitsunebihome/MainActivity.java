@@ -112,7 +112,7 @@ public class MainActivity extends Activity {
     LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, dp(land ? 56 : 44));
     sl.setMargins(dp(16), dp(10), dp(16), dp(6));
     LinearLayout sr = new LinearLayout(this); sr.setGravity(Gravity.CENTER_VERTICAL);
-    sl = new LinearLayout.LayoutParams(0, dp(land ? 56 : 44), 1); sl.setMargins(0, 0, dp(4), 0); sr.addView(search, sl);
+    sl = new LinearLayout.LayoutParams(0, dp(land ? 56 : 44), 1); sl.setMargins(0, 0, dp(4), 0); sr.addView(searchSlot(search), sl);
     sr.addView(iconBtn("Library", new View.OnClickListener() { public void onClick(View v) { select("apps"); }}));
     sr.addView(iconBtn("Shop", new View.OnClickListener() { public void onClick(View v) { getMore(); }}));
     LinearLayout.LayoutParams srl = new LinearLayout.LayoutParams(-1, -2); srl.setMargins(dp(16), dp(10), dp(8), dp(6)); root.addView(sr, srl);
@@ -124,6 +124,8 @@ public class MainActivity extends Activity {
     tr.addView(hs, new LinearLayout.LayoutParams(0, -2, 1));
     root.addView(tr, new LinearLayout.LayoutParams(-1, -2));
     content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL);
+    content.setClipChildren(true);
+    content.addOnLayoutChangeListener(new View.OnLayoutChangeListener() { public void onLayoutChange(View x, int l, int t, int r, int b, int ol, int ot, int or, int ob) { x.setClipBounds(new Rect(0, 0, r - l, b - t)); }});
     root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
     hint = new LinearLayout(this); hint.setBackgroundColor(DARK);
     root.addView(hint, new LinearLayout.LayoutParams(-1, -2));
@@ -278,11 +280,11 @@ public class MainActivity extends Activity {
     // widgets above icons
     LinearLayout wl = new LinearLayout(this); wl.setOrientation(LinearLayout.VERTICAL); wl.setPadding(dp(12), 0, dp(12), 0);
     wl.addView(dataWidget());
-    for (int id : intList("homew")) { View v = hostView(id); if (v != null) wl.addView(v, new LinearLayout.LayoutParams(-1, dp(110))); }
+    for (int id : intList("homew")) { View v = widgetBox(id, "homew", 110); if (v != null) wl.addView(v); }
     TextView add = new TextView(this); add.setText("+ Add widget"); add.setTextColor(0xffffffff); shadow(add); add.setPadding(dp(8), dp(6), dp(8), dp(6)); add.setFocusable(true); add.setBackground(focusBg(0));
     add.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { pickWidget(false); }});
     wl.addView(add);
-    ScrollView ws = new ScrollView(this); ws.addView(wl);
+    ScrollView ws = new ScrollView(this); ws.setClipChildren(true); ws.addView(wl);
     p.addView(ws, new LinearLayout.LayoutParams(-1, 0, 0.9f));
     // recents
     HorizontalScrollView rs = new HorizontalScrollView(this); rs.setHorizontalScrollBarEnabled(false);
@@ -292,9 +294,8 @@ public class MainActivity extends Activity {
     p.addView(rs, new LinearLayout.LayoutParams(-1, -2));
     // grid: non-hidden apps
     List<ApplicationInfo> l = new ArrayList<ApplicationInfo>();
-    boolean hideG = sp.getBoolean("hideGames", false);
-    for (ApplicationInfo a : allApps) if (!(hideG && isGame(a))) l.add(a);
-    p.addView(grid(l), new LinearLayout.LayoutParams(-1, 0, 1.4f));
+    for (String pk : homeApps()) { try { l.add(getPackageManager().getApplicationInfo(pk, 0)); } catch (Exception e) {} }
+    if (l.size() > 0) p.addView(grid(l, true), new LinearLayout.LayoutParams(-1, 0, 1.4f));
     // dock 2x5
     GridLayout d = new GridLayout(this); d.setColumnCount(5); d.setRowCount(2);
     d.setBackgroundColor(0x11000000);
@@ -341,7 +342,8 @@ public class MainActivity extends Activity {
   List<Integer> intList(String key) { List<Integer> l = new ArrayList<Integer>(); for (String s : sp.getString(key, "").split(",")) if (s.length() > 0) l.add(Integer.parseInt(s)); return l; }
   void addInt(String key, int v) { String o = sp.getString(key, ""); sp.edit().putString(key, o.length() == 0 ? "" + v : o + "," + v).apply(); }
 
-  View cell(final ApplicationInfo a, int w) {
+  View cell(final ApplicationInfo a, int w) { return cell(a, w, false); }
+  View cell(final ApplicationInfo a, int w, final boolean home) {
     PackageManager pm = getPackageManager();
     LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setGravity(Gravity.CENTER_HORIZONTAL);
     c.setPadding(dp(4), dp(6), dp(4), dp(6)); c.setFocusable(true); c.setClickable(true); c.setBackground(focusBg(0));
@@ -351,7 +353,7 @@ public class MainActivity extends Activity {
     t.setGravity(Gravity.CENTER); t.setTextColor(0xffffffff); shadow(t); c.addView(t, new LinearLayout.LayoutParams(-1, -2));
     if (w > 0) c.setLayoutParams(new LinearLayout.LayoutParams(w, -2));
     c.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { launch(a.packageName); }});
-    c.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { itemMenu(a); return true; }});
+    c.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { if (home) homeMenu(a); else itemMenu(a); return true; }});
     return c;
   }
 
@@ -363,13 +365,14 @@ public class MainActivity extends Activity {
 
   void itemMenu(final ApplicationInfo a) {
     final boolean g = isGame(a);
-    String[] o = {g ? "Move to Apps" : "Move to Games", "Pin to Home dock", "Add to folder...", "App info", "Uninstall"};
+    String[] o = {g ? "Move to Apps" : "Move to Games", "Pin to Home dock", "Add to folder...", "App info", "Uninstall", "Add to Home"};
     new AlertDialog.Builder(this).setTitle(a.loadLabel(getPackageManager())).setItems(o, new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
         if (w == 0) { sp.edit().putString("ov_" + a.packageName, g ? "apps" : "games").apply(); reportPrompt(a, g ? "apps" : "games"); select(cur); }
         if (w == 1) { String[] c = new String[10]; String[] old = sp.getString("dock", "").split(","); int slot = -1;
           for (int i = 0; i < 10; i++) { c[i] = i < old.length ? old[i] : ""; if (slot < 0 && c[i].length() == 0) slot = i; }
           if (slot >= 0) { c[slot] = a.packageName; sp.edit().putString("dock", TextUtils_join(c)).apply(); } select(cur); }
+        if (w == 5) { List<String> hl = homeApps(); if (!hl.contains(a.packageName)) { hl.add(a.packageName); saveHomeApps(hl); } Toast.makeText(MainActivity.this, "Added to Home", Toast.LENGTH_SHORT).show(); }
         if (w == 2) folderPick(a);
         if (w == 3) startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.packageName)));
         if (w == 4) startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.packageName)));
@@ -418,14 +421,15 @@ public class MainActivity extends Activity {
   }
   String openFolder = null;
 
-  View grid(List<ApplicationInfo> l) {
+  View grid(List<ApplicationInfo> l) { return grid(l, false); }
+  View grid(List<ApplicationInfo> l, final boolean home) {
     GridView g = new GridView(this); g.setNumColumns(cols()); g.setSelector(new ColorDrawable(0)); g.setPadding(dp(8), dp(4), dp(8), dp(4));
     final List<ApplicationInfo> ll = l;
     g.setAdapter(new BaseAdapter() {
       public int getCount() { return ll.size(); }
       public Object getItem(int i) { return ll.get(i); }
       public long getItemId(int i) { return i; }
-      public View getView(int i, View cv, ViewGroup p) { return cell(ll.get(i), 0); }
+      public View getView(int i, View cv, ViewGroup p) { return cell(ll.get(i), 0, home); }
     });
     return g;
   }
@@ -489,9 +493,19 @@ public class MainActivity extends Activity {
   boolean pickFull;
   View hostView(int id) {
     AppWidgetProviderInfo info = awm.getAppWidgetInfo(id); if (info == null) return null;
-    AppWidgetHostView v = host.createView(this, id, info); v.setAppWidget(id, info); return v;
+    final AppWidgetHostView v = host.createView(this, id, info); v.setAppWidget(id, info);
+    final float dn = getResources().getDisplayMetrics().density;
+    int mw = Math.round(info.minWidth / dn), mh = Math.round(info.minHeight / dn);
+    try { v.updateAppWidgetSize(null, mw, mh, Math.max(mw, mw), Math.max(mh, mh)); } catch (Throwable t) {}
+    v.addOnLayoutChangeListener(new View.OnLayoutChangeListener() { public void onLayoutChange(View x, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+      if (r - l == or - ol && b - t == ob - ot) return;
+      int w = Math.round((r - l) / dn), hh = Math.round((b - t) / dn); if (w <= 0 || hh <= 0) return;
+      try { v.updateAppWidgetSize(null, w, hh, w, hh); } catch (Throwable e) {} }});
+    return v;
   }
-  void pickWidget(boolean full) {
+  boolean pickSearch;
+  void pickWidget(boolean full) { pickSearch = false; pickWidgetReal(full); }
+  void pickWidgetReal(boolean full) {
     pickFull = full;
     int id = host.allocateAppWidgetId();
     Intent i = new Intent(AppWidgetManager.ACTION_APPWIDGET_PICK); i.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
@@ -513,15 +527,82 @@ public class MainActivity extends Activity {
     } else if (rq == 2) placeWidget(id);
   }
   void placeWidget(int id) {
+    if (pickSearch) { pickSearch = false; int o = sp.getInt("searchWidget", -1); if (o >= 0) host.deleteAppWidgetId(o); sp.edit().putInt("searchWidget", id).apply(); build(); return; }
     if (pickFull) { tabs.add("w:" + id); saveTabs(); refreshTabs(); }
     else if (cur.equals("widgets")) addInt("smallw", id); else addInt("homew", id);
     select(cur);
   }
-  View widgetFull(int id) { View v = hostView(id); if (v == null) { TextView t = new TextView(this); t.setText("Widget unavailable"); return t; } return v; }
+  View searchSlot(View def) {
+    LPFrame f = new LPFrame(this);
+    View v = null; int id = sp.getInt("searchWidget", -1);
+    if (id >= 0) v = hostView(id);
+    f.addView(v != null ? v : def, new FrameLayout.LayoutParams(-1, -1));
+    f.cb = new Runnable() { public void run() { searchMenu(); }};
+    return f;
+  }
+  void searchMenu() {
+    new AlertDialog.Builder(this).setTitle("Search bar").setItems(new String[]{"Replace with widget", "Restore default search"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+      if (w == 0) { pickSearch = true; pickWidgetReal(false); }
+      if (w == 1) { int o = sp.getInt("searchWidget", -1); if (o >= 0) host.deleteAppWidgetId(o); sp.edit().remove("searchWidget").apply(); build(); }
+    }}).show();
+  }
+  View widgetFull(int id) { View v = hostView(id); if (v == null) { TextView t = new TextView(this); t.setText("Widget unavailable"); return t; }
+    LPFrame f = new LPFrame(this); f.addView(v, new FrameLayout.LayoutParams(-1, -1)); final int wid = id;
+    f.cb = new Runnable() { public void run() { widgetMenu(wid, "tab"); }}; return f; }
+  static class LPFrame extends FrameLayout {
+    Runnable cb; boolean fired; float dx, dy; Runnable t;
+    LPFrame(Context c) { super(c); }
+    @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+      int a = e.getActionMasked();
+      if (a == MotionEvent.ACTION_DOWN) { fired = false; dx = e.getX(); dy = e.getY(); cancelT(); t = new Runnable() { public void run() { fired = true; if (cb != null) cb.run(); }}; postDelayed(t, ViewConfiguration.getLongPressTimeout()); }
+      else if (a == MotionEvent.ACTION_MOVE) { if (Math.abs(e.getX() - dx) > 24 || Math.abs(e.getY() - dy) > 24) cancelT(); }
+      else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) cancelT();
+      return fired;
+    }
+    @Override public boolean onTouchEvent(MotionEvent e) { return fired; }
+    void cancelT() { if (t != null) { removeCallbacks(t); t = null; } }
+  }
+  View widgetBox(int id, String key, int defDp) {
+    View v = hostView(id); if (v == null) return null;
+    LPFrame f = new LPFrame(this); f.addView(v, new FrameLayout.LayoutParams(-1, -1));
+    f.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(sp.getInt("wh_" + id, defDp))));
+    final int wid = id; final String k = key;
+    f.cb = new Runnable() { public void run() { widgetMenu(wid, k); }}; return f;
+  }
+  void widgetMenu(final int id, final String key) {
+    final boolean tab = key.equals("tab");
+    String[] o = tab ? new String[]{"Remove", "Move tab left", "Move tab right"} : new String[]{"Remove", "Taller", "Shorter", "Move up", "Move down"};
+    new AlertDialog.Builder(this).setTitle("Widget").setItems(o, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+      if (tab) {
+        String tid = "w:" + id; int i = tabs.indexOf(tid);
+        if (w == 0) { tabs.remove(tid); host.deleteAppWidgetId(id); if (cur.equals(tid)) cur = "home"; }
+        if (w == 1 && i > 0) Collections.swap(tabs, i, i - 1);
+        if (w == 2 && i >= 0 && i < tabs.size() - 1) Collections.swap(tabs, i, i + 1);
+        saveTabs(); refreshTabs(); select(cur); return;
+      }
+      List<Integer> l = intList(key); int i = l.indexOf(id);
+      if (w == 0) { l.remove(Integer.valueOf(id)); host.deleteAppWidgetId(id); }
+      int hd = sp.getInt("wh_" + id, key.equals("homew") ? 110 : 80);
+      if (w == 1) sp.edit().putInt("wh_" + id, Math.min(600, hd + 40)).apply();
+      if (w == 2) sp.edit().putInt("wh_" + id, Math.max(40, hd - 40)).apply();
+      if (w == 3 && i > 0) Collections.swap(l, i, i - 1);
+      if (w == 4 && i >= 0 && i < l.size() - 1) Collections.swap(l, i, i + 1);
+      StringBuilder sb = new StringBuilder(); for (int x : l) { if (sb.length() > 0) sb.append(','); sb.append(x); }
+      sp.edit().putString(key, sb.toString()).apply(); select(cur);
+    }}).show();
+  }
+  List<String> homeApps() { List<String> l = new ArrayList<String>(); for (String s : sp.getString("homeApps", "").split(",")) if (s.length() > 0) l.add(s); return l; }
+  void saveHomeApps(List<String> l) { sp.edit().putString("homeApps", TextUtils_join(l.toArray(new String[0]))).apply(); }
+  void homeMenu(final ApplicationInfo a) {
+    new AlertDialog.Builder(this).setTitle(a.loadLabel(getPackageManager())).setItems(new String[]{"Remove from Home", "App info"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+      if (w == 0) { List<String> l = homeApps(); l.remove(a.packageName); saveHomeApps(l); select(cur); }
+      if (w == 1) startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.packageName)));
+    }}).show();
+  }
   View widgetsPage() {
     LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setPadding(dp(12), dp(8), dp(12), dp(8));
     l.addView(dataWidget()); l.addView(powerWidget());
-    for (int id : intList("smallw")) { View v = hostView(id); if (v != null) l.addView(v, new LinearLayout.LayoutParams(-1, dp(80))); }
+    for (int id : intList("smallw")) { View v = widgetBox(id, "smallw", 80); if (v != null) l.addView(v); }
     TextView add = new TextView(this); add.setText("+ Add 4x1 widget"); add.setPadding(dp(8), dp(10), dp(8), dp(10)); add.setFocusable(true); add.setBackground(focusBg(0));
     add.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { pickWidget(false); }});
     l.addView(add);
