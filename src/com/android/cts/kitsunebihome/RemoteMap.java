@@ -11,7 +11,7 @@ public class RemoteMap {
   static final String[] HELP = {
     "Opens Kitsunebi Home and stops playing video.",
     "Toggles Mouse mode: D-pad moves an on-screen cursor, Center taps. Press the button again to exit. Back works normally.",
-    "Opens Android Settings.",
+    "Opens the Kitsunebi controls panel (System Settings is its first item).",
     "Opens the Live TV guide."};
   static final int[] DEF_CODE = {3, 0, 83, 172};
   static final boolean[] DEF_ON = {true, false, false, false};

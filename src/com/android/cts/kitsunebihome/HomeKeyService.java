@@ -43,7 +43,7 @@ public class HomeKeyService extends AccessibilityService {
         try {
           if (a.equals("home")) open(null);
           else if (a.equals("guide")) open("livetv");
-          else if (a.equals("settings")) { Intent i = new Intent(Settings.ACTION_SETTINGS); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); }
+          else if (a.equals("settings")) { Intent i = new Intent(this, MainActivity.class); i.putExtra("showOsd", true); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP); startActivity(i); }
           else if (a.equals("mouse")) { if (mouse) exitMouse(); else enterMouse(); }
         } catch (Throwable t) {}
       }

@@ -100,11 +100,12 @@ final class LauncherControls {
   }
 
   static void show(final MainActivity a, final View anchor) { drawer(a, anchor, false); }
+  static void showOsd(final MainActivity a) { drawer(a, a.shopButton != null ? a.shopButton : a.root, false); }
 
   private static void drawer(final MainActivity a, final View anchor, final boolean launcherMode) {
     final Dialog d = new Dialog(a); d.requestWindowFeature(Window.FEATURE_NO_TITLE);
     LinearLayout panel = new LinearLayout(a); panel.setOrientation(LinearLayout.VERTICAL);
-    panel.setPadding(a.dp(12), a.dp(12), a.dp(12), a.dp(12)); panel.setBackgroundColor(0xff172332);
+    panel.setPadding(a.dp(12), a.dp(12), a.dp(12), a.dp(12)); { android.graphics.drawable.GradientDrawable pg = new android.graphics.drawable.GradientDrawable(); pg.setColor(0xe6172332); pg.setCornerRadius(a.dp(18)); pg.setStroke(a.dp(2), MainActivity.ORANGE); panel.setBackground(pg); }
     TextView title = new TextView(a); title.setText(launcherMode ? "Launcher Settings" : "KitsunebiHome"); title.setTextSize(22); title.setTextColor(MainActivity.ORANGE);
     title.setPadding(a.dp(16), a.dp(16), a.dp(16), a.dp(20)); panel.addView(title);
     ScrollView scroll = new ScrollView(a); scroll.setFillViewport(false);
@@ -143,8 +144,9 @@ final class LauncherControls {
     d.show();
     Window w = d.getWindow(); w.setBackgroundDrawableResource(android.R.color.transparent);
     w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); w.setDimAmount(0.5f);
-    w.setGravity(Gravity.RIGHT | Gravity.TOP);
-    w.setLayout(Math.min(a.dp(360), a.getResources().getDisplayMetrics().widthPixels), -1);
+    w.setGravity(Gravity.CENTER);
+    android.util.DisplayMetrics dmo = a.getResources().getDisplayMetrics();
+    w.setLayout(Math.min(a.dp(440), (int)(dmo.widthPixels * 0.92f)), Math.min(a.dp(560), (int)(dmo.heightPixels * 0.85f)));
     body.getChildAt(0).requestFocus();
   }
 
