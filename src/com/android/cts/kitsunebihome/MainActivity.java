@@ -298,7 +298,6 @@ public class MainActivity extends Activity {
     LinearLayout wl = new LinearLayout(this); wl.setOrientation(LinearLayout.VERTICAL); wl.setPadding(dp(12), 0, dp(12), 0);
     wl.addView(dataWidget());
     if (widgetsOk) for (int id : intList("homew")) { View v = widgetBox(id, "homew", 110); if (v != null) wl.addView(v); }
-    if (!widgetsOk) { View pw = powerWidget(); if (pw != null) wl.addView(pw); }
     TextView add = new TextView(this); add.setText("+ Add widget"); add.setTextColor(0xffffffff); shadow(add); add.setPadding(dp(8), dp(6), dp(8), dp(6)); add.setFocusable(true); add.setBackground(focusBg(0));
     add.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { addChoice(); }});
     if (widgetsOk) wl.addView(add);
@@ -720,7 +719,7 @@ public class MainActivity extends Activity {
   }
   View widgetsPage() {
     LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setPadding(dp(12), dp(8), dp(12), dp(8));
-    l.addView(dataWidget()); { View pw = powerWidget(); if (pw != null) l.addView(pw); }
+    l.addView(dataWidget());
     for (int id : intList("smallw")) { View v = widgetBox(id, "smallw", 80); if (v != null) l.addView(v); }
     TextView add = new TextView(this); add.setText("+ Add 4x1 widget"); add.setPadding(dp(8), dp(10), dp(8), dp(10)); add.setFocusable(true); add.setBackground(focusBg(0));
     add.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { addChoice(); }});
@@ -829,48 +828,6 @@ public class MainActivity extends Activity {
   static String fmtBytes(long b) { return b >= 1073741824L ? String.format(Locale.US, "%.2f GB", b / 1073741824.0) : String.format(Locale.US, "%.1f MB", b / 1048576.0); }
   void stopTick() { if (dataTick != null) h.removeCallbacks(dataTick); }
 
-  View powerWidget() {
-    if (Build.VERSION.SDK_INT >= 28 && (getApplicationInfo().flags & ApplicationInfo.FLAG_SYSTEM) == 0) return null;
-    LinearLayout r = new LinearLayout(this); r.setPadding(0, dp(8), 0, dp(8)); r.setBackground(rr(0xff333333, 8));
-    String[][] b = {{"WiFi", Settings.ACTION_WIFI_SETTINGS}, {"BT", Settings.ACTION_BLUETOOTH_SETTINGS}, {"GPS", Settings.ACTION_LOCATION_SOURCE_SETTINGS},
-      {"Data", Settings.ACTION_DATA_ROAMING_SETTINGS}, {"Bright", Settings.ACTION_DISPLAY_SETTINGS}, {"NFC", Settings.ACTION_NFC_SETTINGS}};
-    PackageManager fpm = getPackageManager();
-    boolean tv = fpm.hasSystemFeature("android.software.leanback") || fpm.hasSystemFeature("android.hardware.type.television");
-    try { android.app.UiModeManager um = (android.app.UiModeManager) getSystemService(UI_MODE_SERVICE); if (um != null && um.getCurrentModeType() == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) tv = true; } catch (Throwable t) {}
-    java.util.Map<String, String> feat = new java.util.HashMap<String, String>();
-    feat.put("WiFi", "android.hardware.wifi"); feat.put("BT", "android.hardware.bluetooth"); feat.put("GPS", "android.hardware.location.gps");
-    feat.put("Data", "android.hardware.telephony"); feat.put("NFC", "android.hardware.nfc");
-    int shown = 0;
-    for (final String[] x : b) {
-      String need = feat.get(x[0]);
-      if (need != null && !fpm.hasSystemFeature(need)) continue;
-      if (x[0].equals("Bright") && tv) continue;
-      shown++;
-      TextView t = new TextView(this); t.setText(x[0]); t.setTextColor(0xffffffff); t.setGravity(Gravity.CENTER); t.setPadding(0, dp(12), 0, dp(12)); t.setFocusable(true); t.setBackground(focusBg(0));
-      t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { toggle(x[0], x[1]); }});
-      r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
-    }
-    if (shown == 0) return null;
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(8);
-    LinearLayout w = new LinearLayout(this); w.addView(r, new LinearLayout.LayoutParams(-1, -2)); w.setLayoutParams(lp); return w;
-  }
-  @SuppressWarnings("deprecation")
-  void toggle(String name, String action) {
-    if (name.equals("Bright") && Build.VERSION.SDK_INT >= 23 && Settings.System.canWrite(this)) {
-      try { android.content.ContentResolver cr = getContentResolver(); Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, 0);
-        int cb = Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS, 128); int nb = cb < 64 ? 128 : cb < 160 ? 255 : 20;
-        Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, nb); Toast.makeText(this, "Brightness " + (nb * 100 / 255) + "%", Toast.LENGTH_SHORT).show(); return; } catch (Throwable t) {}
-    }
-    // Direct toggles only attempted for WiFi/BT where legacy APIs still permit it (old Android / priv-app); otherwise open Settings.
-    try {
-      if (name.equals("WiFi") && Build.VERSION.SDK_INT < 29 && checkSelfPermission_("android.permission.CHANGE_WIFI_STATE")) {
-        android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
-        wm.setWifiEnabled(!wm.isWifiEnabled()); return;
-      }
-    } catch (Throwable t) {}
-    try { startActivity(new Intent(action)); } catch (Exception e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
-  }
-  boolean checkSelfPermission_(String p) { return getPackageManager().checkPermission(p, getPackageName()) == PackageManager.PERMISSION_GRANTED; }
 
   // ---- input / remote ----
   boolean gamepad() {

@@ -33,7 +33,6 @@ public class PermActivity extends Activity {
       new Item("phone", "Phone state", 23, 28, "Android 6 to 9 only. Needed so the data widget can read your mobile data totals for the billing period (the system wants the SIM subscriber ID for that). It never reads your calls, contacts or phone number. Without it the billing period total includes Wi-Fi only and the widget says mobile needs phone permission."),
       new Item("tv", "TV listings (recommendations)", 26, 99, "Used by the optional Recommendations tab to read Watch Next and preview rows that your TV apps publish. Without it the Recommendations tab stays empty. Many phones do not offer this permission at all, which is fine."),
       new Item("notif", "Notification access", 18, 99, "Used by the optional Recommendations tab to show legacy recommendation notifications on older Android TV. It only looks for recommendation notifications and does not store or send anything. Without it only the newer Watch Next rows can appear. This opens a Settings list where you switch KitsunebiHome on."),
-      new Item("write", "Modify system settings", 23, 99, "Used by the Bright button of the power control widget so it can change screen brightness directly. Without it the Bright button just opens the Display settings page."),
       new Item("net", "Network state", 1, 99, "Used to check Wi-Fi and mobile connection state for the Live TV guide and the power control widget. Android grants this automatically when you install, so there is nothing to approve.")};
     for (Item i : all) if (api >= i.min && api <= i.max) items.add(i);
     ScrollView sv = new ScrollView(this); sv.setBackgroundColor(DARK); sv.setFillViewport(true);
@@ -51,7 +50,6 @@ public class PermActivity extends Activity {
       if (id.equals("phone")) return checkSelfPermission("android.permission.READ_PHONE_STATE") == PackageManager.PERMISSION_GRANTED;
       if (id.equals("tv")) return checkSelfPermission("android.permission.READ_TV_LISTINGS") == PackageManager.PERMISSION_GRANTED;
       if (id.equals("notif")) return RecoListener.enabled(this);
-      if (id.equals("write")) return Settings.System.canWrite(this);
     } catch (Throwable t) { return false; }
     return true;
   }
@@ -69,7 +67,6 @@ public class PermActivity extends Activity {
       if (id.equals("phone")) { requestPermissions(new String[]{"android.permission.READ_PHONE_STATE"}, 1); return true; }
       if (id.equals("tv")) { requestPermissions(new String[]{"android.permission.READ_TV_LISTINGS"}, 1); return true; }
       if (id.equals("notif")) { startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); return true; }
-      if (id.equals("write")) { startActivity(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, pkg)); return true; }
     } catch (Throwable t) { Toast.makeText(this, "Not available on this device", Toast.LENGTH_SHORT).show(); }
     return false;
   }
