@@ -780,16 +780,22 @@ public class MainActivity extends Activity {
     c.set(Calendar.DAY_OF_MONTH, cd); c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0);
     return c.getTimeInMillis();
   }
+  boolean mobFail, askedPhone;
   long periodBytes(int mode) {
     if (Build.VERSION.SDK_INT < 23 || !usageAllowed()) return -1;
     try {
       android.app.usage.NetworkStatsManager nm = (android.app.usage.NetworkStatsManager) getSystemService(Context.NETWORK_STATS_SERVICE);
       long st = periodStart(mode), en = System.currentTimeMillis(); long tot = 0;
-      String sub = null;
-      if (Build.VERSION.SDK_INT < 29) { try { sub = ((android.telephony.TelephonyManager) getSystemService(Context.TELEPHONY_SERVICE)).getSubscriberId(); } catch (Throwable t) {} }
-      int[] types = {android.net.ConnectivityManager.TYPE_WIFI, android.net.ConnectivityManager.TYPE_MOBILE};
-      for (int t : types) {
-        try { android.app.usage.NetworkStats.Bucket bk = nm.querySummaryForDevice(t, t == android.net.ConnectivityManager.TYPE_WIFI ? "" : sub, st, en); tot += bk.getRxBytes() + bk.getTxBytes(); } catch (Throwable x) {}
+      String sub = null; mobFail = false;
+      if (Build.VERSION.SDK_INT < 29) {
+        if (checkSelfPermission("android.permission.READ_PHONE_STATE") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+          mobFail = true;
+          if (!askedPhone) { askedPhone = true; requestPermissions(new String[]{"android.permission.READ_PHONE_STATE"}, 10); }
+        } else { try { sub = ((android.telephony.TelephonyManager) getSystemService(Context.TELEPHONY_SERVICE)).getSubscriberId(); } catch (Throwable t) { mobFail = true; } }
+      }
+      try { android.app.usage.NetworkStats.Bucket bk = nm.querySummaryForDevice(android.net.ConnectivityManager.TYPE_WIFI, "", st, en); tot += bk.getRxBytes() + bk.getTxBytes(); } catch (Throwable x) {}
+      if (!(Build.VERSION.SDK_INT < 29 && mobFail)) {
+        try { android.app.usage.NetworkStats.Bucket bk = nm.querySummaryForDevice(android.net.ConnectivityManager.TYPE_MOBILE, sub, st, en); tot += bk.getRxBytes() + bk.getTxBytes(); } catch (Throwable x) { mobFail = true; }
       }
       return tot;
     } catch (Throwable t) { return -1; }
@@ -802,7 +808,7 @@ public class MainActivity extends Activity {
         double rate = (b - lastBytes) * 1000.0 / Math.max(1, now - lastT);
         int mode = Build.VERSION.SDK_INT >= 23 ? sp.getInt("dataMode", 0) : 0;
         long tot = b; String lab = "since boot";
-        if (mode > 0) { long pb = periodBytes(mode); if (pb >= 0) { tot = pb; lab = DMODES[mode].toLowerCase(Locale.US); } else lab = "since boot (grant usage access)"; }
+        if (mode > 0) { long pb = periodBytes(mode); if (pb >= 0) { tot = pb; lab = DMODES[mode].toLowerCase(Locale.US) + (mobFail ? " (mobile needs phone permission)" : ""); } else lab = "since boot (grant usage access)"; }
         dataTv.setText(String.format(Locale.US, "Data %s: %s   Now: %.1f KB/s", lab, fmtBytes(tot), rate / 1024.0));
         if (rate > 50 * 1024) interval = 3000; else interval = Math.min(120000, interval * 2);
       } else if (dataTv != null) dataTv.setText("Data usage: not supported on this device");
@@ -881,7 +887,8 @@ public class MainActivity extends Activity {
   }
   @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); openFolder = null; select("home"); }
   @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); build(); }
-  @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) { if (rq == 9) { ensureDirs(); select(cur); return; }
+  @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) { if (rq == 10) { askedPhone = false; return; }
+    if (rq == 9) { ensureDirs(); select(cur); return; }
     if ((rq == 7 || rq == 8) && (cur.equals("recommendations") || cur.equals("video") || cur.equals("music") || cur.equals("audiobooks"))) select(cur); }
   @Override protected void onStart() { super.onStart(); try { host.startListening(); } catch (Exception e) {} }
   @Override protected void onStop() { super.onStop(); try { host.stopListening(); } catch (Exception e) {} stopTick(); }
