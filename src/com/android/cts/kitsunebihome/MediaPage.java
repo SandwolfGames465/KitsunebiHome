@@ -9,6 +9,7 @@ import android.provider.MediaStore;
 import android.view.*;
 import android.widget.*;
 import java.util.*;
+import java.io.File;
 
 /** Video (/Movies/), Music and Audiobooks lists backed by MediaStore, played by PlayerActivity (libVLC). */
 class MediaPage {
@@ -21,11 +22,12 @@ class MediaPage {
     l.addView(addB, new LinearLayout.LayoutParams(-1, -2));
     if (!kind.equals("video")) return folders(a, kind, l, sc);
     for (String e : a.sp.getString("lib_" + kind, "").split("\n")) { int t = e.indexOf('\t'); if (t > 0) { uris.add(e.substring(0, t)); titles.add(e.substring(t + 1)); } }
+    final int nd = defaults(kind, uris, titles);
     if (uris.isEmpty()) { TextView t = new TextView(a); t.setTextColor(0xffffffff); t.setShadowLayer(4f, 0f, 1.5f, 0xcc000000); t.setText("Your library is empty. Tap + Add media (or X on a controller) to choose files."); t.setPadding(a.dp(4), a.dp(16), a.dp(4), 0); l.addView(t); }
     for (int i = 0; i < uris.size(); i++) {
       final int ix = i; TextView t = new TextView(a); t.setText(titles.get(i)); t.setTextSize(a.land ? 20 : 16); t.setPadding(a.dp(12), a.dp(12), a.dp(12), a.dp(12));
       t.setFocusable(true); t.setClickable(true); t.setBackground(a.focusBg(0x88000000)); t.setTextColor(0xffffffff); t.setShadowLayer(4f, 0f, 1.5f, 0xcc000000);
-      t.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { a.removeMedia(kind, ix); return true; }});
+      t.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { if (ix >= nd) a.removeMedia(kind, ix - nd); return true; }});
       t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
         Intent in = new Intent(a, PlayerActivity.class); in.putExtra("uris", uris.toArray(new String[0])); in.putExtra("titles", titles.toArray(new String[0])); in.putExtra("index", ix); a.startActivity(in); }});
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = a.dp(4); l.addView(t, lp);
@@ -63,6 +65,18 @@ class MediaPage {
   static String strip(String n) { int d = n.lastIndexOf('.'); return d > 0 ? n.substring(0, d) : n; }
   static View folders(final MainActivity a, final String kind, final LinearLayout l, ScrollView sc) {
     final List<String[]> entries = new ArrayList<String[]>();
+    final boolean ab = kind.equals("audiobooks");
+    final File defDir = new File(ROOT + (ab ? "Audiobooks" : "Music"));
+    final List<String[]> defs = new ArrayList<String[]>();
+    File[] dfs = defDir.listFiles();
+    if (dfs != null) {
+      Arrays.sort(dfs); boolean loose = false;
+      for (File f : dfs) { if (f.isDirectory() && ab) defs.add(new String[]{"file:" + f.getAbsolutePath(), f.getName()}); else if (f.isFile() && isAudio(null, f.getName())) loose = true; }
+      if (!ab) { if (loose || dfs.length > 0) defs.add(0, new String[]{"file:" + defDir.getAbsolutePath(), "Kitsunebi/Music"}); }
+      else if (loose) defs.add(0, new String[]{"file:" + defDir.getAbsolutePath() + "#loose", "Audiobooks"});
+    }
+    final int nd = defs.size();
+    entries.addAll(defs);
     for (String e : a.sp.getString("lib_" + kind, "").split("\n")) { int t = e.indexOf('\t'); if (t > 0) entries.add(new String[]{e.substring(0, t), e.substring(t + 1)}); }
     if (entries.isEmpty()) { TextView t = new TextView(a); t.setTextColor(0xffffffff); t.setShadowLayer(4f, 0f, 1.5f, 0xcc000000);
       t.setText(kind.equals("music") ? "Your library is empty. Tap + Add folder to choose a music folder." : "Your library is empty. Tap + Add folder (one folder per book).");
@@ -72,6 +86,9 @@ class MediaPage {
       final List<Map<String, List<String[]>>> res = new ArrayList<Map<String, List<String[]>>>();
       for (String[] en : entries) {
         Map<String, List<String[]>> m = new LinkedHashMap<String, List<String[]>>();
+        if (en[0].startsWith("file:")) { String pth = en[0].substring(5); boolean lo = pth.endsWith("#loose"); if (lo) pth = pth.substring(0, pth.length() - 6); File fd = new File(pth);
+          if (lo) { File[] ff = fd.listFiles(); Arrays.sort(ff); List<String[]> fl = new ArrayList<String[]>(); for (File f : ff) if (f.isFile() && isAudio(null, f.getName())) fl.add(new String[]{Uri.fromFile(f).toString(), f.getName()}); m.put("", fl); }
+          else walkFile(fd, "", 0, m); res.add(m); continue; }
         try { Uri tree = Uri.parse(en[0]); walk(a, tree, android.provider.DocumentsContract.getTreeDocumentId(tree), "", 0, m); } catch (Throwable e) {}
         res.add(m);
       }
@@ -86,11 +103,11 @@ class MediaPage {
             final List<String> us = new ArrayList<String>(), ts = new ArrayList<String>();
             for (List<String[]> f : m.values()) for (String[] x : f) { us.add(x[0]); ts.add(strip(x[1])); }
             t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { play(a, us, ts, 0); }});
-            t.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { a.removeMedia(kind, ex); return true; }});
+            t.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { if (ex >= nd) a.removeMedia(kind, ex - nd); return true; }});
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = a.dp(4); l.addView(t, lp);
           } else {
             TextView h = row(a, "\uD83D\uDCC1 " + entries.get(ei)[1] + "  (" + count + ")", 0xffff9900, a.land ? 20 : 17, 0x88000000);
-            h.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { a.removeMedia(kind, ex); return true; }});
+            h.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { if (ex >= nd) a.removeMedia(kind, ex - nd); return true; }});
             LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2); hp.topMargin = a.dp(8); hp.bottomMargin = a.dp(4); l.addView(h, hp);
             for (Map.Entry<String, List<String[]>> g : m.entrySet()) {
               if (g.getKey().length() > 0) { TextView sh = new TextView(a); sh.setText(g.getKey()); sh.setTextColor(0xffffffff); sh.setShadowLayer(4f, 0f, 1.5f, 0xcc000000); sh.setPadding(a.dp(16), a.dp(8), a.dp(8), a.dp(2)); l.addView(sh); }
@@ -110,5 +127,22 @@ class MediaPage {
   }
   static void play(MainActivity a, List<String> us, List<String> ts, int ix) {
     Intent in = new Intent(a, PlayerActivity.class); in.putExtra("uris", us.toArray(new String[0])); in.putExtra("titles", ts.toArray(new String[0])); in.putExtra("index", ix); a.startActivity(in);
+  }
+
+  static final String ROOT = "/sdcard/Kitsunebi/";
+  static int defaults(String kind, List<String> uris, List<String> titles) {
+    File[] fs = new File(ROOT + "Movies").listFiles(); int n = 0;
+    if (fs == null) return 0;
+    Arrays.sort(fs);
+    List<String> u2 = new ArrayList<String>(uris), t2 = new ArrayList<String>(titles); uris.clear(); titles.clear();
+    for (File f : fs) if (f.isFile()) { uris.add(Uri.fromFile(f).toString()); titles.add(f.getName()); n++; }
+    uris.addAll(u2); titles.addAll(t2); return n;
+  }
+  static void walkFile(File dir, String path, int depth, Map<String, List<String[]>> out) {
+    File[] fs = dir.listFiles(); if (fs == null) return;
+    Arrays.sort(fs); List<String[]> files = new ArrayList<String[]>();
+    for (File f : fs) if (f.isFile() && isAudio(null, f.getName())) files.add(new String[]{Uri.fromFile(f).toString(), f.getName()});
+    if (!files.isEmpty()) out.put(path, files);
+    if (depth < 8) for (File f : fs) if (f.isDirectory()) walkFile(f, path.length() == 0 ? f.getName() : path + " / " + f.getName(), depth + 1, out);
   }
 }

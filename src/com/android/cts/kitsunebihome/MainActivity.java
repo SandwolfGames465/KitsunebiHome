@@ -556,6 +556,24 @@ public class MainActivity extends Activity {
     new AlertDialog.Builder(this).setTitle("Add widget").setItems(new String[]{"Android widget...", hid ? "Built-in: Data usage (restore)" : "Built-in: Data usage (shown)"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       if (w == 0) pickWidget(false); else if (hid) { sp.edit().putBoolean("dataHidden", false).apply(); select(cur); } }}).show();
   }
+  boolean askedStorage;
+  void ensureDirs() {
+    boolean ok;
+    if (Build.VERSION.SDK_INT >= 30) ok = Environment.isExternalStorageManager();
+    else ok = Build.VERSION.SDK_INT < 23 || (checkSelfPermission("android.permission.WRITE_EXTERNAL_STORAGE") == android.content.pm.PackageManager.PERMISSION_GRANTED);
+    if (ok) {
+      for (String n : new String[]{"Music", "Audiobooks", "Movies", "Books"}) new java.io.File("/sdcard/Kitsunebi/" + n).mkdirs();
+      return;
+    }
+    if (askedStorage || sp.getBoolean("storageAsked", false)) return;
+    askedStorage = true; sp.edit().putBoolean("storageAsked", true).apply();
+    if (Build.VERSION.SDK_INT >= 30) {
+      new AlertDialog.Builder(this).setTitle("Create Kitsunebi folders?").setMessage("Allow all files access so KitsunebiHome can create /sdcard/Kitsunebi/Music, Audiobooks, Movies and Books. Files in them show up automatically. You can skip this and add media manually.")
+        .setPositiveButton("Allow", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+          try { startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName()))); } catch (Exception e) { try { startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)); } catch (Exception e2) {} } }})
+        .setNegativeButton("Skip", null).show();
+    } else if (Build.VERSION.SDK_INT >= 23) requestPermissions(new String[]{"android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.READ_EXTERNAL_STORAGE"}, 9);
+  }
   String mediaKind = "video";
   void addMedia(String kind) {
     mediaKind = kind;
@@ -861,8 +879,9 @@ public class MainActivity extends Activity {
   }
   @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); openFolder = null; select("home"); }
   @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); build(); }
-  @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) { if ((rq == 7 || rq == 8) && (cur.equals("recommendations") || cur.equals("video") || cur.equals("music") || cur.equals("audiobooks"))) select(cur); }
+  @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) { if (rq == 9) { ensureDirs(); select(cur); return; }
+    if ((rq == 7 || rq == 8) && (cur.equals("recommendations") || cur.equals("video") || cur.equals("music") || cur.equals("audiobooks"))) select(cur); }
   @Override protected void onStart() { super.onStart(); try { host.startListening(); } catch (Exception e) {} }
   @Override protected void onStop() { super.onStop(); try { host.stopListening(); } catch (Exception e) {} stopTick(); }
-  @Override protected void onResume() { super.onResume(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
+  @Override protected void onResume() { super.onResume(); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
 }
