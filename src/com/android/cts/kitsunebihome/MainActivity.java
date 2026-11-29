@@ -108,6 +108,8 @@ public class MainActivity extends Activity {
     return s;
   }
 
+  LauncherWallpaper wallpaper;
+
   void build() {
     land = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
     root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
@@ -141,7 +143,8 @@ public class MainActivity extends Activity {
     root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
     hint = new LinearLayout(this); hint.setBackgroundColor(DARK);
     root.addView(hint, new LinearLayout.LayoutParams(-1, -2));
-    setContentView(root);
+    if (wallpaper == null) wallpaper = new LauncherWallpaper(this);
+    wallpaper.attach(root);
     refreshTabs(); select(cur); updateHint();
   }
 
@@ -210,16 +213,18 @@ public class MainActivity extends Activity {
     final List<String> avail = new ArrayList<String>();
     for (String s : new String[]{"books", "video", "games", "apps", "music", "audiobooks", "livetv", "widgets", "recommendations"}) if (!tabs.contains(s) && (widgetsOk || !s.equals("widgets"))) avail.add(s);
     if (widgetsOk) avail.add("(fullscreen widget page)");
+    avail.add("Launcher wallpaper...");
     avail.add("Permissions...");
     avail.add("Remote buttons...");
     avail.add(sp.getBoolean("showRecents", false) ? "Setting: recents row on Home (ON, tap to turn off)" : "Setting: recents row on Home (OFF, tap to turn on)");
     new AlertDialog.Builder(this).setTitle("Add tab").setItems(avail.toArray(new String[0]), new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
         String s = avail.get(w);
+        if (s.equals("Launcher wallpaper...")) { wallpaper.menu(); return; }
         if (w == avail.size() - 3) { startActivity(new Intent(MainActivity.this, PermActivity.class)); return; }
         if (w == avail.size() - 2) { startActivity(new Intent(MainActivity.this, RemoteButtonsActivity.class)); return; }
         if (w == avail.size() - 1) { sp.edit().putBoolean("showRecents", !sp.getBoolean("showRecents", false)).apply(); select(cur); return; }
-        if (widgetsOk && w == avail.size() - 4) { pickWidget(true); return; }
+        if (widgetsOk && s.equals("(fullscreen widget page)")) { pickWidget(true); return; }
         if (s.equals("recommendations")) sp.edit().putBoolean("recoEnabled", true).apply();
         tabs.add(s); saveTabs(); refreshTabs();
       }}).show();
@@ -613,6 +618,10 @@ public class MainActivity extends Activity {
     try { startActivityForResult(i, 1); } catch (Exception e) { Toast.makeText(this, "No widget picker on this device", Toast.LENGTH_LONG).show(); }
   }
   @Override protected void onActivityResult(int rq, int rs, Intent d) {
+    if (rq == LauncherWallpaper.PICK) {
+      if (rs == RESULT_OK && d != null && d.getData() != null) wallpaper.importImage(d.getData());
+      return;
+    }
     if (rq == 11) {
       if (rs == RESULT_OK && d != null) {
         List<Uri> us = new ArrayList<Uri>();
@@ -879,5 +888,5 @@ public class MainActivity extends Activity {
     if ((rq == 7 || rq == 8) && (cur.equals("recommendations") || cur.equals("video") || cur.equals("music") || cur.equals("audiobooks"))) select(cur); }
   @Override protected void onStart() { super.onStart(); try { host.startListening(); } catch (Exception e) {} }
   @Override protected void onStop() { super.onStop(); try { host.stopListening(); } catch (Exception e) {} stopTick(); }
-  @Override protected void onResume() { super.onResume(); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
+  @Override protected void onResume() { super.onResume(); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
 }
