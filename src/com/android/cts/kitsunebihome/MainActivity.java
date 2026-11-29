@@ -109,6 +109,7 @@ public class MainActivity extends Activity {
   }
 
   LauncherWallpaper wallpaper;
+  ImageView shopButton;
 
   void build() {
     land = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
@@ -127,8 +128,8 @@ public class MainActivity extends Activity {
     sl.setMargins(dp(16), dp(10), dp(16), dp(6));
     LinearLayout sr = new LinearLayout(this); sr.setGravity(Gravity.CENTER_VERTICAL);
     sl = new LinearLayout.LayoutParams(0, dp(48), 1); sl.setMargins(0, 0, dp(4), 0); sr.addView(searchSlot(search), sl);
-    sr.addView(iconBtn("Library", new View.OnClickListener() { public void onClick(View v) { select("apps"); }}));
-    sr.addView(iconBtn("Shop", new View.OnClickListener() { public void onClick(View v) { getMore(); }}));
+    shopButton = LauncherControls.shopButton(this); sr.addView(shopButton);
+    sr.addView(LauncherControls.menuButton(this));
     LinearLayout.LayoutParams srl = new LinearLayout.LayoutParams(-1, -2); srl.setMargins(dp(16), dp(10), dp(8), dp(6)); root.addView(sr, srl);
     // tab row
     LinearLayout tr = new LinearLayout(this); tr.setOrientation(LinearLayout.HORIZONTAL);
@@ -176,7 +177,7 @@ public class MainActivity extends Activity {
       tabRow.addView(t);
     }
     TextView plus = new TextView(this); plus.setText("+"); plus.setTextSize(22); plus.setPadding(dp(14), dp(6), dp(14), dp(6));
-    plus.setFocusable(true); plus.setBackground(focusBg(0));
+    plus.setFocusable(true); plus.setContentDescription("Add tab"); plus.setTextColor(0xffffffff); plus.setBackground(focusBg(0));
     plus.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { addTab(); }});
     tabRow.addView(plus);
   }
@@ -213,17 +214,10 @@ public class MainActivity extends Activity {
     final List<String> avail = new ArrayList<String>();
     for (String s : new String[]{"books", "video", "games", "apps", "music", "audiobooks", "livetv", "widgets", "recommendations"}) if (!tabs.contains(s) && (widgetsOk || !s.equals("widgets"))) avail.add(s);
     if (widgetsOk) avail.add("(fullscreen widget page)");
-    avail.add("Launcher wallpaper...");
-    avail.add("Permissions...");
-    avail.add("Remote buttons...");
-    avail.add(sp.getBoolean("showRecents", false) ? "Setting: recents row on Home (ON, tap to turn off)" : "Setting: recents row on Home (OFF, tap to turn on)");
+    if (avail.isEmpty()) { Toast.makeText(this, "All tabs are already shown", Toast.LENGTH_SHORT).show(); return; }
     new AlertDialog.Builder(this).setTitle("Add tab").setItems(avail.toArray(new String[0]), new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
         String s = avail.get(w);
-        if (s.equals("Launcher wallpaper...")) { wallpaper.menu(); return; }
-        if (w == avail.size() - 3) { startActivity(new Intent(MainActivity.this, PermActivity.class)); return; }
-        if (w == avail.size() - 2) { startActivity(new Intent(MainActivity.this, RemoteButtonsActivity.class)); return; }
-        if (w == avail.size() - 1) { sp.edit().putBoolean("showRecents", !sp.getBoolean("showRecents", false)).apply(); select(cur); return; }
         if (widgetsOk && s.equals("(fullscreen widget page)")) { pickWidget(true); return; }
         if (s.equals("recommendations")) sp.edit().putBoolean("recoEnabled", true).apply();
         tabs.add(s); saveTabs(); refreshTabs();
@@ -542,8 +536,11 @@ public class MainActivity extends Activity {
   }
 
   void getMore() {
-    String[] pk = {"org.fdroid.fdroid", "com.looker.droidify", "org.fdroid.basic", "com.machiav3lli.fdroid", "in.sunilpaulmathew.izzyondroid", "org.fdroid.fdroid.privileged", "com.aurora.store"};
-    for (String s : pk) { Intent i = getPackageManager().getLaunchIntentForPackage(s); if (i != null) { startActivity(i); return; } }
+    String pkg = LauncherControls.storePackage(this);
+    if (pkg != null) {
+      try { startActivity(getPackageManager().getLaunchIntentForPackage(pkg)); return; }
+      catch (RuntimeException e) { /* The client may have been removed since detection. */ }
+    }
     new AlertDialog.Builder(this).setTitle("No F-Droid client found").setMessage("Open f-droid.org to download F-Droid?")
       .setPositiveButton("Open", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
         try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://f-droid.org/"))); } catch (Exception e) { Toast.makeText(MainActivity.this, "No browser", Toast.LENGTH_SHORT).show(); } }})
@@ -888,5 +885,5 @@ public class MainActivity extends Activity {
     if ((rq == 7 || rq == 8) && (cur.equals("recommendations") || cur.equals("video") || cur.equals("music") || cur.equals("audiobooks"))) select(cur); }
   @Override protected void onStart() { super.onStart(); try { host.startListening(); } catch (Exception e) {} }
   @Override protected void onStop() { super.onStop(); try { host.stopListening(); } catch (Exception e) {} stopTick(); }
-  @Override protected void onResume() { super.onResume(); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
+  @Override protected void onResume() { super.onResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
 }

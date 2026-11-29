@@ -1,0 +1,9 @@
+F-Droid 2015 logo
+Copyright 2012 William Theaker
+Copyright 2013 Robert Martinez
+Copyright 2015 Andrew Nayenko
+License chosen for this artwork: Creative Commons Attribution-ShareAlike 3.0 Unported
+https://creativecommons.org/licenses/by-sa/3.0/
+Source: https://github.com/f-droid/artwork/tree/master/fdroid-logo-2015
+Original SVG included as assets/fdroid-logo.svg. PNG is a resized rasterization only.
+This license covers the logo artwork, not the entire launcher.
