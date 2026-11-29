@@ -282,7 +282,7 @@ public class MainActivity extends Activity {
     wl.addView(dataWidget());
     for (int id : intList("homew")) { View v = widgetBox(id, "homew", 110); if (v != null) wl.addView(v); }
     TextView add = new TextView(this); add.setText("+ Add widget"); add.setTextColor(0xffffffff); shadow(add); add.setPadding(dp(8), dp(6), dp(8), dp(6)); add.setFocusable(true); add.setBackground(focusBg(0));
-    add.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { pickWidget(false); }});
+    add.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { addChoice(); }});
     wl.addView(add);
     ScrollView ws = new ScrollView(this); ws.setClipChildren(true); ws.addView(wl);
     p.addView(ws, new LinearLayout.LayoutParams(-1, 0, 0.9f));
@@ -551,6 +551,11 @@ public class MainActivity extends Activity {
       try { v.updateAppWidgetSize(null, w, hh, w, hh); } catch (Throwable e) {} }});
     return v;
   }
+  void addChoice() {
+    final boolean hid = sp.getBoolean("dataHidden", false);
+    new AlertDialog.Builder(this).setTitle("Add widget").setItems(new String[]{"Android widget...", hid ? "Built-in: Data usage (restore)" : "Built-in: Data usage (shown)"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+      if (w == 0) pickWidget(false); else if (hid) { sp.edit().putBoolean("dataHidden", false).apply(); select(cur); } }}).show();
+  }
   boolean pickSearch;
   void pickWidget(boolean full) { pickSearch = false; pickWidgetReal(full); }
   void pickWidgetReal(boolean full) {
@@ -652,17 +657,86 @@ public class MainActivity extends Activity {
     l.addView(dataWidget()); l.addView(powerWidget());
     for (int id : intList("smallw")) { View v = widgetBox(id, "smallw", 80); if (v != null) l.addView(v); }
     TextView add = new TextView(this); add.setText("+ Add 4x1 widget"); add.setPadding(dp(8), dp(10), dp(8), dp(10)); add.setFocusable(true); add.setBackground(focusBg(0));
-    add.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { pickWidget(false); }});
+    add.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { addChoice(); }});
     l.addView(add);
     ScrollView s = new ScrollView(this); s.addView(l); return s;
   }
 
   TextView dataTv;
+  static final String[] DMODES = {"Since boot", "Last 1 hour", "Last 24 hours", "Last 7 days", "Last 30 days", "This billing period"};
   View dataWidget() {
+    if (sp.getBoolean("dataHidden", false)) { dataTv = null; return new View(this); }
     dataTv = new TextView(this); dataTv.setTextSize(land ? 18 : 15); dataTv.setPadding(dp(14), dp(10), dp(14), dp(10));
     dataTv.setTextColor(0xffffffff); shadow(dataTv); dataTv.setBackground(rr(0x88000000, 8)); dataTv.setText("Data usage: starting...");
+    dataTv.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { dataMenu(); return true; }});
     lastBytes = TrafficStats.getTotalRxBytes() + TrafficStats.getTotalTxBytes(); lastT = SystemClock.elapsedRealtime(); interval = 3000;
     startTick(); return dataTv;
+  }
+  void dataMenu() {
+    new AlertDialog.Builder(this).setTitle("Data usage").setItems(new String[]{"Hide", "Period...", "Set billing cycle day..."}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+      if (w == 0) { sp.edit().putBoolean("dataHidden", true).apply(); select(cur); }
+      if (w == 1) dataModePick();
+      if (w == 2) cycleDayPick();
+    }}).show();
+  }
+  void dataModePick() {
+    final int n = Build.VERSION.SDK_INT >= 23 ? DMODES.length : 1;
+    String[] o = new String[n]; for (int i = 0; i < n; i++) o[i] = DMODES[i];
+    new AlertDialog.Builder(this).setTitle("Period").setSingleChoiceItems(o, sp.getInt("dataMode", 0), new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+      sp.edit().putInt("dataMode", w).apply(); d.dismiss();
+      if (w > 0 && !usageAllowed()) {
+        Toast.makeText(MainActivity.this, "Allow usage access for KitsunebiHome", Toast.LENGTH_LONG).show();
+        try { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); } catch (Exception e) {}
+      }
+    }}).show();
+  }
+  void cycleDayPick() {
+    final EditText e = new EditText(this); e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); e.setText("" + sp.getInt("cycleDay", 1));
+    new AlertDialog.Builder(this).setTitle("Billing cycle start day (1-28)").setView(e).setPositiveButton("Save", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+      try { int v = Integer.parseInt(e.getText().toString().trim()); sp.edit().putInt("cycleDay", Math.max(1, Math.min(28, v))).putBoolean("cycleUser", true).apply(); } catch (Exception x) {} }}).setNegativeButton("Cancel", null).show();
+  }
+  boolean usageAllowed() {
+    if (Build.VERSION.SDK_INT < 23) return false;
+    try { android.app.AppOpsManager ao = (android.app.AppOpsManager) getSystemService(Context.APP_OPS_SERVICE);
+      return ao.checkOpNoThrow("android:get_usage_stats", android.os.Process.myUid(), getPackageName()) == android.app.AppOpsManager.MODE_ALLOWED; } catch (Throwable t) { return false; }
+  }
+  // cycle day from system policy via reflection (works only with privileges), else user-set
+  int cycleDay() {
+    if (!sp.getBoolean("cycleUser", false)) {
+      try {
+        Class<?> c = Class.forName("android.net.NetworkPolicyManager");
+        Object m = c.getMethod("from", Context.class).invoke(null, this);
+        Object[] pol = (Object[]) c.getMethod("getNetworkPolicies").invoke(m);
+        if (pol != null) for (Object o : pol) {
+          try { java.lang.reflect.Field f = o.getClass().getField("cycleDay"); int d = f.getInt(o); if (d >= 1 && d <= 31) return d; } catch (Throwable t) {}
+          try { Object rule = o.getClass().getField("cycleRule").get(o); if (rule != null) { int d = (Integer) rule.getClass().getMethod("getDayOfMonth").invoke(rule); if (d >= 1 && d <= 31) return d; } } catch (Throwable t) {}
+        }
+      } catch (Throwable t) {}
+    }
+    return sp.getInt("cycleDay", 1);
+  }
+  long periodStart(int mode) {
+    long now = System.currentTimeMillis();
+    if (mode == 1) return now - 3600000L; if (mode == 2) return now - 86400000L;
+    if (mode == 3) return now - 7 * 86400000L; if (mode == 4) return now - 30 * 86400000L;
+    Calendar c = Calendar.getInstance(); int cd = Math.min(cycleDay(), c.getActualMaximum(Calendar.DAY_OF_MONTH));
+    if (c.get(Calendar.DAY_OF_MONTH) < cd) { c.add(Calendar.MONTH, -1); cd = Math.min(cycleDay(), c.getActualMaximum(Calendar.DAY_OF_MONTH)); }
+    c.set(Calendar.DAY_OF_MONTH, cd); c.set(Calendar.HOUR_OF_DAY, 0); c.set(Calendar.MINUTE, 0); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0);
+    return c.getTimeInMillis();
+  }
+  long periodBytes(int mode) {
+    if (Build.VERSION.SDK_INT < 23 || !usageAllowed()) return -1;
+    try {
+      android.app.usage.NetworkStatsManager nm = (android.app.usage.NetworkStatsManager) getSystemService(Context.NETWORK_STATS_SERVICE);
+      long st = periodStart(mode), en = System.currentTimeMillis(); long tot = 0;
+      String sub = null;
+      if (Build.VERSION.SDK_INT < 29) { try { sub = ((android.telephony.TelephonyManager) getSystemService(Context.TELEPHONY_SERVICE)).getSubscriberId(); } catch (Throwable t) {} }
+      int[] types = {android.net.ConnectivityManager.TYPE_WIFI, android.net.ConnectivityManager.TYPE_MOBILE};
+      for (int t : types) {
+        try { android.app.usage.NetworkStats.Bucket bk = nm.querySummaryForDevice(t, t == android.net.ConnectivityManager.TYPE_WIFI ? "" : sub, st, en); tot += bk.getRxBytes() + bk.getTxBytes(); } catch (Throwable x) {}
+      }
+      return tot;
+    } catch (Throwable t) { return -1; }
   }
   void startTick() {
     stopTick();
@@ -670,14 +744,17 @@ public class MainActivity extends Activity {
       long now = SystemClock.elapsedRealtime(); long b = TrafficStats.getTotalRxBytes() + TrafficStats.getTotalTxBytes();
       if (dataTv != null && b >= 0 && lastBytes >= 0) {
         double rate = (b - lastBytes) * 1000.0 / Math.max(1, now - lastT);
-        dataTv.setText(String.format(Locale.US, "Data since boot: %.1f MB   Now: %.1f KB/s", b / 1048576.0, rate / 1024.0));
-        // adaptive: busy -> fast, idle -> back off to 120s
+        int mode = Build.VERSION.SDK_INT >= 23 ? sp.getInt("dataMode", 0) : 0;
+        long tot = b; String lab = "since boot";
+        if (mode > 0) { long pb = periodBytes(mode); if (pb >= 0) { tot = pb; lab = DMODES[mode].toLowerCase(Locale.US); } else lab = "since boot (grant usage access)"; }
+        dataTv.setText(String.format(Locale.US, "Data %s: %s   Now: %.1f KB/s", lab, fmtBytes(tot), rate / 1024.0));
         if (rate > 50 * 1024) interval = 3000; else interval = Math.min(120000, interval * 2);
       } else if (dataTv != null) dataTv.setText("Data usage: not supported on this device");
       lastBytes = b; lastT = now; h.postDelayed(this, interval);
     }};
-    h.postDelayed(dataTick, interval);
+    h.postDelayed(dataTick, 300);
   }
+  static String fmtBytes(long b) { return b >= 1073741824L ? String.format(Locale.US, "%.2f GB", b / 1073741824.0) : String.format(Locale.US, "%.1f MB", b / 1048576.0); }
   void stopTick() { if (dataTick != null) h.removeCallbacks(dataTick); }
 
   View powerWidget() {
