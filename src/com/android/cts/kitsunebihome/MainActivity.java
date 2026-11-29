@@ -99,26 +99,29 @@ public class MainActivity extends Activity {
   void build() {
     land = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
     root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
-    root.setBackgroundColor(0xfff5f5f5);
+    root.setBackgroundColor(0);
     root.setFitsSystemWindows(true);
+    getWindow().addFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
     // search bar
     TextView search = new TextView(this);
     search.setText("  Search Device, Web...");
-    search.setTextColor(0xff666666); search.setTextSize(land ? 18 : 16);
+    search.setTextColor(0xffffffff); shadow(search); search.setTextSize(land ? 18 : 16);
     search.setGravity(Gravity.CENTER_VERTICAL);
-    search.setBackground(focusBg(GRAY)); search.setFocusable(true); search.setClickable(true);
+    search.setBackground(focusBg(0x66000000)); search.setFocusable(true); search.setClickable(true);
     search.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { openSearch(); }});
     LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, dp(land ? 56 : 44));
     sl.setMargins(dp(16), dp(10), dp(16), dp(6));
-    root.addView(search, sl);
+    LinearLayout sr = new LinearLayout(this); sr.setGravity(Gravity.CENTER_VERTICAL);
+    sl = new LinearLayout.LayoutParams(0, dp(land ? 56 : 44), 1); sl.setMargins(0, 0, dp(4), 0); sr.addView(search, sl);
+    sr.addView(iconBtn("Library", new View.OnClickListener() { public void onClick(View v) { select("apps"); }}));
+    sr.addView(iconBtn("Shop", new View.OnClickListener() { public void onClick(View v) { getMore(); }}));
+    LinearLayout.LayoutParams srl = new LinearLayout.LayoutParams(-1, -2); srl.setMargins(dp(16), dp(10), dp(8), dp(6)); root.addView(sr, srl);
     // tab row
     LinearLayout tr = new LinearLayout(this); tr.setOrientation(LinearLayout.HORIZONTAL);
     tr.setGravity(Gravity.CENTER_VERTICAL);
     HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false);
     tabRow = new LinearLayout(this); hs.addView(tabRow);
     tr.addView(hs, new LinearLayout.LayoutParams(0, -2, 1));
-    tr.addView(iconBtn("Library", new View.OnClickListener() { public void onClick(View v) { select("apps"); }}));
-    tr.addView(iconBtn("Shop", new View.OnClickListener() { public void onClick(View v) { getMore(); }}));
     root.addView(tr, new LinearLayout.LayoutParams(-1, -2));
     content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL);
     root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -128,8 +131,9 @@ public class MainActivity extends Activity {
     refreshTabs(); select(cur); updateHint();
   }
 
+  void shadow(TextView t) { t.setShadowLayer(4f, 0f, 1.5f, 0xcc000000); }
   View iconBtn(String label, View.OnClickListener c) {
-    TextView t = new TextView(this); t.setText(label); t.setTextSize(land ? 16 : 13); t.setTextColor(0xff444444);
+    TextView t = new TextView(this); t.setText(label); t.setTextSize(land ? 16 : 13); t.setTextColor(0xffffffff); shadow(t);
     t.setPadding(dp(12), dp(8), dp(12), dp(8)); t.setBackground(focusBg(0)); t.setFocusable(true); t.setOnClickListener(c);
     return t;
   }
@@ -146,7 +150,7 @@ public class MainActivity extends Activity {
       TextView t = new TextView(this);
       t.setText(tabName(id)); t.setTextSize(land ? 20 : 16);
       boolean on = id.equals(cur);
-      t.setTextColor(on ? ORANGE : 0xff333333); t.setTypeface(null, on ? Typeface.BOLD : Typeface.NORMAL);
+      t.setTextColor(on ? ORANGE : 0xffffffff); shadow(t); t.setTypeface(null, on ? Typeface.BOLD : Typeface.NORMAL);
       t.setPadding(dp(14), dp(10), dp(14), dp(8));
       t.setBackground(on ? new LayerDrawable(new Drawable[]{focusBg(0), underline()}) : focusBg(0));
       t.setFocusable(true); t.setClickable(true);
@@ -264,8 +268,8 @@ public class MainActivity extends Activity {
   }
 
   int cols() {
-    int w = getResources().getDisplayMetrics().widthPixels / dp(104);
-    return Math.max(3, Math.min(w, 12));
+    int w = getResources().getDisplayMetrics().widthPixels / dp(72);
+    return Math.max(4, Math.min(w, 12));
   }
 
   View homePage() {
@@ -275,7 +279,7 @@ public class MainActivity extends Activity {
     LinearLayout wl = new LinearLayout(this); wl.setOrientation(LinearLayout.VERTICAL); wl.setPadding(dp(12), 0, dp(12), 0);
     wl.addView(dataWidget());
     for (int id : intList("homew")) { View v = hostView(id); if (v != null) wl.addView(v, new LinearLayout.LayoutParams(-1, dp(110))); }
-    TextView add = new TextView(this); add.setText("+ Add widget"); add.setPadding(dp(8), dp(6), dp(8), dp(6)); add.setFocusable(true); add.setBackground(focusBg(0));
+    TextView add = new TextView(this); add.setText("+ Add widget"); add.setTextColor(0xffffffff); shadow(add); add.setPadding(dp(8), dp(6), dp(8), dp(6)); add.setFocusable(true); add.setBackground(focusBg(0));
     add.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { pickWidget(false); }});
     wl.addView(add);
     ScrollView ws = new ScrollView(this); ws.addView(wl);
@@ -308,7 +312,7 @@ public class MainActivity extends Activity {
   }
 
   View emptyDock(final int slot) {
-    TextView t = new TextView(this); t.setText("+"); t.setGravity(Gravity.CENTER); t.setTextColor(0x55000000); t.setTextSize(22);
+    TextView t = new TextView(this); t.setText("+"); t.setGravity(Gravity.CENTER); t.setTextColor(0xaaffffff); shadow(t); t.setTextSize(22);
     t.setMinHeight(dp(56)); t.setFocusable(true); t.setBackground(focusBg(0));
     t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { pickDock(slot); }});
     return t;
@@ -344,7 +348,7 @@ public class MainActivity extends Activity {
     ImageView iv = new ImageView(this); iv.setImageDrawable(a.loadIcon(pm));
     int s = dp(land ? 56 : 48); c.addView(iv, new LinearLayout.LayoutParams(s, s));
     TextView t = new TextView(this); t.setText(a.loadLabel(pm)); t.setTextSize(land ? 14 : 12); t.setMaxLines(1); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-    t.setGravity(Gravity.CENTER); c.addView(t, new LinearLayout.LayoutParams(-1, -2));
+    t.setGravity(Gravity.CENTER); t.setTextColor(0xffffffff); shadow(t); c.addView(t, new LinearLayout.LayoutParams(-1, -2));
     if (w > 0) c.setLayoutParams(new LinearLayout.LayoutParams(w, -2));
     c.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { launch(a.packageName); }});
     c.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { itemMenu(a); return true; }});
@@ -527,7 +531,7 @@ public class MainActivity extends Activity {
   TextView dataTv;
   View dataWidget() {
     dataTv = new TextView(this); dataTv.setTextSize(land ? 18 : 15); dataTv.setPadding(dp(14), dp(10), dp(14), dp(10));
-    dataTv.setBackground(rr(0xffffffff, 8)); dataTv.setText("Data usage: starting...");
+    dataTv.setTextColor(0xffffffff); shadow(dataTv); dataTv.setBackground(rr(0x88000000, 8)); dataTv.setText("Data usage: starting...");
     lastBytes = TrafficStats.getTotalRxBytes() + TrafficStats.getTotalTxBytes(); lastT = SystemClock.elapsedRealtime(); interval = 3000;
     startTick(); return dataTv;
   }
