@@ -42,6 +42,7 @@ public class MainActivity extends Activity {
     for (String s : t.split(",")) if (s.length() > 0) tabs.add(s);
     loadGameList();
     build();
+    if (!sp.getBoolean("permOnboarded", false)) { sp.edit().putBoolean("permOnboarded", true).apply(); startActivity(new Intent(this, PermActivity.class).putExtra("first", true)); }
   }
 
   void saveTabs() {
@@ -198,12 +199,14 @@ public class MainActivity extends Activity {
     final List<String> avail = new ArrayList<String>();
     for (String s : new String[]{"books", "video", "games", "apps", "music", "audiobooks", "livetv", "widgets", "recommendations"}) if (!tabs.contains(s)) avail.add(s);
     avail.add("(fullscreen widget page)");
+    avail.add("Permissions...");
     avail.add(sp.getBoolean("showRecents", false) ? "Setting: recents row on Home (ON, tap to turn off)" : "Setting: recents row on Home (OFF, tap to turn on)");
     new AlertDialog.Builder(this).setTitle("Add tab").setItems(avail.toArray(new String[0]), new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
         String s = avail.get(w);
+        if (w == avail.size() - 2) { startActivity(new Intent(MainActivity.this, PermActivity.class)); return; }
         if (w == avail.size() - 1) { sp.edit().putBoolean("showRecents", !sp.getBoolean("showRecents", false)).apply(); select(cur); return; }
-        if (w == avail.size() - 2) { pickWidget(true); return; }
+        if (w == avail.size() - 3) { pickWidget(true); return; }
         if (s.equals("recommendations")) sp.edit().putBoolean("recoEnabled", true).apply();
         tabs.add(s); saveTabs(); refreshTabs();
       }}).show();
@@ -239,7 +242,8 @@ public class MainActivity extends Activity {
       l.addView(t); }
     if (Build.VERSION.SDK_INT >= 26) {
       if (checkSelfPermission("android.permission.READ_TV_LISTINGS") != PackageManager.PERMISSION_GRANTED) {
-        requestPermissions(new String[]{"android.permission.READ_TV_LISTINGS"}, 7);
+        TextView tp = new TextView(this); tp.setText("Allow TV listings access in Permissions (tap here)."); tp.setTextColor(ORANGE); tp.setFocusable(true); tp.setBackground(focusBg(0)); tp.setPadding(dp(8), dp(8), dp(8), dp(8));
+        tp.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { startActivity(new Intent(MainActivity.this, PermActivity.class)); }}); l.addView(tp);
       } else {
         Uri[] us = {android.media.tv.TvContract.WatchNextPrograms.CONTENT_URI, android.media.tv.TvContract.PreviewPrograms.CONTENT_URI};
         String[] lab = {"Watch Next: ", "Preview: "};
@@ -567,14 +571,6 @@ public class MainActivity extends Activity {
       for (String n : new String[]{"Music", "Audiobooks", "Movies", "Books"}) new java.io.File("/sdcard/Kitsunebi/" + n).mkdirs();
       return;
     }
-    if (askedStorage || sp.getBoolean("storageAsked", false)) return;
-    askedStorage = true; sp.edit().putBoolean("storageAsked", true).apply();
-    if (Build.VERSION.SDK_INT >= 30) {
-      new AlertDialog.Builder(this).setTitle("Create Kitsunebi folders?").setMessage("Allow all files access so KitsunebiHome can create /sdcard/Kitsunebi/Music, Audiobooks, Movies and Books. Files in them show up automatically. You can skip this and add media manually.")
-        .setPositiveButton("Allow", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
-          try { startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName()))); } catch (Exception e) { try { startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)); } catch (Exception e2) {} } }})
-        .setNegativeButton("Skip", null).show();
-    } else if (Build.VERSION.SDK_INT >= 23) requestPermissions(new String[]{"android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.READ_EXTERNAL_STORAGE"}, 9);
   }
   String mediaKind = "video";
   void addMedia(String kind) {
@@ -741,8 +737,8 @@ public class MainActivity extends Activity {
     new AlertDialog.Builder(this).setTitle("Period").setSingleChoiceItems(o, sp.getInt("dataMode", 0), new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       sp.edit().putInt("dataMode", w).apply(); d.dismiss();
       if (w > 0 && !usageAllowed()) {
-        Toast.makeText(MainActivity.this, "Allow usage access for KitsunebiHome", Toast.LENGTH_LONG).show();
-        try { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); } catch (Exception e) {}
+        Toast.makeText(MainActivity.this, "Allow usage access in Permissions", Toast.LENGTH_LONG).show();
+        startActivity(new Intent(MainActivity.this, PermActivity.class));
       }
     }}).show();
   }
@@ -790,7 +786,7 @@ public class MainActivity extends Activity {
       if (Build.VERSION.SDK_INT < 29) {
         if (checkSelfPermission("android.permission.READ_PHONE_STATE") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
           mobFail = true;
-          if (!askedPhone) { askedPhone = true; requestPermissions(new String[]{"android.permission.READ_PHONE_STATE"}, 10); }
+          
         } else { try { sub = ((android.telephony.TelephonyManager) getSystemService(Context.TELEPHONY_SERVICE)).getSubscriberId(); } catch (Throwable t) { mobFail = true; } }
       }
       try { android.app.usage.NetworkStats.Bucket bk = nm.querySummaryForDevice(android.net.ConnectivityManager.TYPE_WIFI, "", st, en); tot += bk.getRxBytes() + bk.getTxBytes(); } catch (Throwable x) {}
@@ -833,6 +829,11 @@ public class MainActivity extends Activity {
   }
   @SuppressWarnings("deprecation")
   void toggle(String name, String action) {
+    if (name.equals("Bright") && Build.VERSION.SDK_INT >= 23 && Settings.System.canWrite(this)) {
+      try { android.content.ContentResolver cr = getContentResolver(); Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, 0);
+        int cb = Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS, 128); int nb = cb < 64 ? 128 : cb < 160 ? 255 : 20;
+        Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, nb); Toast.makeText(this, "Brightness " + (nb * 100 / 255) + "%", Toast.LENGTH_SHORT).show(); return; } catch (Throwable t) {}
+    }
     // Direct toggles only attempted for WiFi/BT where legacy APIs still permit it (old Android / priv-app); otherwise open Settings.
     try {
       if (name.equals("WiFi") && Build.VERSION.SDK_INT < 29 && checkSelfPermission_("android.permission.CHANGE_WIFI_STATE")) {

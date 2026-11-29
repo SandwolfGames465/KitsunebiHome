@@ -1,0 +1,133 @@
+package com.android.cts.kitsunebihome;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.*;
+import android.provider.Settings;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+
+/** Permission onboarding and status screen. Every permission is optional. */
+public class PermActivity extends Activity {
+  static final int ORANGE = 0xffff9900, DARK = 0xff232f3e;
+  static class Item { String id, title, desc; int min, max;
+    Item(String id, String title, int min, int max, String desc) { this.id = id; this.title = title; this.min = min; this.max = max; this.desc = desc; } }
+  List<Item> items = new ArrayList<Item>();
+  Set<String> skipped = new HashSet<String>();
+  LinearLayout list; int seq = -1; boolean waiting, first;
+  Handler h = new Handler(Looper.getMainLooper());
+
+  int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+  @Override protected void onCreate(Bundle b) {
+    super.onCreate(b);
+    first = getIntent().getBooleanExtra("first", false);
+    int api = Build.VERSION.SDK_INT;
+    Item[] all = {
+      new Item("storage", "Storage / all files access", 23, 99, "Used to create the /sdcard/Kitsunebi folders (Music, Audiobooks, Movies, Books) and to show the files you drop in them automatically in the Music, Audiobooks and Video tabs. Without it the folders are not created and nothing shows up automatically. You can still add files and folders yourself with the Add buttons. On Android 11 and up this opens the All files access page, where you turn KitsunebiHome on."),
+      new Item("usage", "Usage access", 23, 99, "Used by the data usage widget for the period modes (last hour, 24 hours, 7 days, 30 days, billing period) and by the optional recents row. Without it the widget only shows data since boot, and recents cannot be read. It only reads data totals and the apps you opened. Nothing is sent anywhere. This opens a Settings list where you tap KitsunebiHome and switch it on."),
+      new Item("phone", "Phone state", 23, 28, "Android 6 to 9 only. Needed so the data widget can read your mobile data totals for the billing period (the system wants the SIM subscriber ID for that). It never reads your calls, contacts or phone number. Without it the billing period total includes Wi-Fi only and the widget says mobile needs phone permission."),
+      new Item("tv", "TV listings (recommendations)", 26, 99, "Used by the optional Recommendations tab to read Watch Next and preview rows that your TV apps publish. Without it the Recommendations tab stays empty. Many phones do not offer this permission at all, which is fine."),
+      new Item("notif", "Notification access", 18, 99, "Used by the optional Recommendations tab to show legacy recommendation notifications on older Android TV. It only looks for recommendation notifications and does not store or send anything. Without it only the newer Watch Next rows can appear. This opens a Settings list where you switch KitsunebiHome on."),
+      new Item("write", "Modify system settings", 23, 99, "Used by the Bright button of the power control widget so it can change screen brightness directly. Without it the Bright button just opens the Display settings page."),
+      new Item("net", "Network state", 1, 99, "Used to check Wi-Fi and mobile connection state for the Live TV guide and the power control widget. Android grants this automatically when you install, so there is nothing to approve.")};
+    for (Item i : all) if (api >= i.min && api <= i.max) items.add(i);
+    ScrollView sv = new ScrollView(this); sv.setBackgroundColor(DARK); sv.setFillViewport(true);
+    list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); list.setPadding(dp(16), dp(20), dp(16), dp(20)); sv.addView(list);
+    setContentView(sv);
+    render();
+  }
+
+  boolean granted(String id) {
+    int api = Build.VERSION.SDK_INT;
+    try {
+      if (id.equals("storage")) return api >= 30 ? Environment.isExternalStorageManager() : checkSelfPermission("android.permission.WRITE_EXTERNAL_STORAGE") == PackageManager.PERMISSION_GRANTED;
+      if (id.equals("usage")) { android.app.AppOpsManager ao = (android.app.AppOpsManager) getSystemService(Context.APP_OPS_SERVICE);
+        return ao.checkOpNoThrow("android:get_usage_stats", android.os.Process.myUid(), getPackageName()) == android.app.AppOpsManager.MODE_ALLOWED; }
+      if (id.equals("phone")) return checkSelfPermission("android.permission.READ_PHONE_STATE") == PackageManager.PERMISSION_GRANTED;
+      if (id.equals("tv")) return checkSelfPermission("android.permission.READ_TV_LISTINGS") == PackageManager.PERMISSION_GRANTED;
+      if (id.equals("notif")) return RecoListener.enabled(this);
+      if (id.equals("write")) return Settings.System.canWrite(this);
+    } catch (Throwable t) { return false; }
+    return true;
+  }
+
+  /** Returns true if something was launched (so we should wait for the user to come back). */
+  boolean request(String id) {
+    int api = Build.VERSION.SDK_INT; Uri pkg = Uri.parse("package:" + getPackageName());
+    try {
+      if (id.equals("storage")) {
+        if (api >= 30) { try { startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkg)); } catch (Exception e) { startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)); } }
+        else requestPermissions(new String[]{"android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.READ_EXTERNAL_STORAGE"}, 1);
+        return true;
+      }
+      if (id.equals("usage")) { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); return true; }
+      if (id.equals("phone")) { requestPermissions(new String[]{"android.permission.READ_PHONE_STATE"}, 1); return true; }
+      if (id.equals("tv")) { requestPermissions(new String[]{"android.permission.READ_TV_LISTINGS"}, 1); return true; }
+      if (id.equals("notif")) { startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); return true; }
+      if (id.equals("write")) { startActivity(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, pkg)); return true; }
+    } catch (Throwable t) { Toast.makeText(this, "Not available on this device", Toast.LENGTH_SHORT).show(); }
+    return false;
+  }
+
+  TextView btn(String label, int color, View.OnClickListener c) {
+    TextView t = new TextView(this); t.setText(label); t.setTextColor(color); t.setTextSize(16); t.setPadding(dp(14), dp(10), dp(14), dp(10));
+    t.setFocusable(true); t.setClickable(true); t.setOnClickListener(c);
+    android.graphics.drawable.StateListDrawable sl = new android.graphics.drawable.StateListDrawable();
+    android.graphics.drawable.GradientDrawable f = new android.graphics.drawable.GradientDrawable(); f.setColor(0x33ff9900); f.setStroke(dp(2), ORANGE); f.setCornerRadius(dp(8));
+    sl.addState(new int[]{android.R.attr.state_focused}, f); sl.addState(new int[]{}, new android.graphics.drawable.ColorDrawable(0));
+    t.setBackground(sl); return t;
+  }
+
+  void render() {
+    list.removeAllViews();
+    TextView title = new TextView(this); title.setText("Permissions"); title.setTextSize(26); title.setTextColor(0xffffffff); list.addView(title);
+    TextView intro = new TextView(this); intro.setTextColor(0xffdddddd); intro.setTextSize(15); intro.setPadding(0, dp(6), 0, dp(12));
+    intro.setText("KitsunebiHome only asks for what it uses, and everything here is optional. Skip anything you don't want. Nothing breaks, you just lose the feature described. You can come back here from the + menu at any time.");
+    list.addView(intro);
+    boolean allDone = true;
+    for (final Item it : items) {
+      boolean g = granted(it.id); boolean sk = skipped.contains(it.id);
+      if (!g) allDone = false;
+      LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(14), dp(12), dp(14), dp(12));
+      android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(); bg.setColor(0x33000000); bg.setCornerRadius(dp(8)); card.setBackground(bg);
+      TextView hd = new TextView(this); hd.setText(it.title); hd.setTextSize(18); hd.setTextColor(0xffffffff); card.addView(hd);
+      TextView st = new TextView(this); st.setTextSize(14); st.setPadding(0, dp(2), 0, dp(4));
+      st.setText(g ? "Granted" : sk ? "Not granted (skipped)" : "Not granted"); st.setTextColor(g ? 0xff7ddc7d : ORANGE); card.addView(st);
+      TextView ds = new TextView(this); ds.setText(it.desc); ds.setTextSize(14); ds.setTextColor(0xffdddddd); card.addView(ds);
+      if (!g) {
+        LinearLayout row = new LinearLayout(this); row.setPadding(0, dp(8), 0, 0);
+        row.addView(btn("Grant", ORANGE, new View.OnClickListener() { public void onClick(View v) { skipped.remove(it.id); seq = -1; waiting = false; request(it.id); }}));
+        row.addView(btn(sk ? "Skipped" : "Skip", 0xffffffff, new View.OnClickListener() { public void onClick(View v) { skipped.add(it.id); render(); }}));
+        card.addView(row);
+      }
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = dp(10); list.addView(card, lp);
+    }
+    LinearLayout bar = new LinearLayout(this); bar.setPadding(0, dp(8), 0, 0);
+    if (!allDone) bar.addView(btn("Continue (ask one by one)", ORANGE, new View.OnClickListener() { public void onClick(View v) { seq = -1; next(); }}));
+    bar.addView(btn(first ? "Done" : "Close", 0xffffffff, new View.OnClickListener() { public void onClick(View v) { finish(); }}));
+    list.addView(bar);
+  }
+
+  void next() {
+    waiting = false;
+    seq++;
+    while (seq < items.size() && (granted(items.get(seq).id) || skipped.contains(items.get(seq).id))) seq++;
+    if (seq >= items.size()) { seq = -1; render(); return; }
+    render();
+    if (request(items.get(seq).id)) waiting = true; else h.post(new Runnable() { public void run() { next(); }});
+  }
+
+  @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) {
+    if (waiting) { waiting = false; h.post(new Runnable() { public void run() { next(); }}); } else render();
+  }
+
+  @Override protected void onResume() {
+    super.onResume();
+    if (waiting) { waiting = false; next(); } else render();
+  }
+}
