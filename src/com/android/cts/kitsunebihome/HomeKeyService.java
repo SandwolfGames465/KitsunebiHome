@@ -15,6 +15,7 @@ import android.widget.Toast;
 
 /** Optional key service: remappable remote buttons (Home, Mouse mode, Settings, Guide). Watches key events only, reads no screen content. */
 public class HomeKeyService extends AccessibilityService {
+  final RemoteLearning.KeyTail learnedTail = new RemoteLearning.KeyTail();
   WindowManager wm; View cursor; WindowManager.LayoutParams clp;
   boolean mouse; float cx, cy; int sw, sh; long holdStart; int holdKey;
 
@@ -34,9 +35,16 @@ public class HomeKeyService extends AccessibilityService {
   }
 
   @Override protected boolean onKeyEvent(KeyEvent e) {
-    if (RemoteMap.learning) return false;
+    if (learnedTail.consume(e)) return true;
+    if (RemoteLearning.active()) {
+      if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+        learnedTail.remember(e);
+        RemoteLearning.capture(e);
+      }
+      return true;
+    }
     int k = e.getKeyCode(); boolean up = e.getAction() == KeyEvent.ACTION_UP;
-    String a = RemoteMap.actionFor(this, k);
+    String a = RemoteMap.actionFor(this, e);
     if (a != null) {
       if (a.equals("mouse") && Build.VERSION.SDK_INT < 24) return false;
       if (up) {
