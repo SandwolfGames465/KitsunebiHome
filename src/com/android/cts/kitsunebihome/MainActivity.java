@@ -918,7 +918,7 @@ public class MainActivity extends Activity {
     LPFrame(Context c) { super(c); }
     /** Remote shell only for hosted widgets; the built-in default search keeps ordinary focus. */
     LPFrame asShell() { shell = true; setFocusable(true); setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS); if (android.os.Build.VERSION.SDK_INT >= 26) setDefaultFocusHighlightEnabled(true); return this; }
-    void block() { touching = false; if (shell && !entered) setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS); }
+    static boolean navKey(int k) { return k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT || k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_BUTTON_A; }
     static boolean enterKey(int k) { return k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_BUTTON_A; }
     static boolean exitKey(int k) { return k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B; }
     /** Shell is one remote stop. A/OK enters the widget, B/Back leaves it. Touch is untouched. */
@@ -927,7 +927,7 @@ public class MainActivity extends Activity {
       int k = e.getKeyCode();
       if (e.getAction() == KeyEvent.ACTION_UP && k == pendingUp) { pendingUp = -1; return true; }
       if (e.getAction() == KeyEvent.ACTION_DOWN && k == pendingUp) return true; // held A/OK or B repeats belong to the first press
-      if (touching && !entered) { touching = false; setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS); if (hasFocus() && !isFocused()) requestFocus(); }
+      if (touching && !entered && e.getAction() == KeyEvent.ACTION_DOWN && navKey(k)) { touching = false; setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS); if (hasFocus() && !isFocused()) requestFocus(); }
       if (e.getAction() == KeyEvent.ACTION_DOWN) {
         if (!entered && isFocused() && enterKey(k)) { pendingUp = k; enter(); return true; }
         if (entered && exitKey(k)) { pendingUp = k; exit(); return true; }
@@ -949,7 +949,7 @@ public class MainActivity extends Activity {
     }
     void exit() { entered = false; setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS); requestFocus(); }
     @Override public void clearChildFocus(View child) { super.clearChildFocus(child); if (entered && !hasFocus()) post(new Runnable() { public void run() { if (entered && !hasFocus()) { entered = false; setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS); } }}); }
-    @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); entered = false; pendingUp = -1; setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS); }
+    @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); if (!shell) return; entered = false; touching = false; pendingUp = -1; setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS); }
     @Override public boolean dispatchTouchEvent(MotionEvent e) {
       if (shell && !entered && e.getActionMasked() == MotionEvent.ACTION_DOWN) { touching = true; setDescendantFocusability(FOCUS_AFTER_DESCENDANTS); }
       return super.dispatchTouchEvent(e);
@@ -1032,7 +1032,7 @@ public class MainActivity extends Activity {
   static final String[] DMODES = {"Since boot", "Last 1 hour", "Last 24 hours", "Last 7 days", "Last 30 days", "This billing period"};
   View dataWidget() {
     final PageRecord r = owner();
-    if (sp.getBoolean("dataHidden", false)) { r.dataTv = null; return new View(this); }
+    if (sp.getBoolean("dataHidden", false)) { r.dataTv = null; View z = new View(this); z.setLayoutParams(new LinearLayout.LayoutParams(0, 0)); return z; }
     LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(14),dp(10),dp(14),dp(10));box.setBackground(rr(0x88000000,8));
     final TextView tv = new TextView(this); r.dataTv = tv; tv.setTextSize(land ? 18 : 15);
     tv.setSingleLine(false); tv.setMaxLines(3); tv.setTextColor(0xffffffff); shadow(tv); tv.setText("Data usage: starting...");

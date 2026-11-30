@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory(prefix='real-home-recycler-') as tmp:
         if revision:
             q.write_bytes(subprocess.check_output(['git','show',revision+':'+str(src.relative_to(repo))],cwd=repo))
         else: shutil.copy(src,q)
-    shutil.copy(fixture/'WidgetFocusRobolectricTest.java',pkg);shutil.copy(fixture/'WidgetFocusApi34Test.java',pkg);shutil.copy(fixture/'StorageManagerShadow.java',pkg)
+    shutil.copy(fixture/'WidgetFocusRobolectricTest.java',pkg);shutil.copy(fixture/'WidgetFocusApi34Test.java',pkg);[shutil.copy(fixture/n,pkg) for n in ('WidgetHostIntegrationTest.java','WidgetHostIntegrationApi34Test.java','StorageManagerShadow.java')]
     for f in (repo/'out/gen').rglob('R.java'):
         q=dst/f.relative_to(repo/'out/gen');q.parent.mkdir(parents=True,exist_ok=True);shutil.copy(f,q)
     def dep(i,p):
@@ -36,5 +36,5 @@ with tempfile.TemporaryDirectory(prefix='real-home-recycler-') as tmp:
     if os.environ.get('HOME_TEST_OMIT_KTX'): jars=[p for p in jars if 'core-ktx' not in str(p)]
     pom=(fixture/'pom.xml').read_text().replace('</dependencies>',''.join(dep(i,p) for i,p in enumerate(jars))+'</dependencies>')
     (work/'pom.xml').write_text(pom)
-    subprocess.check_call([mvn,'-q','test','-Dtest=WidgetFocus*','-DfailIfNoTests=false']+(['-Dhome.expectMissingKtx=true'] if os.environ.get('HOME_TEST_OMIT_KTX') else [])+(['-Dhome.historical=true'] if revision else []),cwd=work)
+    subprocess.check_call([mvn,'-q','test','-Dtest=WidgetFocus*,WidgetHostIntegration*','-DfailIfNoTests=false']+(['-Dhome.expectMissingKtx=true'] if os.environ.get('HOME_TEST_OMIT_KTX') else [])+(['-Dhome.historical=true'] if revision else []),cwd=work)
     for report in (work/'target/surefire-reports').glob('*.txt'): print(report.read_text())
