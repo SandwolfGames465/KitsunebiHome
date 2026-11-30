@@ -21,7 +21,7 @@ class PlayerBanner {
   final ImageView logo;
   final ProgressBar progress;
   final Activity activity;
-  final boolean wide;
+  final boolean wide; final float scale;
   String logoUrl = "", lastVideo = "", lastAudio = "";
   boolean live;
   static final String SAT_LABEL = "SAT over IP";
@@ -29,7 +29,9 @@ class PlayerBanner {
   static boolean showSat(boolean live) { return live; }
   void setLive(boolean value) { if (live != value) { live = value; setFormat(lastVideo, lastAudio); } }
   PlayerBanner(Activity a, FrameLayout root) {
-    activity = a; wide = a.getResources().getConfiguration().screenWidthDp >= 600;
+    activity = a; android.content.res.Configuration cfg = a.getResources().getConfiguration();
+    scale = BannerScale.factor(cfg.screenWidthDp, cfg.screenHeightDp);
+    wide = cfg.screenWidthDp >= 600 || BannerScale.landscape(cfg.screenWidthDp, cfg.screenHeightDp);
     view = new LinearLayout(a); view.setOrientation(LinearLayout.VERTICAL);
     view.setBackgroundColor(0xe6101c2b);
     View accent = new View(a); accent.setBackgroundColor(0xffff9900);
@@ -164,12 +166,13 @@ class PlayerBanner {
     root.removeView(view); root.removeView(floatingFormat);
   }
   TextView text(float size, boolean bold) {
-    TextView t = new TextView(activity); t.setTextColor(Color.WHITE); t.setTextSize(size);
+    TextView t = new TextView(activity); t.setTextColor(Color.WHITE); t.setTextSize(sp(size));
     t.setEllipsize(TextUtils.TruncateAt.END);
     if (bold) t.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
     return t;
   }
-  int dp(int v) { return Math.round(v * activity.getResources().getDisplayMetrics().density); }
+  int dp(int v) { return Math.round(v * scale * activity.getResources().getDisplayMetrics().density); }
+  float sp(float v) { return BannerScale.size(v, scale); }
   void update(LiveData.Channel ch, String channelNumber, String title, String fallback, boolean live) {
     setLive(live);
     number.setText(live ? channelNumber : "");

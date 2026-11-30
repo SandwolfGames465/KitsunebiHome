@@ -27,6 +27,21 @@ public class BadgeRenderTest {
  void layout(){for(LinearLayout c:new LinearLayout[]{b.format,b.floatingFormat}){c.measure(View.MeasureSpec.UNSPECIFIED,View.MeasureSpec.UNSPECIFIED);c.layout(0,0,c.getMeasuredWidth(),c.getMeasuredHeight());c.getViewTreeObserver().dispatchOnPreDraw();}}
  void same(LinearLayout c,int n){assertEquals(n,c.getChildCount());int h=Math.round(20*a.getResources().getDisplayMetrics().density);for(int i=0;i<n;i++){View v=c.getChildAt(i);assertEquals(h,v.getLayoutParams().height);assertEquals(h,v.getMeasuredHeight());}}
 
+ float dens(){return a.getResources().getDisplayMetrics().density;}
+ float hdp(){return a.getResources().getConfiguration().screenHeightDp;}
+ float bannerH(){int wpx=Math.round(a.getResources().getConfiguration().screenWidthDp*dens());b.setLive(true);b.setFormat("[HDTV]","AAC Stereo");
+  b.update(null,"123","A very long station name that should truncate cleanly","",true);b.programme.setText("An extremely long programme title that goes on and on and on so that it must wrap and ellipsize without overlapping anything");
+  b.next.setText("Next: another very long programme title that also goes on and on  9:30 PM");b.status.setText("");
+  b.view.measure(View.MeasureSpec.makeMeasureSpec(wpx,View.MeasureSpec.EXACTLY),View.MeasureSpec.UNSPECIFIED);b.view.layout(0,0,wpx,b.view.getMeasuredHeight());return b.view.getMeasuredHeight()/dens()/hdp();}
+ void ratios(float f){assertEquals(f,b.scale,0.001f);assertEquals(36*f,b.number.getTextSize()/dens(),0.8f);assertEquals(22*f,b.programme.getTextSize()/dens(),0.8f);assertEquals(14*f,b.range.getTextSize()/dens(),0.8f);
+  int h=Math.round(20*f*dens());for(int i=0;i<b.format.getChildCount();i++)assertEquals(h,b.format.getChildAt(i).getLayoutParams().height);}
+ @Test @Config(qualifiers="w960dp-h540dp-xhdpi") public void p1080(){setup();float r=bannerH();ratios(1f);assertEquals(36f,b.number.getTextSize()/dens(),0.5f);assertEquals(20,Math.round(b.format.getChildAt(0).getLayoutParams().height/dens()));assertTrue("1080 rel "+r,Math.abs(r-REL)<0.02f);}
+ @Test @Config(qualifiers="w640dp-h360dp-xhdpi") public void p720(){setup();float r=bannerH();ratios(360f/540f);assertTrue("720 rel "+r,Math.abs(r-REL)<0.05f);}
+ @Test @Config(qualifiers="w569dp-h320dp-hdpi") public void p480(){setup();float r=bannerH();ratios(320f/540f);assertTrue("480 rel "+r,Math.abs(r-REL)<0.06f);}
+ static final float REL=0.272f;
+ @Test @Config(qualifiers="w960dp-h540dp-mdpi") public void sameDpOtherDensity(){setup();bannerH();ratios(1f);}
+ @Test @Config(qualifiers="w1280dp-h720dp-xhdpi") public void largerCapped(){setup();assertEquals(1f,b.scale,0f);}
+ @Test @Config(qualifiers="w360dp-h640dp-xhdpi") public void portraitUnchanged(){setup();assertEquals(1f,b.scale,0f);assertFalse(b.wide);assertEquals(26f,b.number.getTextSize()/dens(),0.5f);}
  @Test public void stack(){setup();b.setLive(true);b.setFormat("[HDTV]","AAC Stereo");layout();
   for(LinearLayout c:new LinearLayout[]{b.format,b.floatingFormat}){same(c,3);assertTrue(c.getChildAt(0) instanceof TextView);assertTrue(c.getChildAt(1) instanceof ImageView);assertTrue(c.getChildAt(2) instanceof ImageView);}
   assertEquals(View.VISIBLE,b.format.getVisibility());assertEquals(View.VISIBLE,b.formatSlot.getVisibility());assertEquals(View.GONE,b.floatingFormat.getVisibility());

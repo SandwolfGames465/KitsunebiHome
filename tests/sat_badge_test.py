@@ -17,6 +17,6 @@ public class T{ public static void main(String[] x){
  if(!String.join(",",PlayerBanner.badgeKinds(false,0,1)).equals("audio")||PlayerBanner.badgeKinds(false,0,0).length!=0) throw new AssertionError(4);}}
 """)
 sdk=str(repo/"sdk/android-36/android.jar"); cls=str(repo/"out/cls")
-subprocess.run(["javac","-nowarn","--release","8","-cp",sdk+":"+cls+":"+":".join(map(str,(repo/"libs").glob("*.jar"))),"-d",d,str(src/"PlayerBanner.java"),d+"/T.java"],check=True)
+subprocess.run(["javac","-nowarn","--release","8","-cp",sdk+":"+cls+":"+":".join(map(str,(repo/"libs").glob("*.jar"))),"-d",d,str(src/"PlayerBanner.java"),str(src/"BannerScale.java"),d+"/T.java"],check=True)
 subprocess.run(["java","-cp",d+":"+sdk,"com.android.cts.kitsunebihome.T"],check=True)
 print("sat badge checks pass")
