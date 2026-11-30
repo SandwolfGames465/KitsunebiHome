@@ -54,7 +54,7 @@ final class RemoteActions {
       guide.page(action.equals("channel_up") || action.equals("rewind") ? -1 : 1); return;
     }
     if (!canHandle(c, action)) return;
-    if (action.equals("settings")) { GlobalOsd.open(c); return; }
+    if (action.equals("settings")) { OsdWindow.open(c); return; }
     if (!action.equals("settings")) GlobalOsd.dismiss();
     Intent i = new Intent(c, MainActivity.class);
     if (action.equals("guide")) i.putExtra("openTab", "livetv");

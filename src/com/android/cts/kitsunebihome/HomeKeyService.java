@@ -29,11 +29,11 @@ public class HomeKeyService extends AccessibilityService {
 
   static volatile boolean connected;
   static volatile HomeKeyService instance;
-  @Override protected void onServiceConnected() { super.onServiceConnected(); connected = true; instance = this; owned.clear(); }
+  @Override protected void onServiceConnected() { super.onServiceConnected(); connected = true; instance = this; owned.clear(); OsdWindow.register(this); }
   @Override public void onAccessibilityEvent(AccessibilityEvent e) {}
   @Override public void onInterrupt() { suspendMouse(); }
-  @Override public boolean onUnbind(Intent i) { connected = false; instance = null; GlobalOsd.dismiss(); exitMouse(); owned.clear(); return super.onUnbind(i); }
-  @Override public void onDestroy() { connected = false; instance = null; GlobalOsd.dismiss(); exitMouse(); owned.clear(); super.onDestroy(); }
+  @Override public boolean onUnbind(Intent i) { connected = false; instance = null; OsdWindow.unregister(this); GlobalOsd.dismiss(); exitMouse(); owned.clear(); return super.onUnbind(i); }
+  @Override public void onDestroy() { connected = false; instance = null; OsdWindow.unregister(this); GlobalOsd.dismiss(); exitMouse(); owned.clear(); super.onDestroy(); }
 
   void open(String tab) {
     GlobalOsd.dismiss();
