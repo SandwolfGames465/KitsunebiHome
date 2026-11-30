@@ -359,9 +359,16 @@ public class LiveData {
   }
   /** Canonical numbers: 1-based position in Satellite order over the whole playlist, independent of guide display sort. Not provider numbers. */
   static void assignNumbers(Context c, List<Channel> all) {
-    List<Channel> order;
-    try { order = ChannelOrder.bundled(c).sorted(all, 1); } catch (RuntimeException | LinkageError e) { order = all; }
-    for (int i = 0; i < order.size(); i++) order.get(i).number = Integer.toString(i + 1);
+    ChannelOrder o; List<Channel> order;
+    try { o = ChannelOrder.bundled(c); order = o.sorted(all, 1); } catch (RuntimeException | LinkageError e) { o = null; order = all; }
+    android.content.SharedPreferences sp = c.getSharedPreferences("k", 0);
+    List<String> ids = new ArrayList<String>(); int[] cats = new int[order.size()]; boolean[] ev = new boolean[order.size()];
+    for (int i = 0; i < order.size(); i++) { Channel ch = order.get(i); ids.add(ch.id); cats[i] = o == null ? 9 : o.category(ch); ev[i] = o != null && ChannelOrder.events(ch); }
+    Map<String, Integer> stored = ChannelNumbers.parse(sp.getString("chanNumbers", null));
+    Map<String, Integer> now = ChannelNumbers.assign(ids, cats, ev, stored);
+    Map<String, Integer> keep = new HashMap<String, Integer>(stored); keep.putAll(now);
+    if (!keep.equals(stored)) sp.edit().putString("chanNumbers", ChannelNumbers.format(keep)).apply();
+    for (Channel ch : order) ch.number = Integer.toString(now.get(ch.id));
   }
   public static Channel byId(String id) { synchronized (channels) { for (Channel c : channels) if (c.id.equals(id)) return c; } return null; }
 }
