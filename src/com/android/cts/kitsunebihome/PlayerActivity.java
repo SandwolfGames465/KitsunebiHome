@@ -22,7 +22,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   static void stopCurrent() { PlayerActivity p = current; if (p != null) p.hardExit(); }
   final Handler h = new Handler(Looper.getMainLooper());
   LibVLC vlc; MediaPlayer mp; ParcelFileDescriptor pfd;
-  FrameLayout root; SurfaceView video; PlayerBanner banner;
+  FrameLayout root; SurfaceView video; PlayerSurfaces surfaces; PlayerBanner banner;
   LiveClock cornerClock;
   String[] uris, titles, subs, numbers; LiveData.Channel[] channels;
   int index, previous = -1, initialOrientation; volatile int generation;
@@ -332,7 +332,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     }
     liveBuffer = new LiveBufferPolicy(LivePlaybackSettings.cache(this)); bufStore = new LiveBufferStore(this);
     root = new FrameLayout(this); root.setBackgroundColor(0xff000000); root.setFitsSystemWindows(true);
-    video = new SurfaceView(this); root.addView(video, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+    surfaces = new PlayerSurfaces(this); surfaces.addTo(root); video = surfaces.video;
     if (live) { cover = new View(this); cover.setBackgroundColor(0xff000000); cover.setVisibility(View.GONE); root.addView(cover, new FrameLayout.LayoutParams(-1, -1)); }
     if (live) cornerClock = new LiveClock(this, root);
     if (live) {
@@ -387,7 +387,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (!active || destroyed || mp == null) return;
     try {
       IVLCVout out = mp.getVLCVout();
-      if (!out.areViewsAttached()) { ready = false; out.setVideoView(video); out.attachViews(this); }
+      if (!out.areViewsAttached()) { ready = false; surfaces.attach(out, this); }
       resizeVideo();
     } catch (RuntimeException ex) { setStatus("Error: could not attach video surface (" + ex.getClass().getSimpleName() + ")", true); Log.e(TAG, "Surface attachment failed", ex); }
   }
@@ -672,8 +672,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       if ((double) w / hh > videoRatio) vw = (int) Math.round(hh * videoRatio);
       else vh = (int) Math.round(w / videoRatio);
     }
-    FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) video.getLayoutParams();
-    if (lp.width != vw || lp.height != vh) { lp.width = vw; lp.height = vh; video.setLayoutParams(lp); }
+    surfaces.resize(vw, vh);
   }
   void setStatus(String text, boolean isError) {
     boolean changed = !text.equals(playbackStatus); playbackStatus = text; error = isError;
