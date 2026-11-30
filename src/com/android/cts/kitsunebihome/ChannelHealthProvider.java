@@ -25,7 +25,9 @@ public class ChannelHealthProvider extends ContentProvider {
   static String key(Context c, String id) { return id; }
 
   synchronized double badnessFor(Context c, String id, long now) {
+    if (id == null || id.length() != 64) return -1;
     SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
+    if (!sp.contains(id)) return -1;
     return ChannelHealthPolicy.badness(ChannelHealthPolicy.State.decode(sp.getString(id, null)), now);
   }
 

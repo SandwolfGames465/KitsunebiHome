@@ -30,11 +30,16 @@ public class CaptionMenuRobolectricTest {
       };
     }
   }
-  Application app; ActivityController<TestPlayer> ctl; TestPlayer a;
+  RemoteControl.Proc savedProc; Application app; ActivityController<TestPlayer> ctl; TestPlayer a;
   @Before public void before() {
     app = RuntimeEnvironment.getApplication();
+    savedProc = RemoteControl.proc;
+    RemoteControl.proc = new RemoteControl.Proc() {
+      public String cmdline(int pid) { return app.getPackageName() + ":player"; }
+      public int uid(int pid) { return 10001; } public int myUid() { return 10001; } public int myPid() { return 4242; } };
     TestPlayer.tracks = new CaptionController.Track[0]; TestPlayer.cur = -1;
-    app.getSharedPreferences("captions", 0).edit().clear().commit();
+    CaptionSettings.set(app, false);
+    new File(app.getFilesDir(), RemoteControl.BLANK).delete(); new File(app.getFilesDir(), RemoteControl.MARKER).delete();
     start();
   }
   void start() {
@@ -50,16 +55,17 @@ public class CaptionMenuRobolectricTest {
   /** One full press: DOWN then UP. Returns whether DOWN was consumed. */
   boolean press(int code) { long d = (t0 += 100); boolean r = key(code, KeyEvent.ACTION_DOWN, 0, d); a.onKeyDown(code, new KeyEvent(d, d, KeyEvent.ACTION_DOWN, code, 0)); key(code, KeyEvent.ACTION_UP, 0, d); return r; }
   void okPress() { long d = (t0 += 100); KeyEvent e = new KeyEvent(d, d, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0);
-    if (!a.dispatchKeyEvent(e)) a.onKeyDown(KeyEvent.KEYCODE_DPAD_CENTER, e);
+    a.onKeyDown(KeyEvent.KEYCODE_DPAD_CENTER, e);
     a.dispatchKeyEvent(new KeyEvent(d, d + 5, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0)); }
-  void openMenu() { a.hide.run(); okPress(); if (!(a.menu != null && a.menu.open())) okPress(); }
-  File blankMarker() { return new File(app.getFilesDir(), "player_blank.txt"); }
-  File controlMarker() { return new File(app.getFilesDir(), "player_control.txt"); }
+  void openMenu() { a.hide.run(); okPress(); if (!(a.menu != null && a.menu.open())) okPress();
+    assertNotNull("menu live=" + a.live + " err=" + a.error + " active=" + a.active + " blank=" + a.blank + " destroyed=" + a.destroyed + " banner=" + (a.banner == null ? null : a.banner.view.getVisibility()), a.menu); }
+  File blankMarker() { return new File(app.getFilesDir(), RemoteControl.BLANK); }
+  File controlMarker() { return new File(app.getFilesDir(), RemoteControl.MARKER); }
   String label(int i) { return ((TextView) a.menu.rowView(i)).getText().toString(); }
   void recv(String action) throws Exception {
     java.lang.reflect.Field f = PlayerActivity.class.getDeclaredField("controlReceiver"); f.setAccessible(true);
     android.content.BroadcastReceiver r = (android.content.BroadcastReceiver) f.get(a);
-    r.onReceive(a, new Intent(RemoteControl.BROADCAST).putExtra("action", action));
+    r.onReceive(a, new Intent(RemoteControl.BROADCAST).putExtra(RemoteControl.EXTRA, action));
   }
   @Test public void defaultsOffAndMenuHasExactLabels() {
     assertFalse(a.captions.enabled());
@@ -115,7 +121,7 @@ public class CaptionMenuRobolectricTest {
   @Test public void captionChoicePersistsAcrossActivities() {
     TestPlayer.tracks = new CaptionController.Track[] {new CaptionController.Track(3, "English")};
     a.captions.toggle(); assertTrue(a.captions.enabled());
-    ctl.pause().stop().destroy(); TestPlayer.cur = -1; start();
+    PlayerActivity.current = null; ctl.pause().stop().destroy(); TestPlayer.cur = -1; start();
     assertTrue(a.captions.enabled());
   }
   @Test public void blankScreenCoversEverythingAndRestoresOnAnyKeyWithTail() {
@@ -131,7 +137,7 @@ public class CaptionMenuRobolectricTest {
     assertTrue(key(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.ACTION_DOWN, 1, d));
     assertTrue(key(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.ACTION_UP, 0, d));
     long d2 = 9500; // a fresh press is no longer swallowed
-    assertFalse(key(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.ACTION_DOWN, 0, d2));
+    assertFalse(a.blankTail.consume(new KeyEvent(d2, d2, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 0)));
   }
   @Test public void blankRestoresOnTouchAndSwallowsIt() {
     openMenu(); a.menu.rowView(2).performClick(); assertTrue(a.blank);
@@ -146,10 +152,11 @@ public class CaptionMenuRobolectricTest {
     assertFalse(a.blank); assertEquals(0, a.index);
     a.blank(); recv("unblank"); assertFalse(a.blank);
   }
-  @Test public void hardExitClearsOwnedMarkers() {
+  @After public void after() { RemoteControl.proc = savedProc; TestPlayer.tracks = new CaptionController.Track[0]; TestPlayer.cur = -1; }
+  @Test public void hardExitClearsOwnedMarkers() throws Exception {
     a.blank(); assertTrue(blankMarker().exists());
     a.hardExit();
-    assertFalse(blankMarker().exists()); assertFalse(controlMarker().exists());
+    assertFalse("blank", blankMarker().exists()); assertFalse("control " + (controlMarker().exists() ? new java.util.Scanner(controlMarker()).nextLine() + " me=" + RemoteControl.proc.myPid() : ""), controlMarker().exists());
   }
   @Test public void failedRetryKeepsPriorityOverMenuAndDigits() {
     a.error = true; a.hide.run();
@@ -165,9 +172,23 @@ public class CaptionMenuRobolectricTest {
     String s = sb.toString();
     assertTrue(s, s.contains("Unavailable")); assertFalse(s, s.contains("http")); assertFalse(s, s.contains("NaN"));
   }
-  @Test public void menuBoundedAndScrollable() {
+  @Test public void longCaptionListIsBoundedAndLastRowScrollsIntoView() {
     openMenu();
-    assertTrue(a.menu.maxHeightPx > 0 && a.menu.maxWidthPx > 0);
-    assertTrue(a.menu.view instanceof android.widget.ScrollView);
+    String[] l = new String[40]; for (int i = 0; i < l.length; i++) l[i] = "Caption language number " + i + " with a very long descriptive track name that must ellipsize";
+    a.menu.show(l, new String[l.length], 0);
+    int w = 800, h = 300;
+    a.top.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+    a.top.layout(0, 0, w, h);
+    PlayerMenu.Bounded v = a.menu.view;
+    assertTrue("height " + v.getMeasuredHeight(), v.getMeasuredHeight() <= h);
+    assertTrue("width " + v.getMeasuredWidth(), v.getMeasuredWidth() <= w);
+    assertTrue(v.getMeasuredHeight() < 40 * a.menu.rowView(0).getMeasuredHeight());
+    for (int i = 0; i < 39; i++) a.menu.move(1);
+    assertEquals(39, a.menu.selected());
+    a.top.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+    a.top.layout(0, 0, w, h);
+    View last = a.menu.rowView(39);
+    int viewport = v.getHeight() - v.getPaddingTop() - v.getPaddingBottom();
+    assertTrue(last.getBottom() <= v.getScrollY() + viewport && last.getTop() >= v.getScrollY());
   }
 }

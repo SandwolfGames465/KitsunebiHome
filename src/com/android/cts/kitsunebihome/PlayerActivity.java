@@ -78,7 +78,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     return 0f;
   }
   double streamBps() {
-    LiveBufferStore.Entry e = bufStore == null || channels == null || index < 0 || index >= channels.length ? null : bufStore.channel(channels[index].slot, channels[index].id, channels[index].tvgId);
+    LiveBufferStore.Entry e = bufStore == null || channels == null || index < 0 || index >= channels.length || channels[index] == null ? null : bufStore.channel(channels[index].slot, channels[index].id, channels[index].tvgId);
     return e == null ? 0 : e.streamBps;
   }
   /** Every live tune starts held under a black cover; sampling begins at tune start. */
@@ -883,10 +883,11 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       if (ready) {
         media = mp.getMedia();
         IMedia.Track[] tracks = media == null ? null : FormatMetadata.freshTracks(media);
-        int vid = mp.getVideoTrack();
+        int vid = mp.getVideoTrack(), audioBefore = mp.getAudioTrack();
         if (tracks != null && vid >= 0) for (IMedia.Track t : tracks) if (t instanceof IMedia.VideoTrack && t.id == vid) in.videoCodec = t.codec == null ? "" : t.codec;
-        IMedia.AudioTrack at = tracks == null ? null : FormatMetadata.selectedAudio(tracks, mp.getAudioTrack());
-        in.audio = at == null ? "" : FormatMetadata.audioLabel(at);
+        IMedia.AudioTrack at = tracks == null ? null : FormatMetadata.selectedAudio(tracks, audioBefore);
+        // Fail closed: if the selected audio changed during the read, the label is not trustworthy.
+        in.audio = at == null || mp.getAudioTrack() != audioBefore ? "" : FormatMetadata.audioLabel(at);
       }
     } catch (RuntimeException e) { } finally { if (media != null) media.release(); }
     long now = SystemClock.elapsedRealtime(), b = ready ? readStat(true) : -1;

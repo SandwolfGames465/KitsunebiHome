@@ -15,7 +15,29 @@ import android.widget.TextView;
  *  Rows are touch-selectable, long lists scroll inside a bounded box, and a row can be disabled (grey, not selectable). */
 final class PlayerMenu {
   interface Listener { void onRow(int index); }
-  final ScrollView view;
+  /** ScrollView that really enforces a max width and height (wrap_content otherwise grows past the screen) and keeps the selected row visible. */
+  static final class Bounded extends ScrollView {
+    int maxW, maxH; View selected;
+    Bounded(android.content.Context c) { super(c); }
+    @Override protected void onMeasure(int w, int h) {
+      super.onMeasure(clamp(w, maxW), clamp(h, maxH));
+    }
+    private static int clamp(int spec, int max) {
+      int mode = MeasureSpec.getMode(spec), size = MeasureSpec.getSize(spec);
+      if (max <= 0) return spec;
+      if (mode == MeasureSpec.UNSPECIFIED) return MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST);
+      return MeasureSpec.makeMeasureSpec(Math.min(size, max), mode == MeasureSpec.EXACTLY ? MeasureSpec.AT_MOST : mode);
+    }
+    @Override protected void onLayout(boolean c, int l, int t, int r, int b) {
+      super.onLayout(c, l, t, r, b);
+      View s = selected;
+      if (s == null || s.getParent() == null) return;
+      int viewport = getHeight() - getPaddingTop() - getPaddingBottom();
+      if (s.getTop() < getScrollY()) scrollTo(0, s.getTop());
+      else if (s.getBottom() > getScrollY() + viewport) scrollTo(0, s.getBottom() - viewport);
+    }
+  }
+  final Bounded view;
   private final LinearLayout list;
   private final Activity activity;
   private String[] labels = new String[0], values = new String[0];
@@ -27,7 +49,7 @@ final class PlayerMenu {
   PlayerMenu(Activity a, FrameLayout root) {
     activity = a;
     list = new LinearLayout(a); list.setOrientation(LinearLayout.VERTICAL);
-    view = new ScrollView(a); view.addView(list, new FrameLayout.LayoutParams(-2, -2));
+    view = new Bounded(a); view.addView(list, new FrameLayout.LayoutParams(-2, -2));
     GradientDrawable bg = new GradientDrawable(); bg.setColor(0xf0101c2b); bg.setStroke(dp(2), 0xffff9900);
     view.setBackground(bg); view.setPadding(dp(6), dp(6), dp(6), dp(6));
     view.setVisibility(View.GONE); view.setFocusable(false); view.setVerticalScrollBarEnabled(false);
@@ -36,7 +58,7 @@ final class PlayerMenu {
     int maxW = Math.max(dp(160), Math.min(dm.widthPixels - dp(32), Math.round(dm.widthPixels * 0.6f)));
     FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.END | Gravity.CENTER_VERTICAL);
     lp.rightMargin = dp(16); root.addView(view, lp);
-    maxHeightPx = maxH; maxWidthPx = maxW;
+    maxHeightPx = maxH; maxWidthPx = maxW; view.maxH = maxH; view.maxW = maxW;
   }
   final int maxHeightPx, maxWidthPx;
   void setListener(Listener l) { listener = l; }
@@ -58,7 +80,7 @@ final class PlayerMenu {
     render();
   }
   void showSignal(String[] lines) {
-    signal = true; list.removeAllViews();
+    signal = true; list.removeAllViews(); view.selected = null;
     list.addView(row("Signal Info", false, true, false, -1));
     for (String s : lines) list.addView(row(s, false, false, false, -1));
     view.bringToFront(); view.setVisibility(View.VISIBLE);
@@ -66,14 +88,16 @@ final class PlayerMenu {
   void updateSignal(String[] lines) { if (signalOpen()) showSignal(lines); }
   void hide() { view.setVisibility(View.GONE); list.removeAllViews(); signal = false; }
   private void render() {
-    list.removeAllViews();
+    list.removeAllViews(); view.selected = null;
     for (int i = 0; i < labels.length; i++) {
       String t = labels[i] + (values != null && i < values.length && values[i] != null && !values[i].isEmpty() ? "   " + values[i] : "");
       boolean off = i < disabled.length && disabled[i];
       TextView r = row(t, i == sel && !off, false, off, i);
       if (i < descriptions.length && descriptions[i] != null) r.setContentDescription(descriptions[i]);
       list.addView(r);
+      if (i == sel) view.selected = r;
     }
+    view.requestLayout();
   }
   private TextView row(String t, boolean on, boolean title, boolean off, final int index) {
     TextView v = new TextView(activity); v.setText(t); v.setSingleLine(); v.setTextSize(15);

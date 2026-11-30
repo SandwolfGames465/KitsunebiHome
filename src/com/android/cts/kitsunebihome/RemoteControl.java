@@ -15,7 +15,7 @@ final class RemoteControl {
   static final String BROADCAST = "com.android.cts.kitsunebihome.action.PLAYER_CONTROL";
   static final String EXTRA = "action";
   static final String[] ALLOWED = {"channel_up", "channel_down", "info", "play_pause", "rewind", "fast_forward", "unblank"};
-  private static final String MARKER = "player_control.txt";
+  static final String MARKER = "player_control.txt";
 
   /** Process lookups, replaceable in tests. */
   interface Proc { String cmdline(int pid) throws IOException; int uid(int pid) throws IOException; int myUid(); int myPid(); }
@@ -48,7 +48,7 @@ final class RemoteControl {
     } catch (NumberFormatException e) {}
     return null;
   }
-  private static final String BLANK = "player_blank.txt";
+  static final String BLANK = "player_blank.txt";
   private static File blankFile(Context c) { return new File(c.getFilesDir(), BLANK); }
   /** Player side: mark or clear the blank screen state (atomic, same pid rules as the control marker). */
   static void setBlank(Context c, boolean on) {
