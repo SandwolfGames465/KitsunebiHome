@@ -2,3 +2,7 @@ out/
 *.keystore
 sdk/
 libs/
+tools/aapt2
+tools/aapt2-NOTICE
+
+tools/__pycache__/

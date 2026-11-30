@@ -180,10 +180,6 @@ public class MainActivity extends Activity {
       t.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { tabMenu(id); return true; }});
       tabRow.addView(t);
     }
-    TextView plus = new TextView(this); plus.setText("+"); plus.setTextSize(22); plus.setPadding(dp(14), dp(6), dp(14), dp(6));
-    plus.setFocusable(true); plus.setContentDescription("Add tab"); plus.setTextColor(0xffffffff); plus.setBackground(focusBg(0));
-    plus.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { addTab(); }});
-    tabRow.addView(plus);
   }
 
   Drawable underline() {
@@ -209,14 +205,13 @@ public class MainActivity extends Activity {
         int i = tabs.indexOf(id);
         if (w == 0 && i > 0) Collections.swap(tabs, i, i - 1);
         if (w == 1 && i < tabs.size() - 1) Collections.swap(tabs, i, i + 1);
-        if (w == 2 && !id.equals("home")) { tabs.remove(id); if (id.equals("recommendations")) sp.edit().putBoolean("recoEnabled", false).apply(); if (cur.equals(id)) cur = "home"; }
+        if (w == 2 && !id.equals("home")) { cur = TabOrder.remove(tabs, cur, id); if (id.equals("recommendations")) sp.edit().putBoolean("recoEnabled", false).apply(); }
         saveTabs(); refreshTabs(); select(cur);
       }}).show();
   }
 
   void addTab() {
-    final List<String> avail = new ArrayList<String>();
-    for (String s : new String[]{"books", "video", "games", "apps", "music", "audiobooks", "livetv", "widgets", "recommendations"}) if (!tabs.contains(s) && (widgetsOk || !s.equals("widgets"))) avail.add(s);
+    final List<String> avail = TabOrder.available(tabs, widgetsOk);
     if (widgetsOk) avail.add("(fullscreen widget page)");
     if (avail.isEmpty()) { Toast.makeText(this, "All tabs are already shown", Toast.LENGTH_SHORT).show(); return; }
     new AlertDialog.Builder(this).setTitle("Add tab").setItems(avail.toArray(new String[0]), new DialogInterface.OnClickListener() {
@@ -243,6 +238,7 @@ public class MainActivity extends Activity {
     else if (id.equals("recommendations")) v = recoPage();
     else if (id.equals("livetv")) v = LiveGuide.build(this);
     else if (id.equals("video") || id.equals("music") || id.equals("audiobooks")) v = MediaPage.build(this, id);
+    else if (id.equals("files")) v = filesPage();
     else if (id.startsWith("w:")) v = widgetFull(Integer.parseInt(id.substring(2)));
     else v = stub(id);
     content.addView(v, new LinearLayout.LayoutParams(-1, -1));
@@ -251,6 +247,9 @@ public class MainActivity extends Activity {
       for (int i = 0; i < tabRow.getChildCount(); i++) { View tv = tabRow.getChildAt(i); if (id.equals(tv.getTag())) { tv.requestFocus(); break; } }
     }
   }
+
+  /** Placeholder; main wires FilesPage here. */
+  View filesPage() { TextView t = new TextView(this); t.setGravity(Gravity.CENTER); t.setTextSize(18); t.setText("Files: coming soon."); return t; }
 
   View recoPage() { return RecoPage.build(this); }
 
@@ -766,7 +765,7 @@ public class MainActivity extends Activity {
   View dataWidget() {
     if (sp.getBoolean("dataHidden", false)) { dataTv = null; return new View(this); }
     dataTv = new TextView(this); dataTv.setTextSize(land ? 18 : 15); dataTv.setPadding(dp(14), dp(10), dp(14), dp(10));
-    dataTv.setTextColor(0xffffffff); shadow(dataTv); dataTv.setBackground(rr(0x88000000, 8)); dataTv.setText("Data usage: starting...");
+    dataTv.setSingleLine(false); dataTv.setMaxLines(3); dataTv.setTextColor(0xffffffff); shadow(dataTv); dataTv.setBackground(rr(0x88000000, 8)); dataTv.setText("Data usage: starting...");
     dataTv.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { dataMenu(); return true; }});
     lastBytes = TrafficStats.getTotalRxBytes() + TrafficStats.getTotalTxBytes(); lastT = SystemClock.elapsedRealtime(); interval = 3000;
     startTick(); return dataTv;
@@ -852,7 +851,7 @@ public class MainActivity extends Activity {
         int mode = Build.VERSION.SDK_INT >= 23 ? sp.getInt("dataMode", 0) : 0;
         long tot = b; String lab = "since boot";
         if (mode > 0) { long pb = periodBytes(mode); if (pb >= 0) { tot = pb; lab = DMODES[mode].toLowerCase(Locale.US) + (mobFail ? " (mobile needs phone permission)" : ""); } else lab = "since boot (grant usage access)"; }
-        dataTv.setText(String.format(Locale.US, "Data %s: %s   Now: %.1f KB/s", lab, fmtBytes(tot), rate / 1024.0));
+        dataTv.setText(String.format(Locale.US, "Data %s: %s\nCurrent bandwidth use: %.1f KB/s", lab, fmtBytes(tot), rate / 1024.0));
         if (rate > 50 * 1024) interval = 3000; else interval = Math.min(120000, interval * 2);
       } else if (dataTv != null) dataTv.setText("Data usage: not supported on this device");
       lastBytes = b; lastT = now; h.postDelayed(this, interval);

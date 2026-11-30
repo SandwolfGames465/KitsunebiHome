@@ -117,6 +117,7 @@ final class LauncherControls {
       if (!HostInputs.detected(a).isEmpty()) action(a, body, d, "Video Inputs", new Runnable() { public void run() { HostInputs.show(a); }});
       final Intent aml = NativeSettings.amlogic(a);
       if (aml != null) action(a, body, d, "AmLogic Settings", new Runnable() { public void run() { NativeSettings.launch(a, aml); }});
+      action(a, body, d, "Tab Management", new Runnable() { public void run() { TabManagement.show(a); }});
       action(a, body, d, "Live TV Settings", new Runnable() { public void run() { liveSettings(a); }});
       action(a, body, d, "Libraries & Paths", new Runnable() { public void run() { LibrarySettings.show(a); }});
     } else {
@@ -138,9 +139,6 @@ final class LauncherControls {
           new Runnable() { public void run() { a.select(a.cur); }});
       }
     }
-    toggle(a, body, "Recents row on Home", "showRecents", new Runnable() { public void run() { a.select(a.cur); }});
-    action(a, body, d, "Add tab", new Runnable() { public void run() { a.addTab(); }});
-    action(a, body, d, "Remove or reorder tabs", new Runnable() { public void run() { manageTabs(a); }});
     if (a.widgetsOk || !HostInputs.detected(a).isEmpty()) action(a, body, d, "Widgets", new Runnable() { public void run() { widgets(a); }});
     action(a, body, d, "Data usage widget", new Runnable() { public void run() { data(a); }});
     action(a, body, d, "About / version", new Runnable() { public void run() { about(a); }});
@@ -163,14 +161,6 @@ final class LauncherControls {
     android.util.DisplayMetrics dmo = a.getResources().getDisplayMetrics();
     w.setLayout(Math.min(a.dp(440), (int)(dmo.widthPixels * 0.92f)), Math.min(a.dp(560), (int)(dmo.heightPixels * 0.85f)));
     body.getChildAt(0).requestFocus();
-  }
-
-  private static void manageTabs(final MainActivity a) {
-    final List<String> ids = new ArrayList<String>(a.tabs);
-    String[] names = new String[ids.size()]; for (int i = 0; i < names.length; i++) names[i] = a.tabName(ids.get(i));
-    new AlertDialog.Builder(a).setTitle("Remove or reorder tabs").setItems(names, new DialogInterface.OnClickListener() {
-      public void onClick(DialogInterface d, int w) { a.tabMenu(ids.get(w)); }
-    }).setNegativeButton("Done", null).show();
   }
 
   private static void data(final MainActivity a) {
