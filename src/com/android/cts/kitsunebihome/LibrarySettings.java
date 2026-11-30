@@ -1,6 +1,5 @@
 package com.android.cts.kitsunebihome;
 
-import android.app.AlertDialog;
 import android.content.*;
 import android.os.Environment;
 import android.widget.Toast;
@@ -9,7 +8,7 @@ import java.util.*;
 
 final class LibrarySettings {
   static final String[] KINDS = {"video", "music", "audiobooks", "books"};
-  static final String[] NAMES = {"Video files", "Music folders", "Audiobooks folders", "Books folders"};
+  static final String[] NAMES = {"Video files", "Music folders", "Audiobooks folders", "Documents (PDF, EPUB)"};
   static void show(final MainActivity a) {
     new OsdDialog.Builder(a).setTitle("Libraries & Paths").setItems(new String[]{
       NAMES[0], NAMES[1], NAMES[2], NAMES[3], "Kitsunebi default folders"
@@ -20,7 +19,7 @@ final class LibrarySettings {
 
   static File defaultFolder(String kind) {
     return new File(Environment.getExternalStorageDirectory(), "Kitsunebi/"
-      + (kind.equals("video") ? "Movies" : kind.equals("music") ? "Music" : kind.equals("books") ? "Books" : "Audiobooks"));
+      + (kind.equals("video") ? "Movies" : kind.equals("music") ? "Music" : kind.equals("books") ? "Documents" : "Audiobooks"));
   }
 
   private static List<String[]> saved(MainActivity a, String kind) {
@@ -34,7 +33,7 @@ final class LibrarySettings {
 
   private static void library(final MainActivity a, final String kind, final String title) {
     final List<String[]> entries = saved(a, kind);
-    List<String> labels = new ArrayList<String>(); labels.add(kind.equals("video") ? "Add video files..." : "Add folder...");
+    List<String> labels = new ArrayList<String>(); labels.add(kind.equals("video") ? "Add video files..." : kind.equals("books") ? "Add PDF or EPUB files..." : "Add folder...");
     labels.add((a.sp.getBoolean("default_" + kind, true) ? "Disable" : "Enable") + " default folder");
     for (String[] entry : entries) labels.add(entry[1] + "\n" + entry[0]);
     new OsdDialog.Builder(a).setTitle(title).setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() {
@@ -56,7 +55,7 @@ final class LibrarySettings {
       }
     }).setNeutralButton("Default path", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       new OsdDialog.Builder(a).setTitle(title).setMessage(defaultFolder(kind).getAbsolutePath()
-        + (kind.equals("books") ? "\n\nBooks folder saved for the reader. The ePUB reader is not implemented yet." : ""))
+        + (kind.equals("books") ? "\n\nAlso scanned: Kitsunebi/Books (older folder). Nothing is moved or deleted." : ""))
         .setPositiveButton("Done", null).show();
     }}).setNegativeButton("Done", null).show();
   }
@@ -64,7 +63,7 @@ final class LibrarySettings {
   private static void defaults(final MainActivity a) {
     StringBuilder paths = new StringBuilder("Auto-detected folders\n\n");
     for (String kind : KINDS) paths.append(defaultFolder(kind).getAbsolutePath()).append("\n");
-    paths.append("\nAdditional sources are selected per library. Storage permission is required for default folders. The Books reader is not implemented yet.");
+    paths.append("\nAdditional sources are selected per library. Storage permission is required for default folders. Documents also scans the older Kitsunebi/Books folder.");
     new OsdDialog.Builder(a).setTitle("Kitsunebi default folders").setMessage(paths.toString())
       .setPositiveButton("Create folders", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
         boolean ok = true; for (String kind : KINDS) { File f = defaultFolder(kind); if (!f.isDirectory() && !f.mkdirs()) ok = false; }
