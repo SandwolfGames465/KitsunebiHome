@@ -7,14 +7,15 @@ def method(sig):
     for k in range(j,len(code)):
         d+= (code[k]=="{") - (code[k]=="}")
         if d==0: return code[i:k+1]
-names=["int initialCache()","void showCover(boolean on)","void resetBufferState()","long readStat(boolean demux)","float videoFps()","void viewTick(long now)","void flushView()","void startHold()","void holdPause()","void endHold(long now)","void bufferTick()","void checkFrame()","void onNetwork(NetworkLossPolicy.Action a)"]
+names=["int initialCache()","void showCover(boolean on)","void resetBufferState()","long readStat(boolean demux)","float videoFps()","void viewTick(long now)","void flushView()","void forcePcm()","void startHold()","void holdPause()","void endHold(long now)","void bufferTick()","void checkFrame()","void onNetwork(NetworkLossPolicy.Action a)"]
 body="\n".join(method(n) for n in names)
 harness='''package com.android.cts.kitsunebihome;
 import java.util.*;
 class SystemClock{static long t=100000; static long elapsedRealtime(){return t;}}
 class IMedia{ static class Stats{int readBytes,demuxReadBytes,displayedPictures;} static class Track{} static class VideoTrack extends Track{int frameRateNum=25,frameRateDen=1;}
  Stats s=new Stats(); Stats getStats(){return s;} int getTrackCount(){return 1;} Track getTrack(int i){return new VideoTrack();} void release(){} }
-class MediaPlayer{ IMedia m=new IMedia(); boolean playing; int pauses,plays; float rate=1f, setRate=1f; long time;
+class Sess{boolean enabled;}
+class MediaPlayer{ int digCalls; boolean digArg=true, digRet=true, digThrow; boolean setAudioDigitalOutputEnabled(boolean b){digCalls++;digArg=b; if(digThrow) throw new IllegalStateException(); return digRet;}  IMedia m=new IMedia(); boolean playing; int pauses,plays; float rate=1f, setRate=1f; long time;
  IMedia getMedia(){return m;} boolean isReleased(){return false;} boolean isPlaying(){return playing;} void pause(){pauses++;playing=false;} void play(){plays++;playing=true;}
  float getRate(){return rate;} void setRate(float r){setRate=r;rate=r;} long getTime(){return time;} }
 class Ov{int renders; void render(NetworkLossPolicy.Action a){renders++;}}
@@ -28,7 +29,7 @@ class Harness{
  MediaPlayer mp=new MediaPlayer(); Ov netOverlay=new Ov(); Ch[] channels={new Ch()}; int index; Store bufStore=new Store(); Fail failures=new Fail(); Acq acq=new Acq(); HandlerS h=new HandlerS();
  LiveBufferPolicy liveBuffer=new LiveBufferPolicy(3000); LiveBufferBuildUp buildUp; TuneInHold hold; View cover=new View();
  Object watchdog=new Object(),frameCheck=new Object();
- long viewAcc,lastViewTick; Object ctx=null; boolean holdActive,holdPaused,destroyed,pendingTune,error,netDown,hasDisplayedFrame,active=true,ready=true,userPaused,live=true,countdownStarted;
+ String pcmNote=""; Sess normalizationSession=new Sess(); long viewAcc,lastViewTick; Object ctx=null; boolean holdActive,holdPaused,destroyed,pendingTune,error,netDown,hasDisplayedFrame,active=true,ready=true,userPaused,live=true,countdownStarted;
  long tuneStart,lastSave,playBytes0,playTime0; float lastRate=1f; int generation,tuneInitialCache=3000,startMedias; static final long TUNE_DEADLINE_MS=15000; static final int BUILDUP_GOAL_MS=30000;
  static final String TAG="t"; double streamBps(){return 0;} void startMedia(){startMedias++;}
  void checkFrameStub(){}
@@ -53,6 +54,10 @@ class Harness{
   chk(N.netDown&&N.generation==g+1&&N.mp.pauses==1&&!N.userPaused&&N.cover.v&&N.mp.setRate==1f&&!N.holdActive,"loss: paused, cover, rate 1, not userPaused");
   N.pendingTune=false; N.checkFrame(); N.bufferTick(); chk(N.mp.pauses==1&&N.startMedias==0,"no retune/callback while down");
   N.onNetwork(act(NetworkLossPolicy.ONLINE,true)); chk(!N.netDown&&N.startMedias==1&&N.pendingTune&&!N.hasDisplayedFrame,"reconnect retunes");
+  Harness P=new Harness(); P.forcePcm(); chk(P.mp.digCalls==0&&P.pcmNote.isEmpty(),"normalization OFF: no PCM call");
+  P.normalizationSession.enabled=true; P.forcePcm(); chk(P.mp.digCalls==1&&!P.mp.digArg&&P.pcmNote.isEmpty(),"ON: calls false once");
+  P.mp.digRet=false; P.forcePcm(); chk(!P.pcmNote.isEmpty(),"unconfirmed noted");
+  P.mp.digThrow=true; P.forcePcm(); chk(P.pcmNote.contains("could not"),"exception noted, no crash");
   System.out.println("player integration executed checks pass");
  }
  static void chk(boolean b,String m){ if(!b) throw new AssertionError(m); }

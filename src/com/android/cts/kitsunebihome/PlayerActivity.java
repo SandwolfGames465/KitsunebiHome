@@ -291,6 +291,14 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     initVlc();
   }
   AudioNormalization.Session normalizationSession;
+  String pcmNote = "";
+  /** Normalization needs PCM: passthrough AC3/EAC3 would bypass the compressor. Best effort, never assumed. */
+  void forcePcm() {
+    pcmNote = "";
+    if (!normalizationSession.enabled) return;
+    try { if (!mp.setAudioDigitalOutputEnabled(false)) pcmNote = "PCM output not confirmed; loudness leveling may be bypassed by passthrough."; }
+    catch (RuntimeException e) { pcmNote = "PCM output could not be forced (" + e.getClass().getSimpleName() + "); loudness leveling may be bypassed by passthrough."; }
+  }
   void initVlc() {
     try {
       ArrayList<String> options = new ArrayList<String>();
@@ -300,7 +308,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       vlc = new LibVLC(this, options); vlc.setUserAgent("KitsunebiHome", "KitsunebiHome/0.2");
       PlayerLog.attach(vlc.getInstance());
       mp = new MediaPlayer(vlc);
-      if (normalizationSession.enabled) mp.setAudioDigitalOutputEnabled(false);
+      forcePcm();
       mp.getVLCVout().addCallback(this);
       Log.i(TAG, "VLC initialized; waiting for output surface");
     } catch (RuntimeException | LinkageError ex) { setStatus("Error: VLC initialization failed (" + ex.getClass().getSimpleName() + "). Press Play to retry.", true); }
@@ -610,6 +618,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
   String collectDiagnostics() {
     StringBuilder text = new StringBuilder();
+    if (pcmNote.length() > 0) text.append(pcmNote).append('\n');
     text.append("VLC state ").append(playbackStatus).append(". Decoder ").append(software ? "software" : "automatic").append('.');
     if (live && liveBuffer != null) text.append(" Network buffer ").append(liveBuffer.cacheMs).append(" ms").append(liveBuffer.bumped ? " (auto-raised once)." : ".");
     if (mp != null && !destroyed) {
