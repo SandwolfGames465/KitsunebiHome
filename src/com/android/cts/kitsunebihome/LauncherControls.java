@@ -99,6 +99,40 @@ final class LauncherControls {
     });
   }
 
+  /** One row of the top-level menu. section is a GlobalOsd section id ("system" has none and opens Android settings). */
+  static final class MenuEntry {
+    final String label, section;
+    MenuEntry(String label, String section) { this.label = label; this.section = section; }
+  }
+
+  /** The single source for the top-level OSD rows. Both the launcher menu and the global overlay read this. Conditions are checked on every call. */
+  static java.util.List<MenuEntry> topLevelModel(android.content.Context c) {
+    java.util.List<MenuEntry> m = new java.util.ArrayList<MenuEntry>();
+    m.add(new MenuEntry("System Settings", "system"));
+    m.add(new MenuEntry("General Settings", "general"));
+    if (!HostInputs.detected(c).isEmpty()) m.add(new MenuEntry("Video Inputs", "inputs"));
+    if (NativeSettings.amlogic(c) != null) m.add(new MenuEntry("AmLogic Settings", "amlogic"));
+    m.add(new MenuEntry("Closed Captions", "captions"));
+    m.add(new MenuEntry("Tab Management", "tabs"));
+    m.add(new MenuEntry("Live TV Settings", "live"));
+    m.add(new MenuEntry("Libraries & Paths", "libraries"));
+    if (SoftmodSettings.granted(c)) m.add(new MenuEntry(SoftmodSettings.LABEL, "softmod"));
+    return m;
+  }
+
+  /** Opens a section by id. Unknown ids do nothing. Softmod is re-checked at selection time. */
+  static void open(final MainActivity a, View anchor, String section) {
+    if ("system".equals(section)) NativeSettings.launch(a, new Intent(android.provider.Settings.ACTION_SETTINGS));
+    else if ("general".equals(section)) drawer(a, anchor, true);
+    else if ("inputs".equals(section)) { if (!HostInputs.detected(a).isEmpty()) HostInputs.show(a); }
+    else if ("amlogic".equals(section)) { Intent aml = NativeSettings.amlogic(a); if (aml != null) NativeSettings.launch(a, aml); }
+    else if ("captions".equals(section)) CaptionSettings.show(a);
+    else if ("tabs".equals(section)) TabManagement.show(a);
+    else if ("live".equals(section)) liveSettings(a);
+    else if ("libraries".equals(section)) LibrarySettings.show(a);
+    else if ("softmod".equals(section)) { if (SoftmodSettings.granted(a)) SoftmodSettings.show(a); }
+  }
+
   static void show(final MainActivity a, final View anchor) { drawer(a, anchor, false); }
   static void showOsd(final MainActivity a) { drawer(a, a.shopButton != null ? a.shopButton : a.root, false); }
 
@@ -112,16 +146,9 @@ final class LauncherControls {
     LinearLayout body = new LinearLayout(a); body.setOrientation(LinearLayout.VERTICAL);
     scroll.addView(body); panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     if (!launcherMode) {
-      action(a, body, d, "System Settings", new Runnable() { public void run() { NativeSettings.launch(a, new Intent(android.provider.Settings.ACTION_SETTINGS)); }});
-      action(a, body, d, "General Settings", new Runnable() { public void run() { drawer(a, anchor, true); }});
-      if (!HostInputs.detected(a).isEmpty()) action(a, body, d, "Video Inputs", new Runnable() { public void run() { HostInputs.show(a); }});
-      final Intent aml = NativeSettings.amlogic(a);
-      if (aml != null) action(a, body, d, "AmLogic Settings", new Runnable() { public void run() { NativeSettings.launch(a, aml); }});
-      action(a, body, d, "Closed Captions", new Runnable() { public void run() { CaptionSettings.show(a); }});
-      action(a, body, d, "Tab Management", new Runnable() { public void run() { TabManagement.show(a); }});
-      action(a, body, d, "Live TV Settings", new Runnable() { public void run() { liveSettings(a); }});
-      action(a, body, d, "Libraries & Paths", new Runnable() { public void run() { LibrarySettings.show(a); }});
-      if (SoftmodSettings.granted(a)) action(a, body, d, SoftmodSettings.LABEL, new Runnable() { public void run() { SoftmodSettings.show(a); }});
+      for (final MenuEntry e : topLevelModel(a)) {
+        action(a, body, d, e.label, new Runnable() { public void run() { open(a, anchor, e.section); }});
+      }
     } else {
     action(a, body, d, "Permissions", new Runnable() { public void run() { a.startActivity(new Intent(a, PermActivity.class)); }});
     action(a, body, d, "Remote buttons", new Runnable() { public void run() { a.startActivity(new Intent(a, RemoteButtonsActivity.class)); }});

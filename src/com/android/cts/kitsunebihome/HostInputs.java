@@ -9,7 +9,7 @@ import android.widget.*;
 import java.util.*;
 
 final class HostInputs {
-  static List<TvInputInfo> detected(MainActivity a) {
+  static List<TvInputInfo> detected(Context a) {
     List<TvInputInfo> result = new ArrayList<TvInputInfo>();
     try {
       TvInputManager m = (TvInputManager) a.getSystemService(Context.TV_INPUT_SERVICE);

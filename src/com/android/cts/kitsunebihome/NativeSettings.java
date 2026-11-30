@@ -12,7 +12,7 @@ final class NativeSettings {
     catch (RuntimeException e) { Toast.makeText(a, "Settings activity unavailable on this device", Toast.LENGTH_LONG).show(); }
   }
 
-  static Intent amlogic(MainActivity a) {
+  static Intent amlogic(Context a) {
     PackageManager pm = a.getPackageManager();
     String[] packages = {"com.droidlogic.tv.settings", "com.droidlogic.tvsettings",
       "com.droidlogic.settings", "com.droidlogic.mboxsettings", "com.droidlogic.mboxlauncher", "com.android.tv.settings"};
@@ -41,7 +41,7 @@ final class NativeSettings {
     return null;
   }
 
-  private static Intent allowed(MainActivity a, ActivityInfo ac) {
+  private static Intent allowed(Context a, ActivityInfo ac) {
     if (!ac.enabled || !ac.exported || ac.applicationInfo == null || !ac.applicationInfo.enabled) return null;
     if (ac.permission != null && a.getPackageManager().checkPermission(ac.permission, a.getPackageName()) != PackageManager.PERMISSION_GRANTED) return null;
     Intent intent = new Intent(Intent.ACTION_MAIN).setComponent(new ComponentName(ac.packageName, ac.name));

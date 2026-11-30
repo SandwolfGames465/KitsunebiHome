@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
     loadGameList();
     build();
     Intent launch = getIntent();
-    if (launch != null && (launch.hasExtra("showOsd") || launch.hasExtra("showInputs") || launch.hasExtra("openTab"))) onNewIntent(launch);
+    if (launch != null && (launch.hasExtra("showOsd") || launch.hasExtra(GlobalOsd.EXTRA_SECTION) || launch.hasExtra("showInputs") || launch.hasExtra("openTab"))) onNewIntent(launch);
     if (!sp.getBoolean("permOnboarded", false)) { sp.edit().putBoolean("permOnboarded", true).apply(); startActivity(new Intent(this, PermActivity.class).putExtra("first", true)); }
   }
 
@@ -1016,7 +1016,7 @@ public class MainActivity extends Activity {
     if (openFolder != null) { openFolder = null; select(cur); return; }
     if (!cur.equals("home")) select("home");
   }
-  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); openFolder = null; if (i.getBooleanExtra("showInputs", false)) { i.removeExtra("showInputs"); h.post(new Runnable() { public void run() { HostInputs.show(MainActivity.this); }}); return; } if (i.getBooleanExtra("showOsd", false)) { i.removeExtra("showOsd"); h.post(new Runnable() { public void run() { LauncherControls.showOsd(MainActivity.this); }}); return; } String ot = i.getStringExtra("openTab"); if (ot != null) { if (!tabs.contains(ot)) { tabs.add(ot); saveTabs(); } select(ot); } else select("home"); }
+  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); openFolder = null; final String osdSection = i.getStringExtra(GlobalOsd.EXTRA_SECTION); if (osdSection != null) { i.removeExtra(GlobalOsd.EXTRA_SECTION); setIntent(i); if (GlobalOsd.allowedSection(osdSection)) h.post(new Runnable() { public void run() { LauncherControls.open(MainActivity.this, shopButton != null ? shopButton : root, osdSection); }}); return; } if (i.getBooleanExtra("showInputs", false)) { i.removeExtra("showInputs"); h.post(new Runnable() { public void run() { HostInputs.show(MainActivity.this); }}); return; } if (i.getBooleanExtra("showOsd", false)) { i.removeExtra("showOsd"); h.post(new Runnable() { public void run() { LauncherControls.showOsd(MainActivity.this); }}); return; } String ot = i.getStringExtra("openTab"); if (ot != null) { if (!tabs.contains(ot)) { tabs.add(ot); saveTabs(); } select(ot); } else select("home"); }
   @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); build(); }
   @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) { if (rq == 10) { askedPhone = false; return; }
     if (rq == 9) { ensureDirs(); select(cur); return; }
