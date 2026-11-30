@@ -36,6 +36,7 @@ public class View {
  public int getPaddingRight(){return pr;} public int getPaddingBottom(){return pb;}
  public void setPadding(int a,int b,int c,int d){pl=a;pt=b;pr=c;pb=d;}
  public void setVisibility(int v){visibility=v;}
+ public int getVisibility(){return visibility;}
  public boolean isShown(){return visibility==VISIBLE;}
  public boolean isAttachedToWindow(){return attached;}
  public void setFocusable(boolean v){focusable=v;} public void setClickable(boolean v){clickable=v;}
@@ -69,10 +70,11 @@ public class FrameLayout extends View {
    public LayoutParams(int w,int h){}
  }
 }""",
-"android/widget/TextClock.java": """package android.widget;
-public class TextClock extends android.view.View {
+"android/widget/TextView.java": """package android.widget;
+public class TextView extends android.view.View {
+ public void setText(CharSequence t){}
  public float size; public int color; public boolean single;
- public TextClock(android.content.Context c){}
+ public TextView(android.content.Context c){}
  public void setTextSize(float s){size=s;} public void setTextColor(int c){color=c;}
  public void setSingleLine(boolean b){single=b;}
  public void setTypeface(android.graphics.Typeface t){}
@@ -116,7 +118,7 @@ public class OsdDialog {
   }
 }""",
 "com/android/cts/kitsunebihome/LauncherSync.java": "package com.android.cts.kitsunebihome; final class LauncherSync {static void changed(android.content.Context c){}}",
-"com/android/cts/kitsunebihome/PlayerActivity.java": "package com.android.cts.kitsunebihome; public class PlayerActivity { static PlayerActivity current; LiveClock cornerClock; }",
+"com/android/cts/kitsunebihome/PlayerActivity.java": "package com.android.cts.kitsunebihome; public class PlayerActivity extends android.app.Activity { static PlayerActivity current; LiveClock cornerClock; Banner banner; void updateBanner(){} static class Banner {android.view.View view;} }",
 "com/android/cts/kitsunebihome/LiveClockTest.java": """
 package com.android.cts.kitsunebihome;
 import android.view.*;import android.widget.*;import android.app.Activity;
@@ -148,6 +150,11 @@ public class LiveClockTest {
  }
 }"""
 }
+# Event scheduling/formatting are tested against real Android classes in shared_clock_test.py.
+stubs["android/os/Looper.java"]="package android.os; public class Looper {public static Looper getMainLooper(){return new Looper();}}"
+stubs["android/os/Handler.java"]="package android.os; public class Handler {public Handler(Looper l){} public void removeCallbacks(Runnable r){} public void postDelayed(Runnable r,long n){}}"
+stubs["com/android/cts/kitsunebihome/ClockEvents.java"]="package com.android.cts.kitsunebihome; final class ClockEvents {ClockEvents(android.content.Context c,Runnable r){} void start(){} void stop(){}}"
+stubs["com/android/cts/kitsunebihome/ClockFormat.java"]='package com.android.cts.kitsunebihome; final class ClockFormat {static String time(android.content.Context c,long now){return "time";} static long delay(android.content.Context c,long now){return 60000;}}'
 with tempfile.TemporaryDirectory() as d:
     tmp=Path(d);files=[]
     for n,s in stubs.items():
@@ -165,7 +172,7 @@ player=(src/"PlayerActivity.java").read_text()
 assert "if (live) cornerClock = new LiveClock(this, root)" in player
 assert "cornerClock.detach()" in player and "cornerClock.refresh()" in player
 clock=(src/"LiveClock.java").read_text()
-assert 'setFormat12Hour("H:mm")' in clock and 'setFormat24Hour("H:mm")' in clock
+assert 'ClockFormat.time(a,' in clock and 'handler.removeCallbacks(tick)' in clock
 assert 'fonts/PressStart2P-Regular.ttf' in clock
 assert (repo/'assets/fonts/PressStart2P-Regular.ttf').read_bytes()[:4]==b'\x00\x01\x00\x00'
 license=(repo/'assets/licenses/PressStart2P-OFL.txt').read_text()

@@ -207,7 +207,7 @@ class PlayerBanner {
     setLive(live);
     number.setText(live ? channelNumber : "");
     name.setText(live ? title : "KitsunebiHome");
-    long now = System.currentTimeMillis(); SimpleDateFormat fmt = new SimpleDateFormat("h:mm a", Locale.getDefault());
+    long now = System.currentTimeMillis(); SimpleDateFormat fmt = ClockFormat.timeFormatter(activity);
     clock.setText(fmt.format(new Date(now)));
     String url = ch == null ? "" : ch.logo;
     if (!url.equals(logoUrl)) { logoUrl = url; LiveGuide.loadLogo(activity, url, logo); }

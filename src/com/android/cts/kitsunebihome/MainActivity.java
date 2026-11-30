@@ -1182,7 +1182,7 @@ public class MainActivity extends Activity {
   void updateHint() {
     if (hint == null) return;
     String text = LastInput.hints(this);
-    if (text.isEmpty()) { hint.setVisibility(View.GONE); immersiveHint(false); return; }
+    if (text.isEmpty()) { hint.setVisibility(View.GONE); immersiveHint(false); if(statusIp!=null)statusIp.refresh(); return; }
     // Reuse the label. No duplicate sets, focus rebuild or transition animation.
     TextView t;
     if (hint.getChildCount() == 1 && hint.getChildAt(0) instanceof TextView) t = (TextView) hint.getChildAt(0);
@@ -1192,7 +1192,7 @@ public class MainActivity extends Activity {
     }
     if (!text.contentEquals(t.getText())) t.setText(text);
     hint.setVisibility(View.VISIBLE);
-    immersiveHint(true);
+    immersiveHint(true); if(statusIp!=null)statusIp.refresh();
   }
   ImmersiveBars immersive;
   void immersiveHint(boolean shown) { if (immersive == null) immersive = new ImmersiveBars(this); immersive.set(shown); }
@@ -1223,13 +1223,13 @@ public class MainActivity extends Activity {
   @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) { if (rq == 10) { askedPhone = false; return; }
     if (rq == 9) { ensureDirs(); select(cur); return; }
     if ((rq == 7 || rq == 8) && (cur.equals("recommendations") || cur.equals("video") || cur.equals("music") || cur.equals("audiobooks") || cur.equals("books"))) select(cur); }
-  @Override protected void onStart() { super.onStart(); windowStarted=true; if (statusIp != null) statusIp.start(); if(page!=null && page.dataIp!=null)page.dataIp.start(); registerRemoved(); if (syncReceiver == null) syncReceiver = LauncherSync.register(this, new Runnable() { public void run() { reloadFromPrefs(); }}); try { host.startListening(); } catch (Exception e) {} }
+  @Override protected void onStart() { super.onStart(); windowStarted=true; if(page!=null && page.dataIp!=null)page.dataIp.start(); registerRemoved(); if (syncReceiver == null) syncReceiver = LauncherSync.register(this, new Runnable() { public void run() { reloadFromPrefs(); }}); try { host.startListening(); } catch (Exception e) {} }
   @Override protected void onStop() { windowStarted=false; if(page!=null && page.dataIp!=null)page.dataIp.stop(); if (statusIp != null) statusIp.stop(); super.onStop(); if (syncReceiver != null) { try { unregisterReceiver(syncReceiver); } catch (RuntimeException e) {} syncReceiver = null; } try { host.stopListening(); } catch (Exception e) {} stopTick(); }
-  @Override protected void onPause() { if (foreground == this) foreground = null; super.onPause(); }
+  @Override protected void onPause() { if(statusIp!=null)statusIp.stop(); if (foreground == this) foreground = null; super.onPause(); }
   @Override protected void onDestroy() {
     if (statusIp != null) statusIp.stop();
     if (pager != null) pager.abort(); if (page != null) page.destroy(this); unregisterRemoved(); super.onDestroy(); }
-  @Override protected void onResume() { super.onResume(); reloadFromPrefs(); SecureSettingsAccess.ensure(this); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
+  @Override protected void onResume() { super.onResume(); if(statusIp!=null)statusIp.start(); reloadFromPrefs(); SecureSettingsAccess.ensure(this); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
   @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {
     LastInput.note(this, e); return super.dispatchGenericMotionEvent(e);
   }

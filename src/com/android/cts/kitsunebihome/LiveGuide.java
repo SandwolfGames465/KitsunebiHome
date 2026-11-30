@@ -268,11 +268,11 @@ class LiveGuide {
     final int[] lastColors = new int[chs.size()];
     // header
     TextView corner = new TextView(a); corner.setTextColor(0xffffffff); corner.setText("Channels"); corner.setGravity(Gravity.CENTER_VERTICAL); corner.setPadding(a.dp(8), 0, 0, 0); names.addView(corner, new LinearLayout.LayoutParams(-1, a.dp(32)));
-    LinearLayout th = new LinearLayout(a); SimpleDateFormat f = new SimpleDateFormat("h:mm a", Locale.US);
+    LinearLayout th = new LinearLayout(a); SimpleDateFormat f = ClockFormat.timeFormatter(a);
     for (int i = 0; i < HOURS * 2; i++) { TextView t = new TextView(a); t.setTextColor(0xff222222); t.setText(f.format(new Date(t0 + i * 30 * 60000L))); t.setPadding(a.dp(6), 0, 0, 0); t.setGravity(Gravity.CENTER_VERTICAL); t.setBackgroundColor(i % 2 == 0 ? 0xffeeeeee : 0xffe2e2e2); th.addView(t, new LinearLayout.LayoutParams(GuideTimeline.slotWidth(ppm), a.dp(32))); }
     rows.addView(th);
     final String[] uris = new String[chs.size()], titles = new String[chs.size()], subs = new String[chs.size()], ids = new String[chs.size()];
-    for (int i = 0; i < chs.size(); i++) { ids[i] = chs.get(i).id; uris[i] = chs.get(i).url; titles[i] = chs.get(i).name; subs[i] = LiveData.nowNextText(chs.get(i).id); }
+    for (int i = 0; i < chs.size(); i++) { ids[i] = chs.get(i).id; uris[i] = chs.get(i).url; titles[i] = chs.get(i).name; subs[i] = LiveData.nowNextText(a,chs.get(i).id); }
     for (int i = 0; i < chs.size(); i++) {
       final int ix = i; final LiveData.Channel ch = chs.get(i);
       LinearLayout cc = new LinearLayout(a); cc.setGravity(Gravity.CENTER_VERTICAL); cc.setPadding(a.dp(4), 0, a.dp(4), 0); cc.setFocusable(true); cc.setClickable(true); lastColors[i] = ChannelHealth.color(a, ch); cc.setBackground(a.focusBg(lastColors[i])); chCells.add(cc);

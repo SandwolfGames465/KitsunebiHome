@@ -3,6 +3,7 @@ from pathlib import Path
 import subprocess,tempfile,shutil
 repo=Path(__file__).resolve().parents[1];src=repo/'src/com/android/cts/kitsunebihome'
 files={
+'com/android/cts/kitsunebihome/ClockFormat.java':'package com.android.cts.kitsunebihome; final class ClockFormat {static java.text.SimpleDateFormat timeFormatter(android.content.Context c){return new java.text.SimpleDateFormat("h:mm a",java.util.Locale.US);}}',
 'android/content/Context.java':r'''
 package android.content;
 import java.util.*;import java.io.*;import java.lang.reflect.*;

@@ -970,7 +970,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   void showProgramInfo() {
     LiveData.Channel ch = channels == null || index >= channels.length ? null : channels[index];
     LiveData.Prog[] nn = ch == null ? new LiveData.Prog[]{null, null} : LiveData.nowNext(ch.id, System.currentTimeMillis());
-    java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault());
+    java.text.SimpleDateFormat f = ClockFormat.timeFormatter(this);
     String body = nn[0] == null ? "No programme information" : f.format(new java.util.Date(nn[0].start)) + " to " + f.format(new java.util.Date(nn[0].stop))
         + "\n\n" + (nn[0].desc == null || nn[0].desc.isEmpty() ? "No description available." : nn[0].desc);
     new OsdDialog.Builder(this).setTitle(nn[0] == null ? (titles != null && index < titles.length ? titles[index] : "Live TV") : nn[0].title)
@@ -1090,10 +1090,12 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); out.putInt("channel_index", index); out.putInt("previous_index", previous); }
   void closeDescriptor() { if (pfd != null) { try { pfd.close(); } catch (Exception ignored) {} pfd = null; }}
   @Override protected void onPause() {
+    if(cornerClock!=null)cornerClock.stop();
     h.removeCallbacks(formatPoll);
     super.onPause();
   }
   @Override protected void onResume() {
+    if(cornerClock!=null)cornerClock.start();
     super.onResume();
     if (active && !destroyed) { h.removeCallbacks(formatPoll); h.postDelayed(formatPoll, FORMAT_POLL_MS); }
   }

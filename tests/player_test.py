@@ -151,6 +151,7 @@ with tempfile.TemporaryDirectory() as temp:
     base = Path(temp)
     files = {"android/content/Context.java": context,
              "com/android/cts/kitsunebihome/PlayerTest.java": test}
+    files["com/android/cts/kitsunebihome/ClockFormat.java"]='package com.android.cts.kitsunebihome; final class ClockFormat {static java.text.SimpleDateFormat timeFormatter(android.content.Context c){return new java.text.SimpleDateFormat("h:mm a",java.util.Locale.US);}}'
     for name, content in files.items():
         p = base / name
         p.parent.mkdir(parents=True, exist_ok=True)

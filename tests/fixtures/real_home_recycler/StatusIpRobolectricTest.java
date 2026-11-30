@@ -23,7 +23,7 @@ public class StatusIpRobolectricTest {
   MainActivity a; ActivityController<MainActivity> controller;
   ConnectivityManager cm; ShadowConnectivityManager net; Network wifi;
   @Before public void before() {
-    Context app=RuntimeEnvironment.getApplication();
+    Context app=RuntimeEnvironment.getApplication(); ShadowSettings.setCanDrawOverlays(true); new java.io.File(app.getFilesDir(),"clock_format.txt").delete();
     app.getSharedPreferences("k",0).edit().clear().putBoolean("permOnboarded",true).putBoolean("hideDock",true).putBoolean("dataHidden",true).putString("homeApps","").putString("tabs","home,apps").putBoolean("tabsCustomized",true).apply();
     app.getSharedPreferences("last_input",0).edit().clear().putString(LastInput.PREF,"generic").apply();
     cm=(ConnectivityManager)app.getSystemService(Context.CONNECTIVITY_SERVICE);net=Shadows.shadowOf(cm);net.clearAllNetworks();
@@ -40,7 +40,7 @@ public class StatusIpRobolectricTest {
   @After public void after() {
     if(controller!=null)controller.pause().stop().destroy();
     if(a!=null)a.h.removeCallbacksAndMessages(null);
-    Dialog d=ShadowDialog.getLatestDialog();if(d!=null)d.dismiss();
+    OsdDialog.dismissAll(); GlobalOsd.dismiss();
   }
   void layout(){a.root.measure(View.MeasureSpec.makeMeasureSpec(1920,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(1080,View.MeasureSpec.EXACTLY));a.root.layout(0,0,1920,1080);}
   void drain(){Shadows.shadowOf(Looper.getMainLooper()).idle();}
@@ -48,16 +48,20 @@ public class StatusIpRobolectricTest {
   int callbacks(){return net.getNetworkCallbacks().size();}
   TextView label(){return a.statusIp.label;}
   View find(View v,String text){if(v instanceof TextView && ((TextView)v).getText().toString().contains(text))return v;if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){View x=find(g.getChildAt(i),text);if(x!=null)return x;}}return null;}
-  View setting(){LauncherControls.showOsd(a);Dialog d=ShadowDialog.getLatestDialog();assertTrue(d.isShowing());View general=find(d.getWindow().getDecorView(),"General Settings");assertNotNull(general);general.performClick();d=ShadowDialog.getLatestDialog();assertTrue(d.isShowing());return find(d.getWindow().getDecorView(),"Show IP on Status Bar");}
+  View setting(){LauncherControls.general(a);Dialog d=ShadowDialog.getLatestDialog();assertTrue(d.isShowing());return find(d.getWindow().getDecorView(),"Show IP on Status Bar");}
   void enable(){View toggle=setting();assertNotNull(toggle);toggle.performClick();drain();assertTrue(a.sp.getBoolean(StatusIp.KEY,false));}
-  void text(String value){assertEquals(value,label().getText().toString());assertEquals(value.isEmpty()?View.GONE:View.VISIBLE,label().getVisibility());}
+  void text(String value){
+    boolean shown=a.statusIp.started && StatusIp.offered(a) && (a.hint.getVisibility()==View.VISIBLE || !value.isEmpty());
+    String expected=shown?ClockFormat.strip(a,System.currentTimeMillis(),value):"";
+    assertEquals(expected,label().getText().toString());assertEquals(shown?View.VISIBLE:View.GONE,label().getVisibility());
+  }
 
-  @Test public void tvDefaultOffHasNoCallbackAndHiddenLabel(){setup(true);assertFalse(a.sp.getBoolean(StatusIp.KEY,false));assertEquals(0,callbacks());text("");assertNotNull(setting());}
+  @Test public void tvDefaultOffHasClockWithoutNetworkCallback(){setup(true);assertFalse(a.sp.getBoolean(StatusIp.KEY,false));assertEquals(0,callbacks());text("");assertNotNull(setting());}
   @Test public void exactOsdToggleShowsIpAtRightEdgeAndPersists(){setup(true);enable();assertEquals(1,callbacks());text("192.168.4.20");layout();ViewGroup strip=(ViewGroup)label().getParent();assertEquals(strip.getWidth(),label().getRight());assertTrue(label().getLeft()>=a.hint.getRight());assertEquals(Gravity.RIGHT,label().getGravity()&Gravity.HORIZONTAL_GRAVITY_MASK);a.build();drain();text("192.168.4.20");assertEquals(1,callbacks());}
   @Test public void actualTouchHintsDisappearButIpRemains(){setup(true);enable();android.view.MotionEvent touch=android.view.MotionEvent.obtain(100,101,android.view.MotionEvent.ACTION_DOWN,2,2,0);touch.setSource(InputDevice.SOURCE_TOUCHSCREEN);LastInput.note(a,touch);touch.recycle();drain();a.updateHint();layout();assertEquals(View.GONE,a.hint.getVisibility());text("192.168.4.20");assertTrue(label().getHeight()>0);assertTrue(((View)label().getParent()).getHeight()>0);}
   @Test public void linkPropertiesCallbackUpdatesCurrentIpv4(){setup(true);enable();ConnectivityManager.NetworkCallback cb=a.statusIp.callback;address("192.168.4.21");cb.onLinkPropertiesChanged(wifi,cm.getLinkProperties(wifi));drain();text("192.168.4.21");assertEquals(1,callbacks());}
-  @Test public void lostNetworkAndNoAddressHideLabel(){setup(true);enable();ConnectivityManager.NetworkCallback cb=a.statusIp.callback;net.removeNetwork(wifi);cb.onLost(wifi);drain();text("");}
-  @Test public void linkLocalAndEmptyPropertiesHideLabel(){setup(true);enable();ConnectivityManager.NetworkCallback cb=a.statusIp.callback;address("169.254.1.8");cb.onLinkPropertiesChanged(wifi,cm.getLinkProperties(wifi));drain();text("");address(null);cb.onLinkPropertiesChanged(wifi,cm.getLinkProperties(wifi));drain();text("");}
+  @Test public void lostNetworkAndNoAddressKeepClock(){setup(true);enable();ConnectivityManager.NetworkCallback cb=a.statusIp.callback;net.removeNetwork(wifi);cb.onLost(wifi);drain();text("");}
+  @Test public void linkLocalAndEmptyPropertiesKeepClock(){setup(true);enable();ConnectivityManager.NetworkCallback cb=a.statusIp.callback;address("169.254.1.8");cb.onLinkPropertiesChanged(wifi,cm.getLinkProperties(wifi));drain();text("");address(null);cb.onLinkPropertiesChanged(wifi,cm.getLinkProperties(wifi));drain();text("");}
   @Test public void stopUnregistersAndQueuedOrLateCallbacksCannotResurrect(){setup(true);enable();StatusIp old=a.statusIp;ConnectivityManager.NetworkCallback cb=old.callback;address("192.168.4.22");cb.onLinkPropertiesChanged(wifi,cm.getLinkProperties(wifi));controller.pause().stop();assertEquals(0,callbacks());assertFalse(old.started);assertNull(old.callback);cb.onAvailable(wifi);drain();text("");}
   @Test public void rebuildAndRestartKeepOneCallbackAndRejectOldWork(){setup(true);enable();StatusIp old=a.statusIp;ConnectivityManager.NetworkCallback stale=old.callback;stale.onAvailable(wifi);a.build();drain();assertNotSame(old,a.statusIp);assertFalse(old.started);assertNull(old.callback);assertEquals(View.GONE,old.label.getVisibility());assertEquals(1,callbacks());text("192.168.4.20");stale.onLost(wifi);drain();text("192.168.4.20");controller.pause().stop();assertEquals(0,callbacks());controller.start().resume().visible();drain();assertEquals(1,callbacks());text("192.168.4.20");a.statusIp.refresh();a.statusIp.start();assertEquals(1,callbacks());}
   @Test public void togglingOffUnregistersAndNeverChangesHintMode(){setup(true);enable();String hint=LastInput.kind(a);View toggle=setting();assertNotNull(toggle);toggle.performClick();drain();assertFalse(a.sp.getBoolean(StatusIp.KEY,false));assertEquals(0,callbacks());text("");assertEquals(hint,LastInput.kind(a));}

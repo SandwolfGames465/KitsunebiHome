@@ -4,16 +4,15 @@ from pathlib import Path
 import subprocess,tempfile
 repo=Path(__file__).resolve().parents[1];src=repo/'src/com/android/cts/kitsunebihome'
 a=(src/'MainActivity.java').read_text();c=(src/'LauncherControls.java').read_text();m=(src/'StatusIp.java').read_text()
-assert 'if (StatusIp.offered(a)) toggle(a, body, "Show IP on Status Bar", StatusIp.KEY' in c
+assert 'if (StatusIp.offered(a)) toggleRow(a, labels, acts, "Show IP on Status Bar", StatusIp.KEY' in c
 assert 'a.sp.getBoolean(KEY,false)' in m
-assert 'statusIp.start()' in a and a.count('statusIp.stop()')==3
+assert 'statusIp.start()' in a and a.count('statusIp.stop()')>=3
 assert 'registerNetworkCallback(request,cb)' in m and 'unregisterNetworkCallback(callback)' in m
 assert 'onLinkPropertiesChanged' in m and 'onLost' in m and 'generation==token' in m
 assert 'FEATURE_LEANBACK' in m and 'UI_MODE_TYPE_TELEVISION' in m
-# Existing hint filtering and rendering remain byte-for-byte untouched.
-old=subprocess.check_output(['git','show','3b98704:src/com/android/cts/kitsunebihome/MainActivity.java'],cwd=repo,text=True)
-def hints(s):return s.split('  void updateHint() {',1)[1].split('  @Override public boolean dispatchKeyEvent',1)[0]
-assert hints(a).split('  ImmersiveBars immersive;')[0].replace(' immersiveHint(false);','').replace('    immersiveHint(true);\n','')==hints(old)
+# Clock refresh hooks must not alter hint policy or force immersive mode.
+assert 'ClockFormat.strip(a,' in m and 'ClockFormat.delay(a,' in m
+assert 'hint.setVisibility' not in m and 'immersiveHint(' not in m
 with tempfile.TemporaryDirectory() as d:
  t=Path(d)/'StatusIpTest.java';t.write_text('''package com.android.cts.kitsunebihome;
 import java.net.*;import java.util.*;

@@ -159,6 +159,7 @@ final class LauncherControls {
     labels.add("Remote buttons"); acts.add(new Runnable() { public void run() { RemoteButtonsMenu.show(a); }});
     toggleRow(a, labels, acts, "Debug overlay", "debugOverlay", false, new Runnable() { public void run() { PlayerActivity p = RemoteActions.player(); if (p != null) p.updateBanner(); }});
     toggleRow(a, labels, acts, "Volume normalization", AudioNormalization.KEY, true, new Runnable() { public void run() { Toast.makeText(a, "Applies the next time playback opens", Toast.LENGTH_SHORT).show(); }});
+    if (StatusIp.offered(a)) { labels.add("Clock format: " + ClockFormat.LABELS[ClockFormat.get(a)]); acts.add(new Runnable(){public void run(){ClockFormat.menu(a);}}); }
     if (StatusIp.offered(a)) toggleRow(a, labels, acts, "Show IP on Status Bar", StatusIp.KEY, false, null);
     labels.add("Launcher wallpaper"); acts.add(new Runnable() { public void run() { launcherAction(a, "wallpaper"); }});
     toggleRow(a, labels, acts, "Force app wallpaper", "wallForce", false, null);

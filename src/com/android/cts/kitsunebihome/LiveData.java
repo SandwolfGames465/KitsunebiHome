@@ -217,8 +217,8 @@ public class LiveData {
     synchronized (progs) { for (Prog p : l) { if (p.start <= t && p.stop > t) n = p; else if (p.start > t && (x == null || p.start < x.start)) x = p; } }
     return new Prog[]{n, x};
   }
-  public static String nowNextText(String chId) {
-    Prog[] nn = nowNext(chId, System.currentTimeMillis()); SimpleDateFormat f = new SimpleDateFormat("h:mm a", Locale.US);
+  public static String nowNextText(Context context, String chId) {
+    Prog[] nn = nowNext(chId, System.currentTimeMillis()); SimpleDateFormat f = ClockFormat.timeFormatter(context);
     String s = nn[0] != null ? "Now: " + nn[0].title : "Now: no info"; if (nn[1] != null) s += "  |  Next " + f.format(new Date(nn[1].start)) + ": " + nn[1].title; return s;
   }
 

@@ -14,19 +14,35 @@ final class LiveClock implements ViewTreeObserver.OnGlobalLayoutListener {
   static final String PREF = "liveCornerClock";
   final Activity a;
   final FrameLayout host;
-  final TextClock clock;
+  final TextView clock;
   int corner;
-  boolean fontLoaded;
+  boolean fontLoaded, started;
+  ClockEvents events;
+  final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+  final Runnable tick=new Runnable(){public void run(){updateTime();}};
+  void updateTime(){
+    handler.removeCallbacks(tick);
+    if(!started || corner==0 || clock.getVisibility()!=View.VISIBLE)return;
+    clock.setText(ClockFormat.time(a,System.currentTimeMillis()));
+    handler.postDelayed(tick,ClockFormat.delay(a,System.currentTimeMillis()));
+  }
+  void start(){
+    started=true;
+    if(events==null){events=new ClockEvents(a,new Runnable(){public void run(){refresh(); if(a instanceof PlayerActivity){PlayerActivity p=(PlayerActivity)a;if(p.banner!=null && p.banner.view.getVisibility()==View.VISIBLE)p.updateBanner();}}});events.start();}
+    refresh();
+  }
+  void stop(){started=false;handler.removeCallbacks(tick);if(events!=null){events.stop();events=null;}}
+
   LiveClock(Activity activity, FrameLayout stage) {
     a = activity; host = stage;
-    clock = new TextClock(a);
+    clock = new TextView(a);
     clock.setTextSize(16); clock.setTextColor(0xe6ffffff);
     clock.setShadowLayer(1f, 1f, 1f, 0xe6000000);
-    clock.setFormat12Hour("H:mm"); clock.setFormat24Hour("H:mm");
+
     clock.setSingleLine(true); clock.setIncludeFontPadding(false);
     clock.setPadding(dp(2), dp(2), dp(2), dp(2));
     clock.setFocusable(false); clock.setClickable(false); clock.setLongClickable(false);
-    // TextClock handles minute/time/timezone changes and stops ticking when hidden.
+    // Shared formatting and lifecycle-owned timer, no focus or key handling.
     host.addView(clock, new FrameLayout.LayoutParams(-2, -2));
     host.getViewTreeObserver().addOnGlobalLayoutListener(this);
     refresh();
@@ -45,9 +61,10 @@ final class LiveClock implements ViewTreeObserver.OnGlobalLayoutListener {
       fontLoaded = true;
     }
     clock.setVisibility(corner == 0 ? View.GONE : View.VISIBLE);
-    place();
+    place(); updateTime();
   }
   void detach() {
+    stop();
     if (host.getViewTreeObserver().isAlive()) host.getViewTreeObserver().removeOnGlobalLayoutListener(this);
     host.removeView(clock);
   }

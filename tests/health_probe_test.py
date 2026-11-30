@@ -63,6 +63,8 @@ srcs=[str(J/n) for n in ("HealthProbePolicy.java","ChannelProbe.java","PlaybackR
 order=d/"ChannelOrder.java"
 order.write_text('package com.android.cts.kitsunebihome; class ChannelOrder { static ChannelOrder bundled(android.content.Context c) { throw new IllegalStateException("no assets"); } java.util.List<LiveData.Channel> sorted(java.util.List<LiveData.Channel> a,int m) { return a; } }')
 srcs.append(str(order))
+# Only clock dependency boundary is doubled, not probe/loader implementation.
+clock=d/"ClockFormat.java";clock.write_text('package com.android.cts.kitsunebihome; final class ClockFormat {static java.text.SimpleDateFormat timeFormatter(android.content.Context c){return new java.text.SimpleDateFormat("h:mm a",java.util.Locale.US);}}');srcs.append(str(clock))
 subprocess.check_call(["javac","--release","8","-nowarn","-cp",str(sdk)+":"+js,"-d",str(out)]+srcs)
 cp=str(out)+":"+js
 def run(sc):

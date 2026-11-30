@@ -45,7 +45,7 @@ public class TvPublish {
         if (!favs.contains(ch.id) || n >= 20) continue;
         ContentValues v = new ContentValues();
         v.put("channel_id", chId); v.put("type", TvContract.PreviewPrograms.TYPE_CLIP); v.put("title", ch.name);
-        v.put("short_description", LiveData.nowNextText(ch.id));
+        v.put("short_description", LiveData.nowNextText(c,ch.id));
         if (ch.logo.length() > 0) v.put("poster_art_uri", ch.logo);
         v.put("poster_art_aspect_ratio", TvContract.PreviewPrograms.ASPECT_RATIO_16_9);
         v.put("intent_uri", deepLink(c, ch.id).toUri(Intent.URI_INTENT_SCHEME)); v.put("internal_provider_id", ch.id); v.put("weight", 100 - n);
