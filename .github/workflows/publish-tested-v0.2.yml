@@ -25,6 +25,7 @@ jobs:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
       REPO: ${{ github.repository }}
       TESTED_SHA: 3d08319c5e6fa58543676ce5484fdef4ac8e40b5
       RUN_ID: "46500688835"
@@ -45,7 +46,11 @@ jobs:
           sha=$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq '.object.sha')
           if [ "$type" = "tag" ]; then sha=$(gh api "repos/$REPO/git/tags/$sha" --jq '.object.sha'); fi
           [ "$sha" = "$TESTED_SHA" ] || { echo "tag $TAG does not point at tested commit"; exit 1; }
-          if gh api "repos/$REPO/releases/tags/$TAG" >/dev/null 2>&1; then echo "release $TAG already exists, refusing"; exit 1; fi
+          # BEGIN release-probe
+          out=$(gh api -i "repos/$REPO/releases/tags/$TAG" 2>&1 || true)
+          status=$(printf '%s\n' "$out" | sed -n 1p | awk '{print $2}')
+          [ "$status" = "404" ] || { echo "release probe status '$status' (expected 404 meaning absent), refusing"; exit 1; }
+          # END release-probe
       - name: Download and verify the tested artifact
         run: |
           set -eu
@@ -61,18 +66,19 @@ jobs:
           bt=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
           "$bt/apksigner" verify --print-certs "KitsunebiHome-$TAG.apk" > certs.txt
           cat certs.txt
-          grep -q "Signer #1 certificate SHA-256 digest: $CERT_SHA256" certs.txt
-          [ "$(grep -c 'Signer #' certs.txt)" = "1" ]
-          "$bt/aapt2" dump badging "KitsunebiHome-$TAG.apk" | head -1 > badge.txt
+          # BEGIN cert-check
+          [ "$(grep -c '^Signer #[0-9][0-9]* certificate SHA-256 digest:' certs.txt)" = "1" ]
+          grep -Fx "Signer #1 certificate SHA-256 digest: $CERT_SHA256" certs.txt
+          # END cert-check
+          "$bt/aapt2" dump badging "KitsunebiHome-$TAG.apk" > badge-full.txt
+          sed -n 1p badge-full.txt > badge.txt
           cat badge.txt
-          grep -q "name='$PKG'" badge.txt
-          grep -q "versionCode='$VERSION_CODE'" badge.txt
-          grep -q "versionName='$VERSION_NAME'" badge.txt
+          grep -q "^package: name='$PKG' versionCode='$VERSION_CODE' versionName='$VERSION_NAME' " badge.txt
       - name: Create stable release with the single APK
         run: |
           set -eu
           cd work
-          gh release create "$TAG" "KitsunebiHome-$TAG.apk" --verify-tag --title "KitsunebiHome $VERSION_NAME" \
+          gh release create "$TAG" --repo "$REPO" "KitsunebiHome-$TAG.apk" --verify-tag --title "KitsunebiHome $VERSION_NAME" \
             --notes "Signed build from commit $TESTED_SHA (CI run $RUN_ID). Certificate SHA-256 $CERT_SHA256."
           gh api "repos/$REPO/releases/tags/$TAG" --jq '[.draft,.prerelease,(.assets|length),.assets[0].name]|@tsv' | tee r.txt
           [ "$(cat r.txt)" = "$(printf 'false\tfalse\t1\tKitsunebiHome-%s.apk' "$TAG")" ]

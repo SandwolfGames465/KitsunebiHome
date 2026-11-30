@@ -1,0 +1,5 @@
+Signer #1 certificate DN: CN=Kitsunebi
+Signer #1 certificate SHA-256 digest: cbd1929fe1974e15a34e5e7e356cc629130ea24c608e312d6c7b3facc9ae35be
+Signer #1 certificate SHA-1 digest: e31115df4426eb4bdadb796dc0caf8ea8ec71ac0
+Signer #1 certificate MD5 digest: 0e64e9db7170bad9087cb0d94a912229
+Signer #1 certificate SHA-256 digest: cbd1929fe1974e15a34e5e7e356cc629130ea24c608e312d6c7b3facc9ae35bef
