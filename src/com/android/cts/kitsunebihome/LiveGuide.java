@@ -228,7 +228,7 @@ class LiveGuide {
       e[i] = new EditText(a); e[i].setHint("XMLTV URL (optional, else url-tvg from M3U)"); e[i].setSingleLine(); e[i].setText(LiveData.epg(a, i)); l.addView(e[i]);
     }
     ScrollView s = new ScrollView(a); s.addView(l);
-    new AlertDialog.Builder(a).setTitle("Live TV playlists").setView(s).setPositiveButton("Save", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+    new OsdDialog.Builder(a).setTitle("Live TV playlists").setView(s).setPositiveButton("Save", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       for (int i = 0; i < LiveData.SLOTS; i++) LiveData.setSlot(a, i, m[i].getText().toString(), e[i].getText().toString());
       a.select("livetv"); }}).setNegativeButton("Cancel", null).show();
   }

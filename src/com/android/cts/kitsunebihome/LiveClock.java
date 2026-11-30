@@ -81,7 +81,7 @@ final class LiveClock implements ViewTreeObserver.OnGlobalLayoutListener {
     clock.setLayoutParams(p);
   }
   static void menu(final Activity a) {
-    new AlertDialog.Builder(a).setTitle("Live TV corner clock").setSingleChoiceItems(LABELS, corner(a),
+    new OsdDialog.Builder(a).setTitle("Live TV corner clock").setSingleChoiceItems(LABELS, corner(a),
       new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int which) {
         a.getSharedPreferences("k", 0).edit().putInt(PREF, valid(which)).apply();
         PlayerActivity player = PlayerActivity.current;

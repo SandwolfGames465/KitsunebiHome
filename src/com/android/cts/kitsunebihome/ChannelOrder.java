@@ -151,7 +151,7 @@ final class ChannelOrder {
     }
   }
   static void show(final MainActivity a, final Runnable redraw) {
-    new android.app.AlertDialog.Builder(a).setTitle("Guide channel order").setSingleChoiceItems(LABELS, mode(a),
+    new OsdDialog.Builder(a).setTitle("Guide channel order").setSingleChoiceItems(LABELS, mode(a),
       new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int which) {
         a.getSharedPreferences("k", 0).edit().putInt("liveGuideOrder", which).apply();
         d.dismiss();

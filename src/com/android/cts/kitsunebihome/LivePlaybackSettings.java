@@ -14,7 +14,7 @@ final class LivePlaybackSettings {
     int selected = 0, value = cache(a);
     final String[] labels = {"1000 ms", "3000 ms (default)", "5000 ms", "10000 ms"};
     for (int i=0;i<LiveBufferPolicy.CHOICES.length;i++) if (LiveBufferPolicy.CHOICES[i] == value) selected=i;
-    new AlertDialog.Builder(a).setTitle("Live TV network buffer")
+    new OsdDialog.Builder(a).setTitle("Live TV network buffer")
       .setSingleChoiceItems(labels,selected,new DialogInterface.OnClickListener() {
         public void onClick(DialogInterface dialog,int which) {
           int ms = LiveBufferPolicy.CHOICES[which];

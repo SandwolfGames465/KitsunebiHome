@@ -124,7 +124,7 @@ class FilesPage extends LinearLayout {
         Intent in = new Intent(a, PlayerActivity.class); in.putExtra("uris", new String[]{Uri.fromFile(c).toString()}); in.putExtra("titles", new String[]{MediaPage.strip(f.getName())}); in.putExtra("index", 0); a.startActivity(in); return;
       }
       if (mime.equals("application/vnd.android.package-archive") && Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) {
-        new AlertDialog.Builder(a).setTitle("Install unknown apps").setMessage("Allow Kitsunebi Home to ask the installer to open APK files? Nothing installs without your confirmation.")
+        new OsdDialog.Builder(a).setTitle("Install unknown apps").setMessage("Allow Kitsunebi Home to ask the installer to open APK files? Nothing installs without your confirmation.")
           .setPositiveButton("Settings", new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int w) { try { a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName()))); } catch (Exception ex) { say("Cannot open settings"); } }})
           .setNegativeButton("Cancel", null).show(); return;
       }
@@ -139,7 +139,7 @@ class FilesPage extends LinearLayout {
   private void menu(final FileOps.Entry e) {
     final List<String> items = new ArrayList<String>(Arrays.asList("Rename", "Copy to...", "Move to...", "Delete"));
     final boolean lib = canLibrary(e); if (lib) items.add("Add to Libraries");
-    new AlertDialog.Builder(a).setTitle(e.file.getName()).setItems(items.toArray(new String[0]), new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int w) {
+    new OsdDialog.Builder(a).setTitle(e.file.getName()).setItems(items.toArray(new String[0]), new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int w) {
       switch (w) { case 0: rename(e); break; case 1: pickDest(e, false); break; case 2: pickDest(e, true); break; case 3: delete(e); break; default: addLibrary(e); }
     }}).setNegativeButton("Cancel", null).show();
   }
@@ -156,21 +156,21 @@ class FilesPage extends LinearLayout {
 
   private void rename(final FileOps.Entry e) {
     final EditText in = new EditText(a); in.setSingleLine(true); in.setText(e.file.getName());
-    new AlertDialog.Builder(a).setTitle("Rename").setView(in).setPositiveButton("Rename", new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int w) {
+    new OsdDialog.Builder(a).setTitle("Rename").setView(in).setPositiveButton("Rename", new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int w) {
       final String n = in.getText().toString(); focusName = n;
       work("Renaming...", new Work() { public String run(List<File> rs, FileOps.Cancel c) throws Exception { FileOps.rename(e.file, n, rs); return "Renamed to " + n; }});
     }}).setNegativeButton("Cancel", null).show();
   }
   private void newFolder() {
     final EditText in = new EditText(a); in.setSingleLine(true); final File d = dir;
-    new AlertDialog.Builder(a).setTitle("New folder").setView(in).setPositiveButton("Create", new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int w) {
+    new OsdDialog.Builder(a).setTitle("New folder").setView(in).setPositiveButton("Create", new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int w) {
       final String n = in.getText().toString(); focusName = n;
       work("Creating...", new Work() { public String run(List<File> rs, FileOps.Cancel c) throws Exception { FileOps.mkdir(d, n, rs); return "Created " + n; }});
     }}).setNegativeButton("Cancel", null).show();
   }
   private void delete(final FileOps.Entry e) {
     String kind = e.dir && !e.link ? "folder and everything inside it" : "file";
-    new AlertDialog.Builder(a).setTitle("Delete permanently?").setMessage(e.file.getAbsolutePath() + "\n\nThis " + kind + " will be deleted and cannot be recovered.")
+    new OsdDialog.Builder(a).setTitle("Delete permanently?").setMessage(e.file.getAbsolutePath() + "\n\nThis " + kind + " will be deleted and cannot be recovered.")
       .setNegativeButton("Cancel", null).setPositiveButton("Delete", new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int w) {
         work("Deleting...", new Work() { public String run(List<File> rs, FileOps.Cancel c) throws Exception { FileOps.delete(e.file, rs, c); return "Deleted " + e.file.getName(); }});
       }}).show();
@@ -194,7 +194,7 @@ class FilesPage extends LinearLayout {
       final boolean atRoot = at != null && FileOps.isRoot(at, rs);
       a.runOnUiThread(new Runnable() { public void run() {
         if (gen != generation || detached) return;
-        new AlertDialog.Builder(a).setTitle((move ? "Move to: " : "Copy to: ") + (at == null ? "choose storage" : at.getAbsolutePath()))
+        new OsdDialog.Builder(a).setTitle((move ? "Move to: " : "Copy to: ") + (at == null ? "choose storage" : at.getAbsolutePath()))
           .setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int w) {
             if (at != null && w == 0) { confirmDest(e, move, at); return; }
             if (at != null && w == 1) { destDialog(e, move, atRoot ? null : opts.get(1)); return; }
@@ -204,7 +204,7 @@ class FilesPage extends LinearLayout {
     }});
   }
   private void confirmDest(final FileOps.Entry e, final boolean move, final File to) {
-    new AlertDialog.Builder(a).setTitle(move ? "Move?" : "Copy?").setMessage(e.file.getAbsolutePath() + "\n\nto\n" + to.getAbsolutePath() + "\n\nExisting files are never overwritten.")
+    new OsdDialog.Builder(a).setTitle(move ? "Move?" : "Copy?").setMessage(e.file.getAbsolutePath() + "\n\nto\n" + to.getAbsolutePath() + "\n\nExisting files are never overwritten.")
       .setNegativeButton("Cancel", null).setPositiveButton(move ? "Move" : "Copy", new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int w) {
         work(move ? "Moving..." : "Copying...", new Work() { public String run(List<File> rs, FileOps.Cancel c) throws Exception {
           if (move) FileOps.move(e.file, to, rs, c); else FileOps.copy(e.file, to, rs, c); return (move ? "Moved " : "Copied ") + e.file.getName(); }});
@@ -219,7 +219,7 @@ class FilesPage extends LinearLayout {
     final List<String> kinds = new ArrayList<String>(), names = new ArrayList<String>();
     if (e.dir) { kinds.add("music"); names.add("Music"); kinds.add("audiobooks"); names.add("Audiobooks"); kinds.add("books"); names.add("Books"); kinds.add("video"); names.add("Video (videos in this folder, up to 500)"); }
     else { kinds.add("video"); names.add("Video"); }
-    new AlertDialog.Builder(a).setTitle("Add to Libraries").setItems(names.toArray(new String[0]), new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int w) {
+    new OsdDialog.Builder(a).setTitle("Add to Libraries").setItems(names.toArray(new String[0]), new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int w) {
       if (e.dir && kinds.get(w).equals("video")) { addVideos(e.file); return; }
       String kind = kinds.get(w), key = "lib_" + kind, value = e.dir ? "file:" + e.file.getAbsolutePath() : Uri.fromFile(e.file).toString();
       String cur = a.sp.getString(key, "");

@@ -44,7 +44,7 @@ public class RemoteButtonsActivity extends Activity {
     if (!svc) list.addView(btn("Open Accessibility settings", new View.OnClickListener() { public void onClick(View v) {
       try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); } catch (Throwable t) {} }}));
     list.addView(btn("Remote artwork: " + RemoteProfiles.label(this), new View.OnClickListener() { public void onClick(View v) {
-      new android.app.AlertDialog.Builder(RemoteButtonsActivity.this).setTitle("Remote artwork").setItems(RemoteProfiles.labels(),
+      new OsdDialog.Builder(RemoteButtonsActivity.this).setTitle("Remote artwork").setItems(RemoteProfiles.labels(),
         new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d,int which) {
           RemoteProfiles.select(RemoteButtonsActivity.this,RemoteProfiles.ids()[which]); render();
         }}).setNegativeButton("Cancel",null).show();
@@ -70,7 +70,7 @@ public class RemoteButtonsActivity extends Activity {
       final boolean on = RemoteMap.enabled(this, n);
       card.addView(txt("Key: " + RemoteMap.describe(this, n), 14, 0xffdddddd));
       card.addView(btn("Action: " + RemoteMap.actionLabel(this,n), new View.OnClickListener() { public void onClick(View v) {
-        new android.app.AlertDialog.Builder(RemoteButtonsActivity.this).setTitle("Button action").setItems(RemoteMap.ACTION_LABELS,
+        new OsdDialog.Builder(RemoteButtonsActivity.this).setTitle("Button action").setItems(RemoteMap.ACTION_LABELS,
           new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d,int which) {
             RemoteMap.setAction(RemoteButtonsActivity.this,n,RemoteMap.ACTIONS[which]); render();
           }}).setNegativeButton("Cancel",null).show();

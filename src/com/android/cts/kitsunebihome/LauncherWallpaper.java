@@ -107,7 +107,7 @@ final class LauncherWallpaper {
     sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
       public void onCheckedChanged(CompoundButton b, boolean checked) { a.sp.edit().putBoolean("wallForce", checked).apply(); refresh(false); }
     });
-    final AlertDialog dialog = new AlertDialog.Builder(a).setTitle("Launcher wallpaper").setView(body).setNegativeButton("Done", null).create();
+    final OsdDialog dialog = new OsdDialog.Builder(a).setTitle("Launcher wallpaper").setView(body).setNegativeButton("Done", null).create();
     Button pick = new Button(a); pick.setText("Pick an image...");
     pick.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
       Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);

@@ -167,7 +167,7 @@ final class LauncherControls {
 
   private static void data(final MainActivity a) {
     final boolean hidden = a.sp.getBoolean("dataHidden", false);
-    new AlertDialog.Builder(a).setTitle("Data usage widget").setItems(new String[]{
+    new OsdDialog.Builder(a).setTitle("Data usage widget").setItems(new String[]{
       hidden ? "Restore data widget" : "Hide data widget", "Period", "Billing cycle day"
     }, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       if (w == 0) { a.sp.edit().putBoolean("dataHidden", !hidden).apply(); a.select(a.cur); }
@@ -182,7 +182,7 @@ final class LauncherControls {
       choices.add("Search bar widget"); choices.add("Remove, resize or reorder widgets");
     }
     if (!HostInputs.detected(a).isEmpty()) choices.add(a.sp.getBoolean("inputsWidget", false) ? "Remove Inputs widget" : "Add Inputs widget");
-    new AlertDialog.Builder(a).setTitle("Widgets").setItems(choices.toArray(new String[0]), new DialogInterface.OnClickListener() {
+    new OsdDialog.Builder(a).setTitle("Widgets").setItems(choices.toArray(new String[0]), new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
         String choice = choices.get(w);
         if (choice.equals("Add widget to Home")) { a.select("home"); a.pickWidget(false); }
@@ -201,7 +201,7 @@ final class LauncherControls {
   }
 
   private static void liveSettings(final MainActivity a) {
-    new AlertDialog.Builder(a).setTitle("Live TV Settings").setItems(new String[]{
+    new OsdDialog.Builder(a).setTitle("Live TV Settings").setItems(new String[]{
       "Playlist slots (3 M3U8 + XMLTV)", "Refresh playlists and guide", "Favorites", "Open Live TV", "Network buffer...", "Guide channel order...", "Corner clock...", "Closed Captions..."
     }, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       if (w == 0) LiveGuide.slotsDialog(a, new Runnable[1]);
@@ -230,7 +230,7 @@ final class LauncherControls {
     String[] names = new String[channels.size()]; boolean[] checked = new boolean[channels.size()];
     Set<String> favs = LiveData.favs(a);
     for (int n = 0; n < names.length; n++) { names[n] = channels.get(n).name; checked[n] = favs.contains(channels.get(n).id); }
-    new AlertDialog.Builder(a).setTitle("Favorites").setMultiChoiceItems(names, checked, new DialogInterface.OnMultiChoiceClickListener() {
+    new OsdDialog.Builder(a).setTitle("Favorites").setMultiChoiceItems(names, checked, new DialogInterface.OnMultiChoiceClickListener() {
       public void onClick(DialogInterface d, int w, boolean on) {
         String id = channels.get(w).id;
         if (LiveData.favs(a).contains(id) != on) LiveData.toggleFav(a, id);
@@ -259,7 +259,7 @@ final class LauncherControls {
       }
     }
     if (ids.isEmpty()) { Toast.makeText(a, "No widgets added yet", Toast.LENGTH_SHORT).show(); return; }
-    new AlertDialog.Builder(a).setTitle("Manage widgets").setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() {
+    new OsdDialog.Builder(a).setTitle("Manage widgets").setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) { a.widgetMenu(ids.get(w), keys.get(w)); }
     }).setNegativeButton("Cancel", null).show();
   }
@@ -274,7 +274,7 @@ final class LauncherControls {
       while ((n = in.read(buf)) != -1) bytes.write(buf, 0, n); credit = bytes.toString("UTF-8");
     } catch (IOException ignored) {}
     final String credits = credit;
-    new AlertDialog.Builder(a).setTitle("KitsunebiHome " + version)
+    new OsdDialog.Builder(a).setTitle("KitsunebiHome " + version)
       .setMessage("Package " + a.getPackageName() + "\n\n" + credits)
       .setPositiveButton("Done", null).setNeutralButton("Logo license", new DialogInterface.OnClickListener() {
         public void onClick(DialogInterface d, int w) {
@@ -283,7 +283,7 @@ final class LauncherControls {
             ByteArrayOutputStream out = new ByteArrayOutputStream(); byte[] b = new byte[4096]; int n;
             while ((n = in.read(b)) != -1) out.write(b, 0, n); text = out.toString("UTF-8");
           } catch (IOException e) { text = credits; }
-          new AlertDialog.Builder(a).setTitle("CC-BY-SA 3.0").setMessage(text).setPositiveButton("Done", null).show();
+          new OsdDialog.Builder(a).setTitle("CC-BY-SA 3.0").setMessage(text).setPositiveButton("Done", null).show();
         }
       }).show();
   }

@@ -52,7 +52,7 @@ final class HostInputs {
     if (inputs.isEmpty()) { Toast.makeText(a, "No TV inputs detected", Toast.LENGTH_SHORT).show(); return; }
     String[] labels = new String[inputs.size()];
     for (int n = 0; n < labels.length; n++) labels[n] = label(a, inputs.get(n));
-    new AlertDialog.Builder(a).setTitle("Video Inputs").setItems(labels, new DialogInterface.OnClickListener() {
+    new OsdDialog.Builder(a).setTitle("Video Inputs").setItems(labels, new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) { launch(a, inputs.get(w)); }
     }).setNegativeButton("Cancel", null).show();
   }
@@ -78,7 +78,7 @@ final class HostInputs {
       row.addView(tile, lp);
       tile.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { launch(a, input); }});
       tile.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) {
-        new AlertDialog.Builder(a).setTitle("Inputs widget").setItems(new String[]{"Remove widget"}, new DialogInterface.OnClickListener() {
+        new OsdDialog.Builder(a).setTitle("Inputs widget").setItems(new String[]{"Remove widget"}, new DialogInterface.OnClickListener() {
           public void onClick(DialogInterface d, int w) { a.sp.edit().putBoolean("inputsWidget", false).apply(); a.select(a.cur); }
         }).setNegativeButton("Cancel", null).show(); return true;
       }});
