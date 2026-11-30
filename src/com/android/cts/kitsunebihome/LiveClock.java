@@ -1,7 +1,6 @@
 package com.android.cts.kitsunebihome;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.graphics.Typeface;

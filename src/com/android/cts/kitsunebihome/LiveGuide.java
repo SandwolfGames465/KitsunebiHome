@@ -1,6 +1,5 @@
 package com.android.cts.kitsunebihome;
 
-import android.app.AlertDialog;
 import android.content.*;
 import android.graphics.*;
 import android.os.*;

@@ -37,6 +37,7 @@ public class PermActivity extends Activity {
       new Item("notif", "Notification access", 18, 99, "Used by the optional Recommendations tab to show legacy recommendation notifications on older Android TV. It only looks for recommendation notifications and does not store or send anything. Without it only the newer Watch Next rows can appear. This opens a Settings list where you switch KitsunebiHome on."),
       new Item("write", "Modify system settings", 23, 99, "Lets the video and Live TV players adjust screen brightness, like a brightness control while watching and an optional dynamic contrast effect that shifts brightness with the picture (off by default). Without it, brightness stays wherever your system has it."),
       new Item("homekey", "Home button (accessibility service)", 16, 99, "Optional, for Android TV and Google TV boxes where the stock launcher can't be replaced. Lets Kitsunebi Home open when you press Home and stops any video playing in its players. It only watches the Home key, reads no screen content, and every other button is passed through untouched. Opens Settings > Accessibility, where you turn on Kitsunebi Home button. Off by default. If your device never delivers the Home key to apps, nothing breaks."),
+      new Item("overlay", "Display over other apps (optional)", 23, 99, "Optional. Lets the gear key open the KitsunebiHome menu on top of other apps. Without it the gear key only works inside KitsunebiHome. This opens a Settings page where you switch KitsunebiHome on. It never asks by itself."),
       new Item("wss", "Softmod Settings (ADB only)", 1, 99, "Optional. Granted only from a computer over ADB, never from this screen. When granted, the ★ Softmod Settings entry appears in the menu, with status bar icon and ADB toggles. Kitsunebi Home also turns its own Home button accessibility service back on after boots and updates, keeping every other accessibility service you already use. Without it nothing here changes and you enable the service by hand in Settings.").adb("adb shell pm grant " + getPackageName() + " android.permission.WRITE_SECURE_SETTINGS"),
       new Item("dump", "Diagnostics (ADB only)", 1, 99, "Optional, for diagnostic state output only. No feature needs it. Granted only from a computer over ADB. Without it nothing changes.").adb("adb shell pm grant " + getPackageName() + " android.permission.DUMP"),
       new Item("net", "Network state", 1, 99, "Used to check Wi-Fi and mobile connection state for the Live TV guide and the power control widget. Android grants this automatically when you install, so there is nothing to approve.")};
@@ -52,6 +53,7 @@ public class PermActivity extends Activity {
       if (id.equals("storage")) return api >= 30 ? Environment.isExternalStorageManager() : checkSelfPermission("android.permission.WRITE_EXTERNAL_STORAGE") == PackageManager.PERMISSION_GRANTED;
       if (id.equals("usage")) { android.app.AppOpsManager ao = (android.app.AppOpsManager) getSystemService(Context.APP_OPS_SERVICE);
         return ao.checkOpNoThrow("android:get_usage_stats", android.os.Process.myUid(), getPackageName()) == android.app.AppOpsManager.MODE_ALLOWED; }
+      if (id.equals("overlay")) return GlobalOsd.canDraw(this);
       if (id.equals("phone")) return checkSelfPermission("android.permission.READ_PHONE_STATE") == PackageManager.PERMISSION_GRANTED;
       if (id.equals("tv")) return checkSelfPermission("android.permission.READ_TV_LISTINGS") == PackageManager.PERMISSION_GRANTED;
       if (id.equals("notif")) return RecoListener.enabled(this);
@@ -78,6 +80,7 @@ public class PermActivity extends Activity {
         return true;
       }
       if (id.equals("usage")) { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); return true; }
+      if (id.equals("overlay")) { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg)); return true; }
       if (id.equals("phone")) { requestPermissions(new String[]{"android.permission.READ_PHONE_STATE"}, 1); return true; }
       if (id.equals("tv")) { requestPermissions(new String[]{"android.permission.READ_TV_LISTINGS"}, 1); return true; }
       if (id.equals("notif")) { startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); return true; }

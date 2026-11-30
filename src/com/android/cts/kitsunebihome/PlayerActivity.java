@@ -814,7 +814,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     ScrollView scroll = new ScrollView(this); TextView text = new TextView(this);
     text.setText(collectDiagnostics()); text.setTextIsSelectable(true); text.setTextSize(14); text.setPadding(24, 16, 24, 16);
     scroll.addView(text);
-    new AlertDialog.Builder(this).setTitle("Playback diagnostics").setView(scroll)
+    new OsdDialog.Builder(this).setTitle("Playback diagnostics").setView(scroll)
       .setPositiveButton("Close", null)
       .setNeutralButton("Refresh", new android.content.DialogInterface.OnClickListener() {
         public void onClick(android.content.DialogInterface dialog, int which) { showDiagnostics(); }

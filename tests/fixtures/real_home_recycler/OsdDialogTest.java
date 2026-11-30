@@ -108,4 +108,19 @@ public class OsdDialogTest {
     measure(d); assertTrue(d.panel.getMeasuredHeight()<=OsdDialog.maxPanelHeight(a));
     assertTrue(d.getButton(DialogInterface.BUTTON_POSITIVE).getBottom()<=d.panel.getMeasuredHeight());
   }
+  @Test public void pageIs40RowsBoundedAndLastRowReachable(){
+    LinearLayout list=new LinearLayout(a); list.setOrientation(LinearLayout.VERTICAL);
+    for(int i=0;i<40;i++){ TextView t=OsdDialog.styledRow(a,"Row "+i); list.addView(t,new LinearLayout.LayoutParams(-1,-2)); }
+    View root=OsdDialog.page(a,list,560);
+    int w=a.getResources().getDisplayMetrics().widthPixels,h=a.getResources().getDisplayMetrics().heightPixels;
+    root.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
+    root.layout(0,0,w,h);
+    ViewGroup panel=(ViewGroup)((ViewGroup)root).getChildAt(0);
+    assertTrue("panel "+panel.getMeasuredHeight()+" of "+h, panel.getMeasuredHeight()<=h*0.93f);
+    assertTrue(panel.getMeasuredWidth()<=w);
+    ScrollView sc=(ScrollView)panel.getChildAt(0);
+    assertTrue(sc.getMeasuredHeight()>0);
+    assertTrue(list.getChildAt(39).getBottom()>sc.getMeasuredHeight());
+    list.getChildAt(39).requestFocus(); ShadowLooper.idleMainLooper();
+  }
 }

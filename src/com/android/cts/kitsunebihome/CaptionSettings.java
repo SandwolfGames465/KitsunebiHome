@@ -1,7 +1,6 @@
 package com.android.cts.kitsunebihome;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import java.io.*;
@@ -31,7 +30,7 @@ final class CaptionSettings {
     };
   }
   static void show(final Activity a) {
-    new AlertDialog.Builder(a).setTitle("Closed Captions (Live TV and Video)")
+    new OsdDialog.Builder(a).setTitle("Closed Captions (Live TV and Video)")
       .setSingleChoiceItems(new String[] {"Off (default)", "On"}, enabled(a) ? 1 : 0, new DialogInterface.OnClickListener() {
         public void onClick(DialogInterface d, int w) { set(a, w == 1); d.dismiss(); }
       }).setNegativeButton("Cancel", null).show();

@@ -7,6 +7,9 @@ from pathlib import Path
 repo=Path(__file__).resolve().parents[1]
 fixture=repo/'tests/fixtures/real_home_recycler'
 mvn=os.environ.get('MAVEN',shutil.which('mvn') or '/home/kit/.cache/apache-maven-3.9.9/bin/mvn')
+srcdir=repo/'src/com/android/cts/kitsunebihome'
+for n in ['CaptionSettings','PlayerActivity','LiveClock','LivePlaybackSettings','TabManagement','LiveGuide','HostInputs','PermActivity','RemoteButtonsActivity','SoftmodSettings']:
+    assert 'AlertDialog' not in (srcdir/(n+'.java')).read_text(), n+' still uses AlertDialog'
 with tempfile.TemporaryDirectory(prefix='real-home-recycler-') as tmp:
     work=Path(tmp); dst=work/'src/test/java'; pkg=dst/'com/android/cts/kitsunebihome'; pkg.mkdir(parents=True)
     for n in ['OsdDialog']:
