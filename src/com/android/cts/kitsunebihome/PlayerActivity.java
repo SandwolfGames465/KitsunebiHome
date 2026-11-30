@@ -369,6 +369,9 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       public void onClick(View v) { if (live) showManualInfo(); else toggle(); }
     });
     root.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { showDiagnostics(); return true; }});
+    // Touch taps stay clickable, but the root must never take key focus: a focused clickable view consumes
+    // DPAD_CENTER/ENTER/NUMPAD_ENTER (View confirm keys) before onKeyDown, so remote OK never reached PlayerOk routing.
+    root.setFocusable(false); root.setFocusableInTouchMode(false);
     root.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
       public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) { resizeVideo(); }
     });
