@@ -1,5 +1,7 @@
 package com.android.cts.kitsunebihome;
 
+import java.util.*;
+
 /** Pure on-air state. Only confirmed evidence hides a channel; unknown is never hidden. */
 final class OnAirPolicy {
   static final int UNKNOWN = 0, ON = 1, OFF = 2;
@@ -37,4 +39,12 @@ final class OnAirPolicy {
     return s.kind;
   }
   static boolean hidden(int kind) { return kind == OFF; }
+  static final int CRIMSON = 0xFFB0102A;
+  /** Hide-off-air filter. Keeps order and objects, so canonical numbers (stored on the channel) never change. kinds[i] belongs to in.get(i); unknown/short kinds count as unknown (visible). */
+  static <T> List<T> shown(List<T> in, int[] kinds, boolean hide) {
+    if (!hide) return in;
+    List<T> out = new ArrayList<T>(in.size());
+    for (int i = 0; i < in.size(); i++) if (kinds == null || i >= kinds.length || !hidden(kinds[i])) out.add(in.get(i));
+    return out;
+  }
 }

@@ -87,7 +87,8 @@ public class ChannelHealthTest {
     ChannelHealthProvider.local=null; LiveData.Channel oa=ch("oa"); ok(ChannelHealth.onAir(pc,oa)==OnAirPolicy.UNKNOWN,"onair unknown");
     ChannelHealth.noteOnAirFail(pc,oa); drain(); ok(ChannelHealth.onAir(pc,oa)==OnAirPolicy.UNKNOWN,"one fail visible");
     ChannelHealth.noteOnAirFail(pc,oa); drain(); ok(ChannelHealth.onAir(pc,oa)==OnAirPolicy.OFF,"two fails off via IPC");
-    ChannelHealth.noteOnAir(pc,oa); drain(); ok(ChannelHealth.onAir(pc,oa)==OnAirPolicy.ON,"tune clears");
+    ChannelHealthProvider.local=c.prov; ok(ChannelHealth.color(c,oa)==OnAirPolicy.CRIMSON,"confirmed off air is crimson over health blue"); ChannelHealthProvider.local=null;
+    ChannelHealth.noteOnAir(pc,oa); drain(); ok(ChannelHealth.onAir(pc,oa)==OnAirPolicy.ON,"tune clears"); ChannelHealthProvider.local=c.prov; ok(ChannelHealth.color(c,oa)!=OnAirPolicy.CRIMSON,"on air no longer crimson"); ChannelHealthProvider.local=null;
     ok(ChannelHealth.onAir(pc,null)==OnAirPolicy.UNKNOWN&&ChannelHealth.onAir(null,oa)==OnAirPolicy.UNKNOWN,"onair null safe");
     c.prov.call("onair_fail","short",null); ok(c.prov.call("onair_get","short",null).getInt("onair",9)==OnAirPolicy.UNKNOWN,"bad id ignored");
     { String oid=ChannelHealth.identity(oa); ok(c.po.d.containsKey(oid)||pc.main.po.d.containsKey(oid),"onair id in onair map"); ok(!c.p.d.containsKey(oid),"onair write never lands in health map");

@@ -116,6 +116,7 @@ class LiveGuide {
             }});
           }
           List<LiveData.Channel> channels = sorted.channels;
+          if (hideOffAir(a)) { int[] kinds = new int[channels.size()]; for (int i = 0; i < kinds.length; i++) kinds[i] = ChannelHealth.onAir(app, channels.get(i)); channels = OnAirPolicy.shown(channels, kinds, true); }
 
           // Do not reveal even cached/unsorted rows before the full load and sort.
           if (LiveData.loading || !LiveData.ready) { showLoading.run(); return; }
@@ -245,6 +246,9 @@ class LiveGuide {
       for (int i = 0; i < LiveData.SLOTS; i++) LiveData.setSlot(a, i, m[i].getText().toString(), e[i].getText().toString());
       LauncherSync.changed(a); }}).setNegativeButton("Cancel", null).show();
   }
+
+  /** Default ON. Only confirmed off-air channels are hidden; they come back when probes or tunes see them live. */
+  static boolean hideOffAir(Context c) { return c.getSharedPreferences("k", 0).getBoolean("hideOffAir", true); }
 
   static List<LiveData.Channel> visible(Context c) {
     List<LiveData.Channel> o = new ArrayList<LiveData.Channel>(); Set<String> fav = LiveData.favs(c);

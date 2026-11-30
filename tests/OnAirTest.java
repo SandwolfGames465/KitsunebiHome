@@ -17,6 +17,12 @@ public class OnAirTest {
     OnAirPolicy.seenFail(z,later+1); ok(OnAirPolicy.effective(z,later+2)==OnAirPolicy.OFF,"fresh streak off");
     OnAirPolicy.State f=new OnAirPolicy.State(); OnAirPolicy.seenFail(f,t+5000); OnAirPolicy.seenFail(f,t); ok(OnAirPolicy.effective(f,t+1)==OnAirPolicy.UNKNOWN&&f.fails==1,"future stamp reset");
     OnAirPolicy.State g2=new OnAirPolicy.State(); OnAirPolicy.seenFail(g2,t); OnAirPolicy.seenFail(g2,t+OnAirPolicy.OFF_EXPIRY_MS+1); ok(g2.fails==1&&g2.kind==OnAirPolicy.UNKNOWN,"stale single fail not combined");
+    { java.util.List<String> in=java.util.Arrays.asList("a","b","c","d"); int[] k={OnAirPolicy.ON,OnAirPolicy.OFF,OnAirPolicy.UNKNOWN,OnAirPolicy.OFF};
+      ok(OnAirPolicy.shown(in,k,true).equals(java.util.Arrays.asList("a","c")),"hide drops OFF only, keeps order");
+      ok(OnAirPolicy.shown(in,k,false)==in,"toggle off shows all");
+      ok(OnAirPolicy.shown(in,new int[]{OnAirPolicy.OFF},true).equals(java.util.Arrays.asList("b","c","d")),"short kinds count unknown");
+      ok(OnAirPolicy.shown(in,null,true).equals(in),"null kinds all visible");
+      ok(OnAirPolicy.shown(java.util.Collections.<String>emptyList(),k,true).isEmpty(),"empty ok"); }
     System.out.println("onair ok: "+n+" checks");
   }
 }

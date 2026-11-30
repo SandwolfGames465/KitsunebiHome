@@ -211,7 +211,7 @@ final class LauncherControls {
 
   private static void liveSettings(final Context a) {
     new OsdDialog.Builder(a).setTitle("Live TV Settings").setItems(new String[]{
-      "Playlist slots (3 M3U8 + XMLTV)", "Refresh playlists and guide", "Favorites", "Open Live TV", "Network buffer...", "Guide channel order...", "Corner clock...", "Closed Captions..."
+      "Playlist slots (3 M3U8 + XMLTV)", "Refresh playlists and guide", "Favorites", "Open Live TV", "Network buffer...", "Guide channel order...", "Corner clock...", "Closed Captions...", "Hide Off-Air Channels: " + (LiveGuide.hideOffAir(a) ? "On" : "Off")
     }, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       if (w == 0) LiveGuide.slotsDialog(a, new Runnable[1]);
       if (w == 1) {
@@ -227,6 +227,7 @@ final class LauncherControls {
       if (w == 5) ChannelOrder.show(a, null);
       if (w == 6) LiveClock.menu(a);
       if (w == 7) CaptionSettings.show(a);
+      if (w == 8) { a.getSharedPreferences("k", 0).edit().putBoolean("hideOffAir", !LiveGuide.hideOffAir(a)).apply(); Toast.makeText(a, "Hide Off-Air Channels: " + (LiveGuide.hideOffAir(a) ? "On" : "Off"), Toast.LENGTH_SHORT).show(); LauncherSync.changed(a); }
     }}).setNegativeButton("Cancel", null).show();
   }
 

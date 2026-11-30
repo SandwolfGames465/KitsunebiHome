@@ -188,6 +188,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck); h.postDelayed(frameCheck, 12000);
     countdownStarted = true;
     bannerTiming.movingFrames(SystemClock.uptimeMillis());
+    if (live && channels != null && index >= 0 && index < channels.length && channels[index] != null) ChannelHealth.noteOnAir(this, channels[index]); // real displayed frames: on air
     scheduleLiveBannerHide();
   }
   final PlayerBannerTiming bannerTiming = new PlayerBannerTiming();

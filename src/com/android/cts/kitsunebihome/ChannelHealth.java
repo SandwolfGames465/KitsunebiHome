@@ -39,7 +39,9 @@ public final class ChannelHealth {
     if (c == null || ch == null) return ChannelHealthPolicy.color(new ChannelHealthPolicy.State(), 0);
     ChannelHealthProvider p = ChannelHealthProvider.local;
     if (p == null) return 0xFF000000 | ChannelHealthPolicy.BASE;
-    return p.colorFor(c.getApplicationContext() != null ? c.getApplicationContext() : c, identity(ch), System.currentTimeMillis());
+    Context app = c.getApplicationContext() != null ? c.getApplicationContext() : c; String id = identity(ch); long now = System.currentTimeMillis();
+    if (OnAirPolicy.hidden(p.onAirFor(app, id, now))) return OnAirPolicy.CRIMSON; // confirmed off air overrides health blue
+    return p.colorFor(app, id, now);
   }
 
   /** Stored health badness 0..1 for a channel, or -1 when the health store cannot be read. Works from any process. */
