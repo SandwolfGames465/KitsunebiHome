@@ -6,9 +6,10 @@ import java.util.*;
 /** Pure rules for background HLS health probes. No Android calls, no I/O. */
 final class HealthProbePolicy {
   static final int JOB_ID = 0x4B48;
-  static final long INTERVAL_MS = 2L * 60 * 60 * 1000;
-  static final int CHANNELS_PER_JOB = 2, MAX_HTTP = 4, MAX_REDIRECTS = 3, MAX_REQUESTS = 7;
-  static final int PLAYLIST_CAP = 128 * 1024, SEGMENT_CAP = 512 * 1024, JOB_BYTES = 2 * 1024 * 1024;
+  static final long INTERVAL_MS = 60L * 60 * 1000; // hourly, powered only
+  static final int KICK_JOB_ID = 0x4B49; static final long KICK_MIN_GAP_MS = 30L * 60 * 1000; static final int MAX_CHANNELS_RUN = 40;
+  static final int CHANNELS_PER_JOB = 12, MAX_HTTP = 4, MAX_REDIRECTS = 3, MAX_REQUESTS = 7;
+  static final int PLAYLIST_CAP = 128 * 1024, SEGMENT_CAP = 512 * 1024, JOB_BYTES = 6 * 1024 * 1024;
   static final int CHANNEL_MS = 6000, TIMEOUT_MS = 1500, MIN_SAMPLE_BYTES = 32 * 1024, MIN_SAMPLE_MS = 20;
   static final int IDLE = 0, PLAYING = 1, UNKNOWN = 2;
   static final int POWER_NO = 0, POWER_YES = 1, POWER_UNKNOWN = 2;

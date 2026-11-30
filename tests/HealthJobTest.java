@@ -43,7 +43,11 @@ public class HealthJobTest {
     e = new Env(); e.am.procs.add(new ActivityManager.RunningAppProcessInfo(10, 102, "com.x:player")); ok(!HealthProbePolicy.allowed(snap(e, null)), "player blocks snapshot");
     e = new Env(); e.cm.active = null; if (sdk >= 23) { Network b = new Network("b"); ok(ChannelHealthJob.unmetered(e.c, b), "bound used"); }
     e = new Env(); ChannelHealthJob.schedule(e.c); ChannelHealthJob.schedule(e.c); JobInfo j = e.js.jobs.get(0);
-    ok(e.js.scheduled == 1 && j.id == HealthProbePolicy.JOB_ID && j.net == JobInfo.NETWORK_TYPE_UNMETERED && !j.charging && !j.persisted && j.period == HealthProbePolicy.INTERVAL_MS, "schedule idempotent");
+    ok(e.js.scheduled == 1 && j.id == HealthProbePolicy.JOB_ID && j.net == JobInfo.NETWORK_TYPE_UNMETERED && j.charging && !j.persisted && j.period == HealthProbePolicy.INTERVAL_MS && j.period == 3600000L, "schedule idempotent hourly powered only");
+    e = new Env(); ChannelHealthJob.kick(e.c); ChannelHealthJob.kick(e.c); JobInfo k = e.js.jobs.get(0);
+    ok(e.js.scheduled == 1 && k.id == HealthProbePolicy.KICK_JOB_ID && k.net == JobInfo.NETWORK_TYPE_UNMETERED && !k.charging && k.period == 0, "kick one-shot unmetered, not charging, deduped");
+    e.js.jobs.clear(); ChannelHealthJob.kick(e.c); ok(e.js.jobs.isEmpty(), "kick throttled 30 min");
+    ChannelHealthJob.schedule(e.c); ChannelHealthJob.kick(e.c); ChannelHealthJob.cancel(e.c); ok(e.js.jobs.isEmpty() && e.js.cancelled >= 2, "cancel clears both");
     ChannelHealthJob.cancel(e.c); ok(e.js.jobs.isEmpty(), "cancel");
   }
   static ChannelHealthJob svc(Env e) { ChannelHealthJob s = new ChannelHealthJob(); s.app = e.c; return s; }
@@ -55,7 +59,7 @@ public class HealthJobTest {
     e.land(false); ok(!s.onStartJob(p) && e.c.receivers.isEmpty(), "portrait unplugged start refused");
     e.land(true); e.am.procs.add(new ActivityManager.RunningAppProcessInfo(10, 102, "com.x:player")); ok(!s.onStartJob(p), "player running start refused"); e.am.procs.remove(1);
     ok(s.onStartJob(p), "start ok"); ok(fin(s, 1) && s.finished.size() == 1 && s.finished.get(0)[0] == p, "finished once");
-    ok(ChannelHealth.notes.size() == 2 && e.c.receivers.isEmpty() && e.c.getSharedPreferences("k", 0).getInt("health_probe_cursor", 0) == 2, "notes, receiver removed, cursor");
+    ok(ChannelHealth.notes.size() == 3 && e.c.receivers.isEmpty() && e.c.getSharedPreferences("k", 0).getInt("health_probe_cursor", 0) == 3, "notes, receiver removed, cursor");
     ok(sdk >= 28 ? Network.opened > 0 : Network.opened == 0, "bound network used only on 28+");
     // abort scenarios
     String[] kinds = {"rotate", "unplug", "metered", "stop"};

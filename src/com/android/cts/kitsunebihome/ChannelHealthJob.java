@@ -43,12 +43,25 @@ public class ChannelHealthJob extends JobService {
     try {
       for (JobInfo j : js.getAllPendingJobs()) if (j.getId() == HealthProbePolicy.JOB_ID) return;
       js.schedule(new JobInfo.Builder(HealthProbePolicy.JOB_ID, new ComponentName(c, ChannelHealthJob.class))
-          .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED).setRequiresCharging(false)
+          .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED).setRequiresCharging(true)
           .setPersisted(false).setPeriodic(HealthProbePolicy.INTERVAL_MS).build());
     } catch (RuntimeException ignored) {}
   }
+  /** Launch, Live TV open: one resumable unmetered sweep, at most every 30 min. Pending one-shot also covers network regain (waits for unmetered). Runtime gates still apply. */
+  static void kick(Context c) {
+    try {
+      JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE); if (js == null) return;
+      for (JobInfo j : js.getAllPendingJobs()) if (j.getId() == HealthProbePolicy.KICK_JOB_ID) return;
+      android.content.SharedPreferences sp = c.getSharedPreferences("k", 0);
+      long now = System.currentTimeMillis(), last = sp.getLong("health_kick_at", 0);
+      if (last != 0 && now >= last && now - last < HealthProbePolicy.KICK_MIN_GAP_MS) return;
+      sp.edit().putLong("health_kick_at", now).apply();
+      js.schedule(new JobInfo.Builder(HealthProbePolicy.KICK_JOB_ID, new ComponentName(c, ChannelHealthJob.class))
+          .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED).setRequiresCharging(false).setPersisted(false).build());
+    } catch (RuntimeException ignored) {}
+  }
   static void cancel(Context c) {
-    try { JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE); if (js != null) js.cancel(HealthProbePolicy.JOB_ID); }
+    try { JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE); if (js != null) { js.cancel(HealthProbePolicy.JOB_ID); js.cancel(HealthProbePolicy.KICK_JOB_ID); } }
     catch (RuntimeException ignored) {}
   }
 
@@ -96,7 +109,7 @@ public class ChannelHealthJob extends JobService {
     Worker w; synchronized (lock) { w = current; current = null; }
     if (w != null) w.cancel();
     unwatch();
-    return false; // periodic job continues on its own schedule
+    return false; // periodic job continues; an interrupted sweep resumes from the saved cursor
   }
 
   private void watch(final Worker w) {
@@ -142,11 +155,11 @@ public class ChannelHealthJob extends JobService {
         LiveData.loadCache(ctx);
         List<LiveData.Channel> list; synchronized (LiveData.channels) { list = new ArrayList<LiveData.Channel>(LiveData.channels); }
         int cursor = ctx.getSharedPreferences("k", 0).getInt(CURSOR, 0);
-        List<Integer> picks = HealthProbePolicy.pick(list, cursor, HealthProbePolicy.CHANNELS_PER_JOB);
+        List<Integer> picks = HealthProbePolicy.pick(list, cursor, HealthProbePolicy.MAX_CHANNELS_RUN);
         ChannelProbe.Budget budget = new ChannelProbe.Budget();
         int last = cursor;
         for (int idx : picks) {
-          if (cancelled) break;
+          if (cancelled || budget.bytes >= HealthProbePolicy.JOB_BYTES - HealthProbePolicy.SEGMENT_CAP) break;
           LiveData.Channel ch = list.get(idx); last = idx + 1;
           ChannelProbe p = new ChannelProbe(this, budget); active = p;
           if (cancelled) { p.cancel(); break; }

@@ -100,7 +100,7 @@ public class HealthProbeTest {
       allow = true; budget = new ChannelProbe.Budget(); allow = false; r = go(A + "/master.m3u8"); ok(r.kind == HealthProbePolicy.ABORT && budget.bytes == 0, 18);
     }
     else if (sc.equals("deadline")) { long t0 = System.nanoTime(); r = go(A + "/drip.m3u8"); long ms = (System.nanoTime() - t0) / 1000000; ok(r.kind == HealthProbePolicy.ABORT && ms < 8000 && ms > 5000, 19); System.out.println("deadline ms " + ms); }
-    else if (sc.equals("budget")) { budget.bytes = 2 * 1024 * 1024 - 1000; r = go(A + "/big.m3u8"); ok(r.kind == HealthProbePolicy.ABORT, 20); }
+    else if (sc.equals("budget")) { budget.bytes = HealthProbePolicy.JOB_BYTES - 1000; r = go(A + "/big.m3u8"); ok(r.kind == HealthProbePolicy.ABORT, 20); }
     else if (sc.equals("html")) { r = go(A + "/html.m3u8"); ok(!r.media, 30); ok(r.kind != HealthProbePolicy.FAIL, 31); System.out.println("html k" + r.kind + " media " + r.media); }
     else if (sc.equals("tsunk")) { r = go(A + "/tsunk.m3u8"); ok(r.media && r.kind == HealthProbePolicy.UNSURE && Double.isNaN(r.ratio), 32); }
     else if (sc.equals("fmp4")) { r = go(A + "/fmp4.m3u8"); ok(r.media, 33); }
