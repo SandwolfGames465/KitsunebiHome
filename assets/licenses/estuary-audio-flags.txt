@@ -1,0 +1,7 @@
+Audio codec flag artwork from Estuary by phil65 (Team Kodi).
+Source: https://github.com/phil65/skin.estuary/tree/3b37f5165a28b1c761609fd910a190976c1e6e89/media/flags/audiocodec
+Artwork license: Creative Commons Attribution-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-sa/4.0/
+Bundled PNGs renamed with the audio_flag_ prefix, otherwise unchanged.
+KitsunebiHome tints them white and scales them at display time.
+Codec logos may be trademarks of their respective owners.

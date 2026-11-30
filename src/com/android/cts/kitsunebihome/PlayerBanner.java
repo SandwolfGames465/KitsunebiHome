@@ -55,7 +55,7 @@ final class PlayerBanner {
     format = formatText();
     FrameLayout formatSlot = new FrameLayout(a);
     formatSlot.addView(format, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.RIGHT));
-    row.addView(formatSlot, new LinearLayout.LayoutParams(dp(wide ? 118 : 92), -2));
+    row.addView(formatSlot, new LinearLayout.LayoutParams(dp(wide ? 118 : 108), -2));
     details = text(wide ? 13 : 11, false); details.setMaxLines(8); details.setTextColor(0xffd5e1ef);
     details.setPadding(dp(12), 0, dp(12), dp(8)); details.setVisibility(View.GONE);
     view.addView(details, new LinearLayout.LayoutParams(-1, -2));
@@ -64,7 +64,7 @@ final class PlayerBanner {
     FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.RIGHT);
     fp.topMargin = dp(15); fp.rightMargin = dp(wide ? 22 : 10);
     floatingFormat.setVisibility(View.GONE); root.addView(floatingFormat, fp);
-    setFormat("[...]", "Audio ...");
+    setFormat("[...]", "");
   }
   TextView formatText() {
     TextView t = text(wide ? 14 : 12, true); t.setGravity(Gravity.RIGHT);
@@ -74,8 +74,38 @@ final class PlayerBanner {
     return t;
   }
   void setFormat(String video, String audio) {
-    String label = audio.isEmpty() ? video : video + "\n" + audio;
-    format.setText(label); floatingFormat.setText(label);
+    setFormat(format, video, audio);
+    setFormat(floatingFormat, video, audio);
+  }
+  void setFormat(TextView chip, String video, String audio) {
+    String plain = audio.isEmpty() ? video : video + "\n" + audio;
+    int space = audio.indexOf(' ');
+    String codec = space < 0 ? audio : audio.substring(0, space);
+    int resource;
+    switch (codec) {
+      case "AC3": resource = R.drawable.audio_flag_ac3; break;
+      case "DD+": resource = R.drawable.audio_flag_eac3; break;
+      case "DTS": resource = R.drawable.audio_flag_dts; break;
+      case "AAC": resource = R.drawable.audio_flag_aac; break;
+      case "MP2": resource = R.drawable.audio_flag_mp2; break;
+      case "MP3": resource = R.drawable.audio_flag_mp3; break;
+      case "Opus": resource = R.drawable.audio_flag_opus; break;
+      default: resource = 0;
+    }
+    chip.setContentDescription(plain);
+    if (resource == 0) { chip.setText(plain); return; }
+    android.graphics.drawable.Drawable flag = activity.getDrawable(resource);
+    if (flag == null || flag.getIntrinsicHeight() <= 0) { chip.setText(plain); return; }
+    flag = flag.mutate();
+    flag.setTint(Color.WHITE);
+    int height = dp(wide ? 14 : 12);
+    int width = Math.min(dp(49), Math.round((float) height * flag.getIntrinsicWidth() / flag.getIntrinsicHeight()));
+    height = Math.max(1, Math.round((float) width * flag.getIntrinsicHeight() / flag.getIntrinsicWidth()));
+    flag.setBounds(0, 0, width, height);
+    android.text.SpannableString label = new android.text.SpannableString(plain);
+    label.setSpan(new android.text.style.ImageSpan(flag), video.length() + 1,
+        video.length() + 1 + codec.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    chip.setText(label);
   }
   void removeFrom(FrameLayout root) {
     root.removeView(view); root.removeView(floatingFormat);
