@@ -490,9 +490,13 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     updateBanner(); banner.floatingFormat.setVisibility(View.GONE); banner.view.setVisibility(View.VISIBLE); h.removeCallbacks(hide);
     if (!error) h.postDelayed(hide, 4000);
   }
+  boolean retryFailed() {
+    if (!error || destroyed || retrying || uris == null) return false;
+    tune(index); return true;
+  }
   void toggle() {
     if (mp == null) return;
-    if (error) { tune(index); return; }
+    if (error) { retryFailed(); return; }
     userPaused = mp.isPlaying();
     if (userPaused) mp.pause(); else if (ready) mp.play();
     showInfo();
@@ -520,10 +524,11 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_BUTTON_A:
         if (event.getRepeatCount() == 0) {
           if (live && !digits.isEmpty()) { h.removeCallbacks(commitDigits); commitDigits.run(); }
+          else if (live && error) { retryFailed(); }
           else if (live) showInfo(); else toggle();
         } return true;
       case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: if (event.getRepeatCount() == 0) toggle(); return true;
-      case KeyEvent.KEYCODE_MEDIA_PLAY: if (mp != null) { if (error) tune(index); else { userPaused = false; if (ready) mp.play(); showInfo(); }} return true;
+      case KeyEvent.KEYCODE_MEDIA_PLAY: if (error) { retryFailed(); } else if (mp != null) { { userPaused = false; if (ready) mp.play(); showInfo(); }} return true;
       case KeyEvent.KEYCODE_MEDIA_PAUSE: if (mp != null) { userPaused = true; mp.pause(); showInfo(); } return true;
       case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
         if (!live && mp != null) mp.setTime(mp.getTime() + 10000); showInfo(); return true;

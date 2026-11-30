@@ -35,7 +35,7 @@ public class DebugOverlayTest {
    c.prefs.stored=true;ok(DebugOverlay.enabled(c));
    c.prefs.stored=false;ok(!DebugOverlay.enabled(c));
    String nativeError="Error: server failed\u005cnVLC error and URL";
-   ok(DebugOverlay.status(true,true,nativeError,"").equals(nativeError));
+   ok(DebugOverlay.status(true,true,nativeError,"").equals(nativeError + " Press Play to retry."));
    ok(DebugOverlay.status(false,true,nativeError,"").equals("Unable to play. Press Play to retry."));
    ok(!DebugOverlay.status(false,true,nativeError,"").contains("\u005cn"));
    ok(DebugOverlay.status(false,false,"Playing (software decoder)","").isEmpty());

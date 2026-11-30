@@ -9,7 +9,7 @@ final class DebugOverlay {
   }
   static String status(boolean debug, boolean error, String text, String digits) {
     if (!digits.isEmpty()) return "Channel " + digits + "...";
-    if (debug) return text;
+    if (debug) return error && !text.contains("Press Play to retry") ? text + " Press Play to retry." : text;
     if (error) return "Unable to play. Press Play to retry.";
     if (text.startsWith("Playing")) return "";
     if (text.startsWith("Buffering")) {
