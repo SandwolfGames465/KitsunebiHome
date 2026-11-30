@@ -1,0 +1,4 @@
+<resources>
+  <bool name="menu_tile_enabled">false</bool>
+  <string name="menu_tile_label">Kitsunebi Menu</string>
+</resources>
