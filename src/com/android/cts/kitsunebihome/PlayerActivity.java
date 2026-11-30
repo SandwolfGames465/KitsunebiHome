@@ -881,6 +881,13 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
         new String[] {noCc ? "CC, unavailable, no captions available" : null, null, null}, noCc ? 1 : sel);
     h.removeCallbacks(menuHide); h.postDelayed(menuHide, 8000);
   }
+  private int menuBackKey;
+  void backMenu() {
+    if (menu != null && menu.open()) {
+      if (menuMode == 2 || menu.signalOpen()) { h.removeCallbacks(signalTick); showTop(0); }
+      else closeMenu();
+    }
+  }
   void closeMenu() {
     menuMode = 0; h.removeCallbacks(menuHide); h.removeCallbacks(signalTick);
     if (menu != null) menu.hide();
@@ -1003,6 +1010,16 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
   @Override public boolean dispatchKeyEvent(KeyEvent event) {
     LastInput.note(this, event); syncTouchButtons();
+    int backKey = event.getKeyCode();
+    if ((backKey == KeyEvent.KEYCODE_BACK || backKey == KeyEvent.KEYCODE_BUTTON_B || backKey == KeyEvent.KEYCODE_ESCAPE)
+        && ((menu != null && menu.open()) || menuBackKey != 0)) {
+      if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) menuBackKey = backKey;
+      if (event.getAction() == KeyEvent.ACTION_UP) {
+        boolean up = menuBackKey == backKey && !event.isCanceled(); menuBackKey = 0;
+        if (up) backMenu();
+      }
+      return true;
+    }
     if (blankTail.consume(event)) return true;
     if (ccKeyHeld && event.getKeyCode() == KeyEvent.KEYCODE_CAPTIONS && event.getAction() == KeyEvent.ACTION_UP) { ccKeyHeld = false; return true; }
     if (blank) { if (event.getAction() == KeyEvent.ACTION_DOWN) { blankTail.remember(event); unblank(); } return true; }
@@ -1075,7 +1092,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
           new android.window.OnBackInvokedCallback() { public void onBackInvoked() { player.onBackPressed(); }});
     }
   }
-  @Override public void onBackPressed() { hardExit(); }
+  @Override public void onBackPressed() { if (menu != null && menu.open()) backMenu(); else hardExit(); }
   void hardExit() { resetBannerTiming(); unblank(); RemoteControl.clearOwned(this); if (PlayerKill.kill(PlayerKill.sys(this))) return; finish(); }
   @Override public void onConfigurationChanged(Configuration config) {
     super.onConfigurationChanged(config);

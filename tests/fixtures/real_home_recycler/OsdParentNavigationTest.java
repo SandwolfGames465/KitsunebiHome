@@ -84,4 +84,76 @@ public class OsdParentNavigationTest {
    pair(top(),4);assertSame(libs,top());pair(libs,4);GlobalOsd.dismiss();
   }
  }
+ public static class BareMain extends MainActivity {
+  @Override public void select(String s) { cur=s; }
+  @Override void refreshTabs() {}
+ }
+ public static class BarePlayer extends PlayerActivity { @Override void initVlc() {} }
+ BareMain bareMain(){BareMain a=Robolectric.buildActivity(BareMain.class).get();a.sp=app.getSharedPreferences("k",0);a.tabs.clear();a.tabs.add("home");a.tabs.add("apps");return a;}
+ void fileCall(FilesPage files,String name,Class<?>[] types,Object... args) throws Exception {java.lang.reflect.Method m=FilesPage.class.getDeclaredMethod(name,types);m.setAccessible(true);m.invoke(files,args);}
+ void drainFiles() throws Exception {java.lang.reflect.Field io=FilesPage.class.getDeclaredField("IO");io.setAccessible(true);((java.util.concurrent.ExecutorService)io.get(null)).submit(new Runnable(){public void run(){}}).get();shadowOf(android.os.Looper.getMainLooper()).idle();}
+ @Test public void tabsAddAndMainLocalMenusActuallyReturn() {
+  for(boolean saw:new boolean[]{true,false}) {
+   ShadowSettings.setCanDrawOverlays(saw);app.getSharedPreferences("k",0).edit().putString("tabs","home,apps").putBoolean("tabsCustomized",true).commit();
+   global("tabs");OsdDialog tabs=top();row("Add tab");pair(top(),4);assertSame(tabs,top());row("Remove or reorder");OsdDialog manage=top();row("Apps");pair(top(),97);assertSame(manage,top());pair(manage,111);assertSame(tabs,top());pair(tabs,4);GlobalOsd.dismiss();
+   BareMain a=bareMain();a.tabMenu("apps");pair(top(),4);assertTrue(OsdDialog.OPEN.isEmpty());a.addTab();pair(top(),97);assertTrue(OsdDialog.OPEN.isEmpty());
+   android.content.pm.ApplicationInfo info=new android.content.pm.ApplicationInfo();info.packageName=app.getPackageName();info.nonLocalizedLabel="Fixture app";
+   a.itemMenu(info);OsdDialog item=top();row("Add to folder");OsdDialog folders=top();row("(new folder)");pair(top(),111);assertSame(folders,top());pair(folders,97);assertSame(item,top());pair(item,4);assertFalse(a.isFinishing());
+   a.removeMedia("video",0);pair(top(),4);a.dockMenu(info,0);pair(top(),97);
+  }
+ }
+ @Test public void wallpaperPlaylistAndExplicitAddSourceRoutes() {
+  for(boolean saw:new boolean[]{true,false}) {
+   ShadowSettings.setCanDrawOverlays(saw);BareMain a=bareMain();new LauncherWallpaper(a).menu();pair(top(),4);assertTrue(OsdDialog.OPEN.isEmpty());
+   global("live");OsdDialog live=top();row("Playlist slots");top().getButton(-2).performClick();assertSame(live,top());pair(live,4);GlobalOsd.dismiss();
+   for(String kind:LibrarySettings.KINDS) {a.addMedia(kind);assertNotNull(shadowOf(a).getNextStartedActivityForResult());shadowOf(app).getNextStartedActivity();assertTrue(OsdDialog.OPEN.isEmpty());}
+  }
+ }
+ @Test public void filesDestinationDepthConfirmAndNewFolder() throws Exception {
+  for(boolean saw:new boolean[]{true,false}) {
+   ShadowSettings.setCanDrawOverlays(saw);BareMain a=bareMain();FilesPage files=new FilesPage(a);
+   java.io.File dir=new java.io.File(android.os.Environment.getExternalStorageDirectory(),"navigation-fixture");dir.mkdirs();java.io.File child=new java.io.File(dir,"child");child.mkdirs();java.io.File src=new java.io.File(dir,"fixture.mp4");src.createNewFile();FileOps.Entry entry=new FileOps.Entry(src,false,0,0,false);
+   java.lang.reflect.Field folder=FilesPage.class.getDeclaredField("dir");folder.setAccessible(true);folder.set(files,dir);
+   fileCall(files,"newFolder",new Class<?>[]{});top().getButton(-2).performClick();assertTrue(OsdDialog.OPEN.isEmpty());
+   for(boolean move:new boolean[]{false,true}) {
+    fileCall(files,"menu",new Class<?>[]{FileOps.Entry.class},entry);OsdDialog root=top();row(move?"Move to":"Copy to");drainFiles();OsdDialog browser=top();row("\uD83D\uDCC1 child");drainFiles();OsdDialog nested=top();row("\u2714");OsdDialog confirm=top();pair(confirm,111);assertSame(nested,top());row("\u2714");top().getButton(-2).performClick();assertSame(nested,top());pair(nested,97);assertSame(browser,top());pair(browser,4);assertSame(root,top());pair(root,4);
+   }
+   files.detach();src.delete();child.delete();dir.delete();
+  }
+ }
+ @Test public void nullButtonsNavigateOnlyWhenDesignatedAndDismissListenerOnce() {
+  for(boolean saw:new boolean[]{true,false})for(String label:new String[]{"Done","Back","Close"}) {
+   ShadowSettings.setCanDrawOverlays(saw);final int[] count={0};
+   new OsdDialog.Builder(app).setTitle("Root").setItems(new String[]{"Child"},new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int w){new OsdDialog.Builder(app).setTitle("Child").setPositiveButton(label,null).show();}}).show();
+   OsdDialog root=top();row("Child");OsdDialog child=top();child.setOnDismissListener(new DialogInterface.OnDismissListener(){public void onDismiss(DialogInterface d){count[0]++;}});child.getButton(-1).performClick();shadowOf(android.os.Looper.getMainLooper()).idle();assertEquals(1,count[0]);
+   if(label.equals("Close"))assertTrue(OsdDialog.OPEN.isEmpty());else{assertSame(root,top());pair(root,4);}
+  }
+ }
+ @Test public void playerLocalSignalCaptionPickerAndTopBackNeverExitPlayer() {
+  for(boolean saw:new boolean[]{true,false}) {
+   ShadowSettings.setCanDrawOverlays(saw);
+   Intent intent=new Intent(app,BarePlayer.class).putExtra("uris",new String[]{"https://invalid.example/test"}).putExtra("titles",new String[]{"Fixture"});
+   org.robolectric.android.controller.ActivityController<BarePlayer> ctl=Robolectric.buildActivity(BarePlayer.class,intent).create().start().resume().visible();BarePlayer p=ctl.get();
+   try {
+    p.live=true;p.menu=new PlayerMenu(p,new FrameLayout(p));p.captions=new CaptionController(CaptionSettings.store(p));p.captions.attach(new CaptionController.Port(){public CaptionController.Track[] tracks(){return new CaptionController.Track[]{new CaptionController.Track(1,"One"),new CaptionController.Track(2,"Two")};}public int current(){return -1;}public boolean select(int id){return true;}});
+    for(int key:new int[]{4,97,111})for(int mode:new int[]{2,3}) {
+     p.showTop(0);if(mode==2)p.menuSelect();else {p.menu.move(1);p.menuSelect();}assertEquals(mode,p.menuMode);
+     p.dispatchKeyEvent(new KeyEvent(0,key));KeyEvent canceled=new KeyEvent(1,key);canceled=KeyEvent.changeFlags(canceled,KeyEvent.FLAG_CANCELED);p.dispatchKeyEvent(canceled);assertEquals(mode,p.menuMode);
+     p.dispatchKeyEvent(new KeyEvent(0,key));p.dispatchKeyEvent(new KeyEvent(0,0,0,key,2));assertEquals(mode,p.menuMode);p.dispatchKeyEvent(new KeyEvent(1,key));assertEquals(1,p.menuMode);assertTrue(p.menu.open());p.dispatchKeyEvent(new KeyEvent(1,key));assertTrue(p.menu.open());
+     p.dispatchKeyEvent(new KeyEvent(0,key));p.dispatchKeyEvent(new KeyEvent(1,key));assertFalse(p.menu.open());assertFalse(p.isFinishing());
+    }
+   } finally {PlayerActivity.current=null;ctl.pause().stop().destroy();}
+  }
+ }
+ @Test public void explicitFileCopyAndConflictAreStatusNotNewNavigationDialogs() throws Exception {
+  for(boolean saw:new boolean[]{true,false}) {
+   ShadowSettings.setCanDrawOverlays(saw);BareMain a=bareMain();FilesPage files=new FilesPage(a);
+   java.io.File dir=new java.io.File(android.os.Environment.getExternalStorageDirectory(),"nav-copy-fixture");dir.mkdirs();java.io.File dest=new java.io.File(dir,"dest");dest.mkdirs();java.io.File src=new java.io.File(dir,"sample.mp4");src.createNewFile();FileOps.Entry entry=new FileOps.Entry(src,false,0,0,false);
+   java.lang.reflect.Field f=FilesPage.class.getDeclaredField("dir");f.setAccessible(true);f.set(files,dir);
+   for(int n=0;n<2;n++) {
+    fileCall(files,"menu",new Class<?>[]{FileOps.Entry.class},entry);row("Copy to");drainFiles();row("\uD83D\uDCC1 dest");drainFiles();row("\u2714");top().getButton(-1).performClick();assertTrue(OsdDialog.OPEN.isEmpty());drainFiles();drainFiles();assertTrue(OsdDialog.OPEN.isEmpty());assertTrue(src.exists());assertTrue(new java.io.File(dest,src.getName()).exists());
+   }
+   files.detach();new java.io.File(dest,src.getName()).delete();dest.delete();src.delete();dir.delete();
+  }
+ }
 }
