@@ -102,9 +102,11 @@ public class SharedClockTest extends StatusIpRobolectricTest {
     long now=System.currentTimeMillis();LiveData.Prog current=new LiveData.Prog();current.start=now-60000;current.stop=now+600000;current.title="Now";
     LiveData.Prog next=new LiveData.Prog();next.start=current.stop;next.stop=next.start+3600000;next.title="Next";
     LiveData.progs.put(ch.id,Arrays.asList(current,next));
-    final GuidePager guide=(GuidePager)LiveGuide.grid(a,new PageRecord("livetv",1),new Runnable[]{new Runnable(){public void run(){}}},Arrays.asList(ch));
-    a.content.removeAllViews();a.content.addView(guide,new LinearLayout.LayoutParams(-1,-1));layout();drain();assertTrue(guide.isAttachedToWindow());
-    View focus=guide.channelCells.get(0);focus.setFocusableInTouchMode(true);assertTrue(focus.requestFocus());
+    final PageRecord record=new PageRecord("livetv",1);record.active=true;
+    final View guideRoot=LiveGuide.grid(a,record,new Runnable[]{new Runnable(){public void run(){}}},Arrays.asList(ch));
+    final GuidePager guide=record.guidePager;
+    a.content.removeAllViews();a.content.addView(guideRoot,new LinearLayout.LayoutParams(-1,-1));layout();drain();assertTrue(guide.isAttachedToWindow());
+    View focus=guide.holder(0).channel;focus.setFocusableInTouchMode(true);assertTrue(focus.requestFocus());
     long slot=GuideTimeline.floorSlot(now);
     TextView header=(TextView)find(guide,ClockFormat.time(a,slot));assertNotNull(header);
     for(int event=0;event<4;event++){
@@ -117,11 +119,11 @@ public class SharedClockTest extends StatusIpRobolectricTest {
       }
       if(event==3)assertTrue(ClockFormat.set(a,1));
       drain();assertEquals(ClockFormat.time(a,slot),header.getText().toString());assertNotEquals(previous,header.getText().toString());
-      assertSame("text refresh must not rebuild mounted guide",a.content,guide.getParent());assertSame("focus event "+event,focus,guide.findFocus());
+      assertSame("text refresh must not rebuild mounted guide",a.content,guideRoot.getParent());assertSame("focus event "+event,focus,guide.findFocus());
       focus.performClick();Intent tune=Shadows.shadowOf(a).getNextStartedActivity();assertNotNull(tune);
       assertTrue(tune.getStringArrayExtra("subs")[0].contains(ClockFormat.time(a,next.start)));assertTrue(focus.requestFocus());
     }
-    a.content.removeView(guide);
+    a.content.removeView(guideRoot);
   }
   @Test public void visibleBannerSecondsTickWithCornerOffKeepsTuneAndManualHideDeadlines(){
     setup(true);choose(8);
@@ -166,6 +168,7 @@ public class SharedClockTest extends StatusIpRobolectricTest {
         assertTrue(LiveData.nowNextText(player,ch.id).contains(ClockFormat.time(player,next.start)));
         corner.start();assertEquals(ClockFormat.time(player,System.currentTimeMillis()),corner.clock.getText().toString());
         View guide=LiveGuide.grid(a,new PageRecord("live",1),new Runnable[]{new Runnable(){public void run(){}}},Collections.<LiveData.Channel>emptyList());
+        a.content.removeAllViews();a.content.addView(guide,new LinearLayout.LayoutParams(-1,-1));layout();drain();
         assertNotNull("guide header "+n,find(guide,ClockFormat.time(a,GuideTimeline.floorSlot(System.currentTimeMillis()))));
       }
       player.onResume();assertTrue(corner.started);player.onPause();assertFalse(corner.started);assertNull(corner.events);

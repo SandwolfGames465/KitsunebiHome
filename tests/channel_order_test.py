@@ -76,7 +76,8 @@ controls=(s/'LauncherControls.java').read_text()
 assert 'ChannelOrder.show(a, null)' in controls
 guide=(s/'LiveGuide.java').read_text()
 assert 'SORTER.submit(new Runnable()' in guide
-assert guide.index('ChannelOrder.attempt(')<guide.index('channels.size() > MAX_ROWS')
+assert guide.index('ChannelOrder.attempt(')<guide.index('body.addView(grid(')
+assert 'MAX_ROWS' not in guide and 'subList(0, 150)' not in guide
 assert 'generation != renderGeneration[0]' in guide
 assert 'Using default channel order.' in guide
 print("Persisted settings, worker sort, stale-result gate and safe playlist fallback verified")

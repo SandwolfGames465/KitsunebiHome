@@ -1,0 +1,28 @@
+Finite guide and last-tuned-channel verification. Not Android TV hardware or performance proof.
+GuideRecyclerTest has 13 actual production-view tests on each of API 28/34 (26 total).
+420 model channels, viewport-only holders, no 150 cap, collision-safe exact stable ids,
+duplicate/missing id rejection, canonical numbers, all three actual sorting modes,
+all/slot/favorites filters and absent-only fallback. Real RecyclerView D-pad focusSearch
+crosses 150 and 300 continuously in both directions. Real MotionEvents exercise vertical
+touch scrolling/cancel pending restoration; large scroll and reverse reach both ends.
+Channel/page keys own DOWN and UP, canceled UP is ignored, top/bottom clamp, existing
+learned/service routing source checks retained. Recycled click Intent identifies exact row.
+Shared time axis survives recycling and programme focus, header and now-line coordinates
+match, same 32dp header, 64dp channel plus two physical margin pixels, 170dp channel
+column, 12 half-hour cells. No new visible controls or whole-row-view retention.
+Fresh disk persistence uses bounded id, unique temp, fsync, atomic rename, no cached
+SharedPreferences. A separate API28 JVM writes, then another fresh JVM reads the same
+actual production LiveData file. Invalid/oversized files and duplicate tune ids fail closed.
+Return focus is tested after layout, initial and mounted-new-id, same-id user navigation,
+generation changes, deactivation, deliberate header move and offscreen gates. Detached
+clock observers are removed, clock callbacks do not restore focus. SharedClockTest retains
+all 42 API28/34 checks for mounted header identity, clock/timezone/locale/style updates,
+captured Next strings and player/banner hide deadlines. Its adapter fixture is now mounted
+and laid out, rather than assuming eager child creation in an unattached ScrollView.
+Existing guide_focus pure policy37, channel_order871, staged loader46, loading text104,
+timeline17, remote handoff36, logo resource500, settings cleanup continue to pass.
+guide_paging_test replaced obsolete ScrollView-only doubles with selected actual
+RecyclerView runtime methods, retaining key mappings, pairing, lifecycle and edge checks.
+SDK36 compile used detached tracked-source validation tree plus this exact guide patch,
+excluding the original incomplete/uncommitted AutoReboot files. Main reboot file hashes
+still match the externally backed-up preintegration originals. No APK/full suite/release.

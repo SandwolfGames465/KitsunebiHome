@@ -33,6 +33,38 @@ public class LiveData {
   static int configuration;
 
 
+  /** Fresh disk state shared with :player, independent of Android's per-process preference cache. */
+  static String lastTuned(Context c) {
+    File f = new File(c.getFilesDir(), "live_last_channel");
+    if (f.length() > 1026) return "";
+    try (DataInputStream in = new DataInputStream(new FileInputStream(f))) {
+      String id = in.readUTF();
+      return in.read() == -1 && id.length() <= 256 ? id : "";
+    } catch (IOException | RuntimeException ignored) { return ""; }
+  }
+
+  static void rememberTuned(Context c, Channel[] channels, int index) {
+    if (channels == null || index < 0 || index >= channels.length || channels[index] == null) return;
+    String id = channels[index].id; int count = 0;
+    for (Channel ch : channels) if (ch != null && id != null && id.equals(ch.id)) count++;
+    if (count == 1) rememberTuned(c, id);
+  }
+
+  /** Single player writer; same atomic temporary-file replacement as the guide cache. */
+  static void rememberTuned(Context c, String id) {
+    if (id == null || id.isEmpty() || id.length() > 256 || id.equals(lastTuned(c))) return;
+    File temp = null;
+    try {
+      temp = File.createTempFile("live_last_channel", ".tmp", c.getFilesDir());
+      try (FileOutputStream out = new FileOutputStream(temp); DataOutputStream data = new DataOutputStream(out)) {
+        data.writeUTF(id); data.flush(); out.getFD().sync();
+      }
+      if (!temp.renameTo(new File(c.getFilesDir(), "live_last_channel"))) throw new IOException("Channel state rename failed");
+    } catch (IOException | RuntimeException ignored) {
+      // A failed write must not destroy the previous valid channel.
+    } finally { if (temp != null && temp.exists()) temp.delete(); }
+  }
+
   static SharedPreferences sp(Context c) { return c.getSharedPreferences("k", 0); }
   public static String m3u(Context c, int i) { return sp(c).getString("live_m3u_" + i, ""); }
   public static String epg(Context c, int i) { return sp(c).getString("live_epg_" + i, ""); }

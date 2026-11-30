@@ -27,6 +27,16 @@ final class PageRecord {
   TextView dataTv;
   DataWidgetIp dataIp;
   GuidePager guidePager;
+  Runnable guideReturn;
+  String guideLastTuned = "";
+  private final java.util.Map<String,Long> guideIds = new java.util.HashMap<String,Long>();
+  private long nextGuideId = 1;
+  long guideStableId(String exactId) {
+    if (exactId == null) return nextGuideId++;
+    Long existing = guideIds.get(exactId);
+    if (existing != null) return existing;
+    long id = nextGuideId++; guideIds.put(exactId, id); return id;
+  }
   FilesPage filesPage;
   Runnable dataTick;
   boolean wantsTick;
@@ -53,6 +63,7 @@ final class PageRecord {
     active = true;
     if (wantsTick) a.startTick(this);
     if (dataIp != null) dataIp.start();
+    if (guideReturn != null) guideReturn.run();
     List<Runnable> run = new ArrayList<Runnable>(activateTasks); activateTasks.clear();
     for (Runnable r : run) r.run();
   }
@@ -60,6 +71,7 @@ final class PageRecord {
   /** Visible to hidden: stops only this record's tick. Nothing else is touched. */
   void deactivate(MainActivity a) {
     if (!active) return;
+    if (guidePager != null) guidePager.cancelPending();
     active = false;
     if ("livetv".equals(id)) GuideFocus.disarmAny();
     a.stopTick(this);
@@ -78,6 +90,6 @@ final class PageRecord {
     if (dataIp != null) dataIp.stop(); dataIp=null;
     activateTasks.clear(); latest.clear();
     favGrid = null; dockRow1 = null; dockRow2 = null; dockAnimator = null; dockAvoidance = null; dataTv = null;
-    guidePager = null; filesPage = null; dataTick = null; pendingSort = null;
+    guideIds.clear(); guideReturn = null; guidePager = null; filesPage = null; dataTick = null; pendingSort = null;
   }
 }

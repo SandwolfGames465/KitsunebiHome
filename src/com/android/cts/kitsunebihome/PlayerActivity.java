@@ -528,7 +528,9 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       }});
       setStatus(software ? "Tuning... (software decoder)" : "Tuning...", false); showInfo();
       Log.i(TAG, "Tune index=" + index + " scheme=" + scheme + " decoder=" + (software ? "software" : "automatic") + " userAgent=" + !request.userAgent.isEmpty() + " referrer=" + !request.referrer.isEmpty());
-      mp.play(); h.postDelayed(watchdog, 30000);
+      mp.play();
+      if (live) LiveData.rememberTuned(this, channels, index);
+      h.postDelayed(watchdog, 30000);
     } catch (Exception ex) {
       pendingTune = false; setStatus("Error: " + ex.getClass().getSimpleName() + ". Check the stream or media permission.", true);
       Log.e(TAG, "Could not open media (" + ex.getClass().getSimpleName() + ")");

@@ -64,6 +64,6 @@ with tempfile.TemporaryDirectory() as d:
  subprocess.run(["java","-cp",d,"com.android.cts.kitsunebihome.GuideFocusTest"],check=True)
 g=(src/"LiveGuide.java").read_text()
 for needle in ["captureFocus(a, rec, body);","restoreFocus(a, rec, root, body, bar, generation, renderGeneration, channels);","a.hasWindowFocus()","a.getCurrentFocus()","GuideFocus.autoFallback(body)","GuideFocus.disarm(body)","onViewDetachedFromWindow","GuideFocus.mayRestore","setOnFocusChangeListener","DebugOverlay.guideLoading"]:
-  assert needle in g, needle
+  assert needle in (g+(src/"GuideRows.java").read_text()), needle
 assert "root.findFocus()" not in g
 print("LiveGuide wiring verified, load barrier retained")
