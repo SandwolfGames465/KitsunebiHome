@@ -7,16 +7,17 @@ import tempfile
 import unittest
 
 REPO = Path(__file__).resolve().parents[1]
-DEXLIB = Path(os.environ.get("DEXLIB_JAR", str(Path.home() / "bin/baksmali-2.5.2.jar")))
+_dl = REPO / "tools/dexlib"
+DEXLIB = Path(os.pathsep.join(str(p) for p in sorted(_dl.glob("*.jar")))) if not os.environ.get("DEXLIB_JAR") else Path(os.environ["DEXLIB_JAR"])
 APK = Path(os.environ.get("KITSUNEBI_APK", str(REPO / "out/KitsunebiHome.apk")))
-SDK = REPO / "sdk/android-36/android.jar"
-R8 = Path(os.environ.get("R8_JAR", "/home/kit/katlog/tools/r8.jar"))
+SDK = Path(os.environ.get("ANDROID_JAR", str(REPO / "sdk/android-36/android.jar")))
+R8 = Path(os.environ.get("R8_JAR", str(REPO / "tools/r8.jar")))
 
 
 class DexClosure(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        for file in (DEXLIB, APK, SDK, R8):
+        for file in (APK, SDK, R8, *[Path(p) for p in str(DEXLIB).split(os.pathsep)]):
             if not file.is_file():
                 raise RuntimeError("DEX audit prerequisite unavailable: " + str(file))
         cls.temp = tempfile.TemporaryDirectory(prefix="dex-audit-")

@@ -8,6 +8,7 @@ on:
         required: false
         type: string
 
+# Least privilege: read-only by default; the single job needs contents:write only to create a release, and runs only on manual dispatch.
 permissions:
   contents: read
 
@@ -39,7 +40,7 @@ jobs:
 
       - name: Install Android SDK 36, build tools and NDK r25c
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || test $? -eq 141
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;$BUILD_TOOLS_VERSION" "ndk;$NDK_VERSION" >/dev/null
           echo "ANDROID_JAR=$ANDROID_HOME/platforms/android-36/android.jar" >> "$GITHUB_ENV"
           echo "BUILD_TOOLS=$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION" >> "$GITHUB_ENV"
@@ -47,7 +48,7 @@ jobs:
           echo "$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION" >> "$GITHUB_PATH"
 
       - name: Fetch pinned build tools
-        run: sh tools/bootstrap-r8.sh
+        run: sh tools/bootstrap-r8.sh && sh tools/bootstrap-dexlib.sh
 
       - name: Write signing keystore
         env:
@@ -63,8 +64,6 @@ jobs:
           KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASS: ${{ secrets.KEY_PASSWORD }}
           PUBLISH_APK: "0"
-          # The DEX reference audit needs a local dexlib2 jar that CI does not have yet.
-          SKIP_DEX_AUDIT: "1"
         run: |
           sh build.sh
           apksigner verify --print-certs out/KitsunebiHome.apk | grep 'SHA-256'

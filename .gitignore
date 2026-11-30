@@ -17,3 +17,4 @@ __pycache__/
 *.pyc
 *.bundle
 tools/r8.jar
+tools/dexlib/

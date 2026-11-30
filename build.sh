@@ -3,11 +3,14 @@ set -e
 cd "$(dirname "$0")"
 SDK=${ANDROID_JAR:-$PWD/sdk/android-36/android.jar}
 BT=${BUILD_TOOLS:-/usr/lib/android-sdk/build-tools/debian}
-R8_JAR=${R8_JAR:-/home/kit/katlog/tools/r8.jar}
+R8_JAR=${R8_JAR:-$PWD/tools/r8.jar}
+export ANDROID_JAR=$SDK R8_JAR
 AAPT2=./tools/aapt2
 [ -x "$AAPT2" ] || sh tools/bootstrap-aapt2.sh
 sh tools/bootstrap-androidx-runtime.sh
 sh tools/bootstrap-vlc.sh
+sh tools/bootstrap-r8.sh
+sh tools/bootstrap-dexlib.sh
 sh tools/bootstrap-adb-runtime.sh
 python3 tools/verify-audio-normalization.py
 rm -rf out; mkdir -p out/cls out/dex out/gen
@@ -45,7 +48,7 @@ KEY_PASS=${KEY_PASS:-$KS_PASS}
 export KS_PASS KEY_PASS
 apksigner sign --ks "$KS_FILE" --ks-alias "$KS_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out out/KitsunebiHome.apk out/a.apk
 # Audit the actual signed DEX before any delivery path is updated.
-if [ "${SKIP_DEX_AUDIT:-0}" = 1 ]; then echo "DEX reference audit SKIPPED (SKIP_DEX_AUDIT=1)"; else python3 tests/dex_reference_test.py; fi
+python3 tests/dex_reference_test.py
 python3 tests/vlc_resources_test.py
 if [ "${PUBLISH_APK:-1}" = 1 ]; then
   mkdir -p /files 2>/dev/null; cp out/KitsunebiHome.apk /files/KitsunebiHome.apk
