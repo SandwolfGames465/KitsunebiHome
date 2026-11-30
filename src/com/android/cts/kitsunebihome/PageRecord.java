@@ -25,6 +25,7 @@ final class PageRecord {
   ValueAnimator dockAnimator;
   View dockAvoidance;
   TextView dataTv;
+  DataWidgetIp dataIp;
   GuidePager guidePager;
   FilesPage filesPage;
   Runnable dataTick;
@@ -51,6 +52,7 @@ final class PageRecord {
     if (destroyed || active) return;
     active = true;
     if (wantsTick) a.startTick(this);
+    if (dataIp != null) dataIp.start();
     List<Runnable> run = new ArrayList<Runnable>(activateTasks); activateTasks.clear();
     for (Runnable r : run) r.run();
   }
@@ -61,6 +63,7 @@ final class PageRecord {
     active = false;
     if ("livetv".equals(id)) GuideFocus.disarmAny();
     a.stopTick(this);
+    if (dataIp != null) dataIp.stop();
   }
 
   /** Final teardown of only what this record owns. Never touches another record. Idempotent. */
@@ -72,6 +75,7 @@ final class PageRecord {
     if (dockAnimator != null) dockAnimator.cancel();
     if (pendingSort != null) pendingSort.cancel(true);
     a.stopTick(this);
+    if (dataIp != null) dataIp.stop(); dataIp=null;
     activateTasks.clear(); latest.clear();
     favGrid = null; dockRow1 = null; dockRow2 = null; dockAnimator = null; dockAvoidance = null; dataTv = null;
     guidePager = null; filesPage = null; dataTick = null; pendingSort = null;

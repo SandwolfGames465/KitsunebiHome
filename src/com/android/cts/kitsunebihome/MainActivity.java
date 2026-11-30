@@ -22,6 +22,8 @@ public class MainActivity extends Activity {
   SharedPreferences sp;
   LinearLayout root, tabRow, content, hint;
   StatusIp statusIp;
+  boolean windowStarted;
+  PublicIpLookup widgetIpLookup = PublicIpLookup.SHARED;
   TabPager pager; PageRecord incoming; HorizontalScrollView tabScroll;
   String cur = "home";
   GuidePager guidePager;
@@ -975,18 +977,31 @@ public class MainActivity extends Activity {
   View dataWidget() {
     final PageRecord r = owner();
     if (sp.getBoolean("dataHidden", false)) { r.dataTv = null; return new View(this); }
-    final TextView tv = new TextView(this); r.dataTv = tv; tv.setTextSize(land ? 18 : 15); tv.setPadding(dp(14), dp(10), dp(14), dp(10));
-    tv.setSingleLine(false); tv.setMaxLines(3); tv.setTextColor(0xffffffff); shadow(tv); tv.setBackground(rr(0x88000000, 8)); tv.setText("Data usage: starting...");
-    tv.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { dataMenu(); return true; }});
+    LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(14),dp(10),dp(14),dp(10));box.setBackground(rr(0x88000000,8));
+    final TextView tv = new TextView(this); r.dataTv = tv; tv.setTextSize(land ? 18 : 15);
+    tv.setSingleLine(false); tv.setMaxLines(3); tv.setTextColor(0xffffffff); shadow(tv); tv.setText("Data usage: starting...");
+    box.addView(tv,new LinearLayout.LayoutParams(-1,-2));
+    TextView ip = new TextView(this);ip.setTextSize(land ? 18 : 15);ip.setTextColor(0xffffffff);shadow(ip);ip.setSingleLine(true);ip.setVisibility(View.GONE);box.addView(ip,new LinearLayout.LayoutParams(-1,-2));
+    r.dataIp = new DataWidgetIp(this,r,ip);
+    View.OnLongClickListener hold = new View.OnLongClickListener() { public boolean onLongClick(View v) { dataMenu(); return true; }};
+    box.setOnLongClickListener(hold);tv.setOnLongClickListener(hold);ip.setOnLongClickListener(hold);
     r.lastBytes = TrafficStats.getTotalRxBytes() + TrafficStats.getTotalTxBytes(); r.lastT = SystemClock.elapsedRealtime(); r.interval = 3000;
     r.wantsTick = true; if (r.active) startTick(r);
-    return tv;
+    if(r.active)r.dataIp.start();
+    return box;
+  }
+  void dataIpPick() {
+    if(!DataWidgetIp.offered(this))return;
+    new OsdDialog.Builder(this).setTitle("Show IP").setMessage(DataWidgetIp.NOTE).setSingleChoiceItems(DataWidgetIp.CHOICES,sp.getInt(DataWidgetIp.KEY,0),new DialogInterface.OnClickListener(){public void onClick(DialogInterface d,int mode){
+      sp.edit().putInt(DataWidgetIp.KEY,mode).apply();d.dismiss();if(page!=null && page.dataIp!=null)page.dataIp.refresh();
+    }}).setNegativeButton("Cancel",null).show();
   }
   void dataMenu() {
-    new OsdDialog.Builder(this).setTitle("Data usage").setItems(new String[]{"Hide", "Period...", "Set billing cycle day..."}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+    new OsdDialog.Builder(this).setTitle("Data usage").setItems(DataWidgetIp.offered(this) ? new String[]{"Hide", "Period...", "Set billing cycle day...", "Show IP"} : new String[]{"Hide", "Period...", "Set billing cycle day..."}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       if (w == 0) { sp.edit().putBoolean("dataHidden", true).apply(); select(cur); }
       if (w == 1) dataModePick();
       if (w == 2) cycleDayPick();
+      if (w == 3) dataIpPick();
     }}).show();
   }
   void dataModePick() {
@@ -1119,8 +1134,8 @@ public class MainActivity extends Activity {
   @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) { if (rq == 10) { askedPhone = false; return; }
     if (rq == 9) { ensureDirs(); select(cur); return; }
     if ((rq == 7 || rq == 8) && (cur.equals("recommendations") || cur.equals("video") || cur.equals("music") || cur.equals("audiobooks") || cur.equals("books"))) select(cur); }
-  @Override protected void onStart() { super.onStart(); if (statusIp != null) statusIp.start(); registerRemoved(); try { host.startListening(); } catch (Exception e) {} }
-  @Override protected void onStop() { if (statusIp != null) statusIp.stop(); super.onStop(); try { host.stopListening(); } catch (Exception e) {} stopTick(); }
+  @Override protected void onStart() { super.onStart(); windowStarted=true; if (statusIp != null) statusIp.start(); if(page!=null && page.dataIp!=null)page.dataIp.start(); registerRemoved(); try { host.startListening(); } catch (Exception e) {} }
+  @Override protected void onStop() { windowStarted=false; if(page!=null && page.dataIp!=null)page.dataIp.stop(); if (statusIp != null) statusIp.stop(); super.onStop(); try { host.stopListening(); } catch (Exception e) {} stopTick(); }
   @Override protected void onPause() { if (foreground == this) foreground = null; super.onPause(); }
   @Override protected void onDestroy() {
     if (statusIp != null) statusIp.stop();

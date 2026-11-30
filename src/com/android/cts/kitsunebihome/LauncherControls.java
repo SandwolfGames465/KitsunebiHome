@@ -197,11 +197,11 @@ final class LauncherControls {
 
   private static void data(final MainActivity a) {
     final boolean hidden = a.sp.getBoolean("dataHidden", false);
-    new OsdDialog.Builder(a).setTitle("Data usage widget").setItems(new String[]{
-      hidden ? "Restore data widget" : "Hide data widget", "Period", "Billing cycle day"
-    }, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+    new OsdDialog.Builder(a).setTitle("Data usage widget").setItems(DataWidgetIp.offered(a) ? new String[]{
+      hidden ? "Restore data widget" : "Hide data widget", "Period", "Billing cycle day", "Show IP"
+    } : new String[]{hidden ? "Restore data widget" : "Hide data widget", "Period", "Billing cycle day"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       if (w == 0) { a.sp.edit().putBoolean("dataHidden", !hidden).apply(); a.select(a.cur); }
-      if (w == 1) a.dataModePick(); if (w == 2) a.cycleDayPick();
+      if (w == 1) a.dataModePick(); if (w == 2) a.cycleDayPick(); if(w==3)a.dataIpPick();
     }}).setNegativeButton("Cancel", null).show();
   }
 
