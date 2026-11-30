@@ -87,7 +87,9 @@ public class HealthJobTest {
     h.createContext("/", new HttpHandler() { public void handle(HttpExchange x) throws IOException { hits.incrementAndGet(); String p = x.getRequestURI().getPath(); byte[] b; String t = "application/vnd.apple.mpegurl";
       if (p.equals("/master.m3u8")) b = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000\nv.m3u8\n".getBytes();
       else if (p.equals("/v.m3u8")) b = (slow ? "#EXTM3U\n#EXTINF:2.0,\nd.ts\n#EXTINF:2.0,\nd.ts\n" : "#EXTM3U\n#EXTINF:2.0,\ns.ts\n#EXTINF:2.0,\ns.ts\n").getBytes();
-      else if (p.equals("/d.ts") && slow) { x.sendResponseHeaders(200, 400000); try { OutputStream o = x.getResponseBody(); for (int i = 0; i < 400; i++) { if (!slow) break; o.write(new byte[1000]); o.flush(); drips.incrementAndGet(); Thread.sleep(100); } } catch (Exception ignored) {} x.close(); return; }
+      // OpenJDK keep-alive cleanup may drain this intentionally unfinished body while holding
+      // MeteredStream lock, blocking concurrent disconnect. Test cancellation, not JDK pooling.
+      else if (p.equals("/d.ts") && slow) { x.getResponseHeaders().add("Connection", "close"); x.sendResponseHeaders(200, 400000); try { OutputStream o = x.getResponseBody(); for (int i = 0; i < 400; i++) { if (!slow) break; o.write(new byte[1000]); o.flush(); drips.incrementAndGet(); Thread.sleep(100); } } catch (Exception ignored) {} x.close(); return; }
       else { t = "video/mp2t"; b = new byte[100000]; }
       x.getResponseHeaders().add("Content-Type", t); x.sendResponseHeaders(200, b.length); try { x.getResponseBody().write(b); } catch (IOException ignored) {} x.close(); } });
     h.setExecutor(java.util.concurrent.Executors.newCachedThreadPool()); h.start();
