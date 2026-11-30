@@ -112,7 +112,7 @@ class MediaPage {
               for (String[] x : g.getValue()) { us.add(x[0]); ts.add(strip(x[1])); }
               for (int i = 0; i < us.size(); i++) {
                 final int ix = i; TextView t = row(a, ts.get(i), 0xffffffff, a.land ? 18 : 15, 0x88000000);
-                t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { play(a, us, ts, ix); }});
+                t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { play(a, us, ts, ix, true); }});
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = a.dp(4); lp.leftMargin = a.dp(8); l.addView(t, lp);
               }
             }
@@ -122,8 +122,13 @@ class MediaPage {
     }}).start();
     return sc;
   }
-  static void play(MainActivity a, List<String> us, List<String> ts, int ix) {
-    Intent in = new Intent(a, PlayerActivity.class); in.putExtra("uris", us.toArray(new String[0])); in.putExtra("titles", ts.toArray(new String[0])); in.putExtra("index", ix); a.startActivity(in);
+  static void play(MainActivity a, List<String> us, List<String> ts, int ix) { play(a, us, ts, ix, false); }
+  static void play(MainActivity a, List<String> us, List<String> ts, int ix, boolean music) {
+    a.startActivity(playbackIntent(a, us, ts, ix, music));
+  }
+  static Intent playbackIntent(Context context, List<String> uris, List<String> titles, int index, boolean music) {
+    return new Intent(context, PlayerActivity.class).putExtra("uris", uris.toArray(new String[0]))
+      .putExtra("titles", titles.toArray(new String[0])).putExtra("index", index).putExtra("music", music);
   }
 
   static final String ROOT = "/sdcard/Kitsunebi/";

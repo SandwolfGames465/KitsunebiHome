@@ -123,7 +123,7 @@ class FilesPage extends LinearLayout {
         a.startActivity(new Intent(a, PhotoActivity.class).setData(Uri.fromFile(c))); return;
       }
       if (mime.equals("video/*") || mime.equals("audio/*")) {
-        Intent in = new Intent(a, PlayerActivity.class); in.putExtra("uris", new String[]{Uri.fromFile(c).toString()}); in.putExtra("titles", new String[]{MediaPage.strip(f.getName())}); in.putExtra("index", 0); a.startActivity(in); return;
+        Intent in = new Intent(a, PlayerActivity.class); in.putExtra("uris", new String[]{Uri.fromFile(c).toString()}); in.putExtra("titles", new String[]{MediaPage.strip(f.getName())}); in.putExtra("index", 0); in.putExtra("music", mime.equals("audio/*")); a.startActivity(in); return;
       }
       if (mime.equals("application/vnd.android.package-archive") && Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) {
         new OsdDialog.Builder(a).setTitle("Install unknown apps").setMessage("Allow Kitsunebi Home to ask the installer to open APK files? Nothing installs without your confirmation.")

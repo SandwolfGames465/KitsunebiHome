@@ -23,6 +23,8 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   final Handler h = new Handler(Looper.getMainLooper());
   LibVLC vlc; MediaPlayer mp; ParcelFileDescriptor pfd;
   FrameLayout root; SurfaceView video; PlayerSurfaces surfaces; PlayerBanner banner;
+  MusicChannel musicChannel; boolean music;
+  String trackTitle="", trackArtist="", trackAlbum="", trackArt="";
   PlayerTransport transport;
   LiveClock cornerClock;
   FrameLayout top; boolean ccKeyHeld; CaptionController captions; PlayerMenu menu; View blackout; boolean blank, touchSwallow;
@@ -292,6 +294,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (!active || destroyed) return;
     if (banner.view.getVisibility() == View.VISIBLE) updateBanner(); else updateFormatBadge();
     bufferTick();
+    if (music) refreshTrack();
     if (transport != null && transport.view.getVisibility() == View.VISIBLE) transport.refresh();
     h.postDelayed(this, 1000);
   }};
@@ -331,6 +334,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     uris = getIntent().getStringArrayExtra("uris"); titles = getIntent().getStringArrayExtra("titles");
     subs = getIntent().getStringArrayExtra("subs"); live = getIntent().getBooleanExtra("live", false);
+    music = !live && getIntent().getBooleanExtra("music", false);
     index = getIntent().getIntExtra("index", 0);
     Uri data = getIntent().getData();
     if (uris == null && data != null && !"kitsunebi".equals(data.getScheme())) {
@@ -341,6 +345,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       LiveData.Channel ch = LiveData.byId(data.getLastPathSegment());
       if (ch != null) { uris = new String[]{ch.url}; titles = new String[]{ch.name}; live = true; }
     }
+    music = music && !live;
     if (uris == null || uris.length == 0) { finish(); return; }
     index = Math.max(0, Math.min(index, uris.length - 1));
     channels = new LiveData.Channel[uris.length]; numbers = new String[uris.length];
@@ -368,6 +373,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       netOverlay.setOnRetry(new Runnable() { public void run() { if (netMonitor != null) netMonitor.retry(); }});
       netMonitor = new LiveNetworkMonitor(this, h, new LiveNetworkMonitor.Listener() { public void onState(NetworkLossPolicy.Action a) { onNetwork(a); } });
     }
+    if (music) musicChannel = new MusicChannel(this, root);
     if (!live) createTransport();
     captions = new CaptionController(CaptionSettings.store(this));
     captions.attach(capsPort());
@@ -489,6 +495,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   void startMedia() {
     if (!ready || !active || mp == null || destroyed || netDown) { pendingTune = true; return; }
     final int token = ++generation; retrying = true;
+    if (music) { trackTitle = titles != null && index < titles.length ? titles[index] : "Unknown track"; trackArtist = trackAlbum = trackArt = ""; if (musicChannel != null) musicChannel.update(trackTitle, "", "", ""); }
     streamFormat = new StreamFormat(); h.removeCallbacks(hideFormat); hideFormat.run();
     if (banner != null) { banner.setLive(live); banner.setFormat(streamFormat.video(), ""); }
     if (live) { resetBufferState(); startHold(); liveBuffer.restarting(); acq.reset(SystemClock.elapsedRealtime(), SystemClock.elapsedRealtime()); }
@@ -759,7 +766,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (width <= 0 || height <= 0) return;
     double ratio = width * (sarNum > 0 && sarDen > 0 ? (double) sarNum / sarDen : 1.0) / height;
     videoRatio = rotated ? 1.0 / ratio : ratio; resizeVideo();
-    if (!fixedTV && Math.abs(videoRatio - 1.0) > 0.005) {
+    if (!music && !fixedTV && Math.abs(videoRatio - 1.0) > 0.005) {
       int orientation = PlaybackRequest.portrait(width, height, sarNum, sarDen, rotated)
           ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
       if (getRequestedOrientation() != orientation) {
@@ -994,6 +1001,21 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (banner == null) return;
     banner.setTouchButtons(live && "touch".equals(LastInput.kind(this)));
   }
+  void refreshTrack() {
+    if (!music || destroyed || pendingTune || mp == null || mp.isReleased()) return;
+    IMedia media = null;
+    try {
+      media = mp.getMedia();
+      if (media != null) {
+        String t = MusicChannel.clean(media.getMeta(IMedia.Meta.Title));
+        trackTitle = t.isEmpty() ? (titles != null && index < titles.length ? titles[index] : "Unknown track") : t;
+        trackArtist = MusicChannel.clean(media.getMeta(IMedia.Meta.Artist));
+        trackAlbum = MusicChannel.clean(media.getMeta(IMedia.Meta.Album));
+        trackArt = MusicChannel.clean(media.getMeta(IMedia.Meta.ArtworkURL));
+      }
+    } catch (RuntimeException ignored) {} finally { if (media != null) media.release(); }
+    if (musicChannel != null) musicChannel.update(trackTitle, trackArtist, trackAlbum, trackArt);
+  }
   void createTransport() {
     transport = new PlayerTransport(this, root, new PlayerTransport.Port() {
       boolean usable() { return mp != null && !destroyed && !mp.isReleased() && !pendingTune && !error; }
@@ -1145,6 +1167,9 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (root != null && banner != null) {
       boolean wasVisible = banner.view.getVisibility() == View.VISIBLE;
       banner.removeFrom(root); banner = new PlayerBanner(this, root); wireBannerButtons();
+      if (musicChannel != null) { musicChannel.close(); root.removeView(musicChannel.view); musicChannel = new MusicChannel(this, root); refreshTrack(); }
+      if (transport != null) { transport.detach(root); createTransport(); }
+      banner.view.bringToFront();
       if (wasVisible) showInfo();
       else { banner.view.setVisibility(View.GONE); updateFormatBadge(); syncFormatPopup(); }
       resizeVideo();
@@ -1178,6 +1203,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   @Override protected void onDestroy() {
     unregisterControl(); unblank();
     if (current == this) { hardExit(); }
+    if (musicChannel != null) musicChannel.close();
     if (cornerClock != null) cornerClock.detach();
     resetBannerTiming(); destroyed = true; active = false; generation++; h.removeCallbacksAndMessages(null);
     if (current == this) current = null;
