@@ -20,7 +20,7 @@ public class HealthProbeTest {
     int I = HealthProbePolicy.IDLE, P = HealthProbePolicy.PLAYING, U = HealthProbePolicy.UNKNOWN, Y = HealthProbePolicy.POWER_YES, N = HealthProbePolicy.POWER_NO, Q = HealthProbePolicy.POWER_UNKNOWN;
     int n = 0;
     for (int land = 0; land < 2; land++) for (int pw : new int[]{N, Y, Q}) for (int um = 0; um < 2; um++) for (int pl : new int[]{I, P, U}) {
-      boolean want = pl == I && um == 1 && (land == 1 || pw == Y);
+      boolean want = pl == I && um == 1 && pw == Y;
       ok(HealthProbePolicy.allowed(new HealthProbePolicy.Env(land == 1, pw, um == 1, pl)) == want, 100 + n++);
     }
     ok(!HealthProbePolicy.allowed(null), 150);

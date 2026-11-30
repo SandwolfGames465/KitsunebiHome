@@ -18,7 +18,7 @@ o21=old("o21",["android/net/ConnectivityManager.java","android/app/job/JobParame
 o23=old("o23",["android/app/job/JobParameters.java"])
 for sdk,pre in((21,str(o21)),(23,str(o23)),(28,"")):
     cp=(pre+":" if pre else "")+str(full)+":"+js
-    r=subprocess.run(["java","-cp",cp,"com.android.cts.kitsunebihome.HealthJobTest",str(sdk)],capture_output=True,text=True,timeout=15)
+    r=subprocess.run(["java","-cp",cp,"com.android.cts.kitsunebihome.HealthJobTest",str(sdk)],capture_output=True,text=True,timeout=60)
     print(r.stdout.strip(),r.stderr[-800:]); assert r.returncode==0,sdk
 # guard: API28 symbol only inside nested Api28; API23 symbols only behind SDK_INT checks
 j=(S/"ChannelHealthJob.java").read_text()

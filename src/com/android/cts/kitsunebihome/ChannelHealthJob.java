@@ -119,11 +119,15 @@ public class ChannelHealthJob extends JobService {
     return true;
   }
   @Override public boolean onStopJob(JobParameters params) {
-    Worker w; synchronized (lock) { w = current; current = null; }
-    if (w != null) w.cancel();
+    Worker w; synchronized (lock) {
+      w = current;
+      if (w == null || w.params.getJobId() != params.getJobId()) return false; // a refused overlapping job must not cancel the running one
+      current = null;
+    }
+    w.cancel();
     unwatch();
     // an interrupted event sweep resumes from its saved cursor; retry when the unmetered network returns
-    return params.getJobId() == HealthProbePolicy.KICK_JOB_ID && getApplicationContext().getSharedPreferences("k", 0).getInt(SWEEP_ACTIVE, 0) == 1 && w != null;
+    return params.getJobId() == HealthProbePolicy.KICK_JOB_ID && getApplicationContext().getSharedPreferences("k", 0).getInt(SWEEP_ACTIVE, 0) == 1;
   }
 
   private void watch(final Worker w) {
@@ -199,8 +203,11 @@ public class ChannelHealthJob extends JobService {
       int size = list.size(), idx = sp.getInt(SWEEP_ACTIVE, 0) == 1 ? sp.getInt(SWEEP_CURSOR, 0) : 0;
       if (idx < 0 || idx >= size) idx = 0;
       sp.edit().putInt(SWEEP_ACTIVE, 1).putInt(SWEEP_TOTAL, size).putInt(SWEEP_CURSOR, idx).apply();
+      final long t0 = SystemClock.elapsedRealtime();
       while (idx < size && !cancelled) {
+        if (SystemClock.elapsedRealtime() - t0 > HealthProbePolicy.SWEEP_JOB_MS) return; // bounded job time; finish() reschedules the rest
         ChannelProbe.Budget budget = new ChannelProbe.Budget(); // one budget per chunk of CHUNK_CHANNELS
+        final int start = idx;
         int end = Math.min(size, idx + HealthProbePolicy.CHUNK_CHANNELS);
         for (; idx < end; idx++) {
           if (cancelled) return;
@@ -209,7 +216,13 @@ public class ChannelHealthJob extends JobService {
           ChannelProbe p = new ChannelProbe(this, budget, true); active = p;
           if (cancelled) { p.cancel(); return; }
           ChannelProbe.Result r = p.run(new PlaybackRequest(ch.url, ch)); active = null;
-          if (cancelled || r.kind == HealthProbePolicy.ABORT) return; // result gathered while conditions changed is not trusted; do not advance
+          if (cancelled) return; // a gate change: the result is not trusted and the cursor does not advance
+          if (r.kind == HealthProbePolicy.ABORT) {
+            // chunk byte budget used up, not a gate change: start the next chunk at this channel with a fresh budget.
+            // A channel that exhausts a whole fresh budget on its own is skipped as unknown so the sweep always advances.
+            if (idx == start) { idx++; sp.edit().putInt(SWEEP_CURSOR, idx).apply(); }
+            break;
+          }
           if (r.media) ChannelHealth.noteOnAir(ctx, ch);
           else if (r.kind == HealthProbePolicy.FAIL) ChannelHealth.noteOnAirFail(ctx, ch);
           sp.edit().putInt(SWEEP_CURSOR, idx + 1).apply(); // real progress, per channel
@@ -219,7 +232,12 @@ public class ChannelHealthJob extends JobService {
     }
     void finish() {
       boolean mine; synchronized (lock) { mine = current == this; if (mine) current = null; }
-      if (mine) { unwatchSafe(); try { jobFinished(params, false); } catch (RuntimeException ignored) {} }
+      if (mine) {
+        unwatchSafe();
+        boolean more = false; try { more = ctx.getSharedPreferences("k", 0).getInt(SWEEP_ACTIVE, 0) == 1; } catch (RuntimeException ignored) {}
+        try { jobFinished(params, event && more); } catch (RuntimeException ignored) {}
+        if (!event && more) kick(ctx); // periodic job cut short: continue as an unmetered event sweep
+      }
     }
     void unwatchSafe() { try { unwatch(); } catch (RuntimeException ignored) {} }
   }

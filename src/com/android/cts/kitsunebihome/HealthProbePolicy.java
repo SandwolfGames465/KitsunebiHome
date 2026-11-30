@@ -7,7 +7,7 @@ import java.util.*;
 final class HealthProbePolicy {
   static final int JOB_ID = 0x4B48;
   static final long INTERVAL_MS = 60L * 60 * 1000; // hourly, powered only
-  static final int KICK_JOB_ID = 0x4B49; static final long KICK_MIN_GAP_MS = 30L * 60 * 1000; static final int CHUNK_CHANNELS = 40, REACH_BYTES = 2048;
+  static final int KICK_JOB_ID = 0x4B49; static final long KICK_MIN_GAP_MS = 30L * 60 * 1000; static final int SWEEP_JOB_MS = 8 * 60 * 1000, CHUNK_CHANNELS = 40, REACH_BYTES = 2048;
   static final int CHANNELS_PER_JOB = 12, MAX_HTTP = 4, MAX_REDIRECTS = 3, MAX_REQUESTS = 7;
   static final int PLAYLIST_CAP = 128 * 1024, SEGMENT_CAP = 512 * 1024, JOB_BYTES = 6 * 1024 * 1024;
   static final int CHANNEL_MS = 6000, TIMEOUT_MS = 1500, MIN_SAMPLE_BYTES = 32 * 1024, MIN_SAMPLE_MS = 20;
@@ -21,9 +21,9 @@ final class HealthProbePolicy {
     Env(boolean landscape, int power, boolean unmetered, int play) {
       this.landscape = landscape; this.power = power; this.unmetered = unmetered; this.play = play; }
   }
-  /** Landscape OR powered; always unmetered and verifiably idle. */
+  /** Periodic (throughput) work: verifiably powered, unmetered and idle. Orientation never substitutes for power. */
   static boolean allowed(Env e) {
-    return e != null && e.play == IDLE && e.unmetered && (e.landscape || e.power == POWER_YES);
+    return e != null && e.play == IDLE && e.unmetered && e.power == POWER_YES;
   }
   /** Own process list must be known and include this process; ':player' present blocks even if paused. */
   static int ownPlayerState(boolean listKnown, boolean selfListed, boolean playerProcess) {
