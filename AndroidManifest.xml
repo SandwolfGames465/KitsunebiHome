@@ -25,7 +25,7 @@
 <uses-permission android:name="com.android.cts.kitsunebihome.permission.REMOTE_CONTROL"/>
 <uses-feature android:name="android.software.leanback" android:required="false"/>
 <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
-<queries><provider android:authority="android.media.tv"/></queries>
+<queries><provider android:authorities="android.media.tv"/></queries>
 <application android:extractNativeLibs="false" android:label="KitsunebiHome" android:theme="@style/T" android:supportsRtl="true" android:usesCleartextTraffic="true">
 <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:resizeableActivity="true" android:stateNotNeeded="true" android:excludeFromRecents="true"
  android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation|smallestScreenSize|screenLayout|density|uiMode">
