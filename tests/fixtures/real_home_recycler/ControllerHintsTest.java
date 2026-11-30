@@ -56,6 +56,53 @@ public class ControllerHintsTest {
       assertTrue(ControllerHints.legend(f).contains("mappings are unchanged"));
     }
   }
+  @Test public void ds4ExactIdsAndLabelsNotDualsenseOrVendorOnly() {
+    for(int p:new int[]{0x05c4,0x09cc,0x0ba0})
+      assertEquals("ds4",ControllerHints.family(0x054c,p,gp,false));
+    for(int p:new int[]{0,0x0268,0x0ce6}) assertEquals("",ControllerHints.family(0x054c,p,gp,false));
+    assertEquals("",ControllerHints.family(0x1111,0x05c4,gp,false));
+    assertEquals("",ControllerHints.family(0x054c,0x05c4,gp,true));
+    assertEquals("Cross",ControllerHints.buttonName("ds4",KeyEvent.KEYCODE_BUTTON_A));
+    assertEquals("Circle",ControllerHints.buttonName("ds4",KeyEvent.KEYCODE_BUTTON_B));
+    assertEquals("Square",ControllerHints.buttonName("ds4",KeyEvent.KEYCODE_BUTTON_X));
+    assertEquals("Triangle",ControllerHints.buttonName("ds4",KeyEvent.KEYCODE_BUTTON_Y));
+    assertEquals("SHARE",ControllerHints.buttonName("ds4",KeyEvent.KEYCODE_BUTTON_SELECT));
+    assertEquals("OPTIONS",ControllerHints.buttonName("ds4",KeyEvent.KEYCODE_BUTTON_START));
+    assertEquals("PS",ControllerHints.buttonName("ds4",KeyEvent.KEYCODE_BUTTON_MODE));
+    assertEquals("L1",ControllerHints.buttonName("ds4",KeyEvent.KEYCODE_BUTTON_L1));
+    assertEquals("R1",ControllerHints.buttonName("ds4",KeyEvent.KEYCODE_BUTTON_R1));
+    assertEquals("L2",ControllerHints.buttonName("ds4",KeyEvent.KEYCODE_BUTTON_L2));
+    assertEquals("R2",ControllerHints.buttonName("ds4",KeyEvent.KEYCODE_BUTTON_R2));
+    assertEquals("L3",ControllerHints.buttonName("ds4",KeyEvent.KEYCODE_BUTTON_THUMBL));
+    assertEquals("R3",ControllerHints.buttonName("ds4",KeyEvent.KEYCODE_BUTTON_THUMBR));
+    Application app=RuntimeEnvironment.getApplication();
+    app.getSharedPreferences("last_input",0).edit().putString(LastInput.PREF,"ds4").commit();
+    assertEquals("ds4",LastInput.kind(app));assertTrue(LastInput.hints(app).contains("(Cross) Select"));
+    assertTrue(LastInput.hints(app).contains("(OPTIONS) Options"));
+  }
+  static final class RecordingCanvas extends android.graphics.Canvas {
+    int lines,circles,rects;
+    @Override public void drawLine(float x1,float y1,float x2,float y2,android.graphics.Paint p){lines++;}
+    @Override public void drawCircle(float x,float y,float r,android.graphics.Paint p){circles++;}
+    @Override public void drawRect(float l,float t,float r,float b,android.graphics.Paint p){rects++;}
+  }
+  @Test public void originalGeometrySpansKeepReadableNamesAndNeverMutateTextPaint() {
+    String text=ControllerHints.hints("ds4"); CharSequence decorated=ControllerGlyphs.decorate(text);
+    assertEquals(text,decorated.toString());assertTrue(decorated instanceof android.text.Spanned);
+    android.text.Spanned spans=(android.text.Spanned)decorated;
+    ControllerGlyphs.Shape[] glyphs=spans.getSpans(0,spans.length(),ControllerGlyphs.Shape.class);
+    assertEquals(4,glyphs.length);
+    android.graphics.Paint p=new android.graphics.Paint();p.setTextSize(24);p.setColor(0xff123456);p.setStyle(android.graphics.Paint.Style.FILL);
+    RecordingCanvas c=new RecordingCanvas();
+    for(ControllerGlyphs.Shape g:glyphs){
+      assertTrue(g.getSize(p,decorated,0,1,new android.graphics.Paint.FontMetricsInt())>0);
+      g.draw(c,decorated,0,1,0,0,24,32,p);
+    }
+    assertEquals(5,c.lines);assertEquals(1,c.circles);assertEquals(1,c.rects);
+    assertEquals(android.graphics.Paint.Style.FILL,p.getStyle());assertEquals(0xff123456,p.getColor());
+    assertTrue(ControllerGlyphs.decorate("(A) Select") instanceof String);
+  }
+
   @Test @Config(sdk=34) public void lastEventIdentityNotOtherConnectedPadsControlsPersistedHints() throws Exception {
     Application app=RuntimeEnvironment.getApplication();
     org.robolectric.util.ReflectionHelpers.setStaticField(LastInput.class,"lastTime",-1L);

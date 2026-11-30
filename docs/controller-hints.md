@@ -8,3 +8,6 @@ https://lkml.iu.edu/hypermail/linux/kernel/2409.0/00449.html
 https://github.com/atar-axis/xpadneo
 
 The hint strip retains existing action semantics. The remote setup legend lists physical button names without claiming extra actions on those keys. Tests are offline production fixtures, not physical input-delivery proof.
+
+DualShock 4 is exact Sony 054c with 05c4, 09cc or 0ba0, from the USB/Bluetooth and wireless-adapter entries in Valve's rules. It uses Cross/Circle/Square/Triangle, SHARE/OPTIONS/PS and L1/R1/L2/R2/L3/R3. DualSense and unknown devices named Wireless Controller do not match. The hint-strip glyphs are simple original Canvas geometry, not font-dependent symbols or imported brand assets; the underlying span text retains spoken button names. This does not change Android A/B/X/Y key interpretation or claim support for a system-reserved PS button.
+https://github.com/ValveSoftware/steam-devices/blob/master/60-steam-input.rules
