@@ -89,8 +89,12 @@ public class DocumentsTest {
     File f=File.createTempFile("tpdf",".pdf"); FileOutputStream o=new FileOutputStream(f);
     String[] objs={"<</Type/Catalog/Pages 2 0 R>>","<</Type/Pages/Kids[3 0 R 4 0 R]/Count 2>>","<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 300]>>","<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 300]>>"};
     StringBuilder sb=new StringBuilder("%PDF-1.4\n"); for(int i=0;i<objs.length;i++) sb.append((i+1)+" 0 obj\n"+objs[i]+"\nendobj\n"); sb.append("trailer<</Root 1 0 R/Size 5>>\n%%EOF\n"); o.write(sb.toString().getBytes()); o.close();
-    try { android.graphics.pdf.PdfRenderer r=new android.graphics.pdf.PdfRenderer(ParcelFileDescriptor.open(f,ParcelFileDescriptor.MODE_READ_ONLY)); assertEquals(2,r.getPageCount()); r.close(); }
-    catch(Throwable t){ org.junit.Assume.assumeTrue("PdfRenderer not supported by Robolectric shadow: "+t,false); }
+    android.graphics.pdf.PdfRenderer r=null; String why=null; ParcelFileDescriptor pfd=ParcelFileDescriptor.open(f,ParcelFileDescriptor.MODE_READ_ONLY);
+    try { r=new android.graphics.pdf.PdfRenderer(pfd); }
+    catch(RuntimeException|LinkageError t){ why="PdfRenderer constructor unsupported by Robolectric shadow: "+t; }
+    if (r==null) pfd.close();
+    org.junit.Assume.assumeTrue(why,r!=null);
+    assertEquals(2,r.getPageCount()); r.close();
     Activity a=Robolectric.buildActivity(Activity.class).setup().get(); PdfPageView v=new PdfPageView(a); v.zoomIn(); v.fit(); assertFalse(v.next()); v.close(); }
 
   @Test public void panBoundsDirectionMatchesKeys() {
@@ -100,6 +104,12 @@ public class DocumentsTest {
     assertFalse(PdfPageView.canMove(100,100,1)); assertTrue(PdfPageView.canMove(100,100,-1));
     assertFalse(PdfPageView.canMove(0,0,-1)); assertFalse(PdfPageView.canMove(0,0,1)); }
   @Test public void claimOnlyNewest() { java.util.concurrent.atomic.AtomicReference<android.graphics.Bitmap> r=new java.util.concurrent.atomic.AtomicReference<android.graphics.Bitmap>(); android.graphics.Bitmap a=android.graphics.Bitmap.createBitmap(2,2,android.graphics.Bitmap.Config.ARGB_8888),b=android.graphics.Bitmap.createBitmap(2,2,android.graphics.Bitmap.Config.ARGB_8888); r.set(a); r.set(b); assertFalse(PdfPageView.claim(r,a)); assertSame(b,r.get()); assertTrue(PdfPageView.claim(r,b)); assertNull(r.get()); }
+  @Test public void scanDirBudgetStops() throws Exception {
+    File d=java.nio.file.Files.createTempDirectory("bud").toFile(); for(int i=0;i<10;i++) new File(d,"n"+i+".txt").createNewFile();
+    DocumentLibrary.Budget b=new DocumentLibrary.Budget(); b.nodes=DocumentLibrary.MAX_NODES-2;
+    java.util.List<DocumentLibrary.Item> out=new java.util.ArrayList<DocumentLibrary.Item>();
+    DocumentLibrary.scanDir(d,0,"g",out,b);
+    assertTrue(out.isEmpty()); assertEquals(DocumentLibrary.MAX_NODES,b.nodes); assertTrue(b.spent()); }
   @Test public void scanIsBounded() throws Exception {
     SharedPreferences sp=RuntimeEnvironment.application.getSharedPreferences("k",0);
     File d=new File(android.os.Environment.getExternalStorageDirectory(),"Kitsunebi/Documents"); d.mkdirs();

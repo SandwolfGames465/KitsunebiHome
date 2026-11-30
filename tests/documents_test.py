@@ -39,3 +39,7 @@ with tempfile.TemporaryDirectory(prefix='real-home-recycler-') as tmp:
     (work/'pom.xml').write_text(pom)
     subprocess.check_call([mvn,'-q','test','-Dtest=DocumentsTest','-DfailIfNoTests=false']+(['-Dhome.expectMissingKtx=true'] if os.environ.get('HOME_TEST_OMIT_KTX') else [])+(['-Dhome.historical=true'] if revision else []),cwd=work)
     for report in (work/'target/surefire-reports').glob('*.txt'): print(report.read_text())
+    import xml.etree.ElementTree as ET
+    for x in (work/'target/surefire-reports').glob('TEST-*.xml'):
+        for tc in ET.parse(x).getroot().iter('testcase'):
+            for sk in tc.findall('skipped'): print('SKIPPED',tc.get('name'),'reason:',sk.get('message'))
