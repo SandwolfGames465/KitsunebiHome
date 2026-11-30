@@ -60,7 +60,7 @@ public class PlayerTouchButtonsRobolectricTest {
     for (String q : SIZES) { geometry(q, true, true); geometry(q, false, true); geometry(q, true, false); }
   }
   static LiveData.Channel chan(String id, String url, String num, int slot) { LiveData.Channel c = new LiveData.Channel(); c.id = id; c.url = url; c.name = "Ch " + id; c.number = num; c.slot = slot; return c; }
-  /** Fresh player process: channels come from the cache-loaded list, only a filtered subset is played, numbers are the canonical ones (not row positions). */
+  /** Direct 117 test: statics seeded by hand (NOT a cache load); only a filtered subset is played, numbers are the canonical ones (not row positions). */
   @Test public void filteredPlaylistKeepsCanonicalNumbersInBannerAndDigitTuning() {
     app = RuntimeEnvironment.getApplication();
     LiveData.channels.clear(); LiveData.channels.add(chan("a", "http://example.invalid/a", "3", 0)); LiveData.channels.add(chan("b", "http://example.invalid/b", "42", 1)); LiveData.channels.add(chan("c", "http://example.invalid/c", "117", 2));
@@ -77,6 +77,33 @@ public class PlayerTouchButtonsRobolectricTest {
     a.digits = "1"; a.commitDigits.run(); assertEquals(0, a.index);
     a.digits = "42"; a.commitDigits.run(); assertEquals("filtered-out channel number must not tune", 0, a.index);
     PlayerActivity.current = null; LiveData.channels.clear();
+  }
+  /** Honest label: this seeds LiveData statics directly (no cache file). See the saveCache variant below for the cache path. */
+  @Test public void directSeededStaticsFilteredKeepNumbers_notCache() { filteredPlaylistKeepsCanonicalNumbersInBannerAndDigitTuning(); }
+  @Test public void realSaveCacheThenClearedStaticsRecalculatesWholePlaylistNumbers() {
+    app = RuntimeEnvironment.getApplication();
+    LiveData.channels.clear(); LiveData.progs.clear();
+    java.util.List<LiveData.Channel> whole = new java.util.ArrayList<LiveData.Channel>();
+    String[] ids = {"q", "a", "z", "m", "c"};
+    for (int k = 0; k < ids.length; k++) whole.add(chan(ids[k], "http://example.invalid/" + ids[k], "", k));
+    LiveData.assignNumbers(app, whole);
+    LiveData.channels.addAll(whole);
+    java.util.Map<String, String> want = new java.util.HashMap<String, String>();
+    for (LiveData.Channel c : whole) want.put(c.id, c.number);
+    LiveData.saveCache(app);
+    LiveData.channels.clear(); LiveData.progs.clear(); LiveData.ready = false; LiveData.loading = false;
+    LiveData.loadCache(app);
+    assertEquals(5, LiveData.channels.size());
+    for (LiveData.Channel c : LiveData.channels) assertEquals(want.get(c.id), c.number);
+    String excluded = want.get("m");
+    Intent i = new Intent(app, TestPlayer.class).putExtra("live", true).putExtra("uris", new String[] {"http://example.invalid/z", "http://example.invalid/a"}).putExtra("titles", new String[] {"Ch z", "Ch a"}).putExtra("channel_ids", new String[] {"z", "a"}).putExtra("index", 0);
+    ctl = Robolectric.buildActivity(TestPlayer.class, i).create().start().resume().visible(); a = ctl.get();
+    assertArrayEquals(new String[] {want.get("z"), want.get("a")}, a.numbers);
+    a.updateBanner(); assertEquals(want.get("z"), a.banner.number.getText().toString());
+    a.digits = want.get("a"); a.commitDigits.run(); assertEquals(1, a.index);
+    a.digits = excluded; a.commitDigits.run(); assertEquals("excluded channel must not tune", 1, a.index);
+    PlayerActivity.current = null; LiveData.channels.clear(); LiveData.progs.clear();
+    java.io.File f = new java.io.File(app.getFilesDir(), "live_cache.tsv"); f.delete();
   }
   @After public void after() { PlayerActivity.current = null; if (ctl == null) return; app.getSharedPreferences("last_input", 0).edit().clear().commit(); ctl.pause().stop().destroy(); }
   void kind(String k) { app.getSharedPreferences("last_input", 0).edit().putString(LastInput.PREF, k).commit(); a.syncTouchButtons(); }
