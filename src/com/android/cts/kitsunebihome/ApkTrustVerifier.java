@@ -26,11 +26,9 @@ final class ApkTrustVerifier {
                     .setMinCheckedPlatformVersion(deviceSdk)
                     .setMaxCheckedPlatformVersion(deviceSdk).build().verify();
             if (!result.isVerified()) return Verdict.INVALID_APK;
-            // Legacy JAR signatures are permitted only on platforms which need them.
-            if (deviceSdk >= 24 && !result.isVerifiedUsingV2Scheme()
-                    && !result.isVerifiedUsingV3Scheme() && !result.isVerifiedUsingV31Scheme()) {
-                return Verdict.INVALID_APK;
-            }
+            // apksig applies the device's supported schemes, stripping protection and
+            // manifest target-SDK minimum scheme. Genuine legacy v1 remains allowed;
+            // a broken supported modern signature never retries as legacy here.
             Set<String> installed = new HashSet<>(), candidate = new HashSet<>();
             for (byte[] der : installedCurrentSigners) {
                 if (der == null || der.length == 0) return Verdict.INVALID_APK;

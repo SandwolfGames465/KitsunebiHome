@@ -53,8 +53,27 @@ public final class ApkTrustVerifierTest {
             verdict("payload-tampered",sdk,new byte[][]{a},null,ApkTrustVerifier.Verdict.INVALID_APK);
             verdict("unsigned",sdk,new byte[][]{a},null,ApkTrustVerifier.Verdict.INVALID_APK);
         }
-        verdict("v1",21,new byte[][]{a},null,ApkTrustVerifier.Verdict.VERIFIED);
-        verdict("v1",24,new byte[][]{a},null,ApkTrustVerifier.Verdict.INVALID_APK);
+        // Genuine target28 v1 remains platform-valid even on modern Android.
+        for(int sdk:new int[]{21,23,24,27,28,29,30,32,33,36}) {
+            check(raw("v1",sdk,sdk),"raw legacy v1 sdk="+sdk);
+            verdict("v1",sdk,new byte[][]{a},null,ApkTrustVerifier.Verdict.VERIFIED);
+            verdict("v1",sdk,new byte[][]{b},null,ApkTrustVerifier.Verdict.SIGNER_MISMATCH);
+        }
+        // Android 11+ enforces target30's minimum v2; older devices do not.
+        for(int sdk:new int[]{21,24,28,29,30,33,36}) {
+            boolean allowed=sdk<30;
+            check(raw("target30-v1",sdk,sdk)==allowed,"raw target30 v1 sdk="+sdk);
+            verdict("target30-v1",sdk,new byte[][]{a},null,allowed
+                    ?ApkTrustVerifier.Verdict.VERIFIED:ApkTrustVerifier.Verdict.INVALID_APK);
+            verdict("target30-v12",sdk,new byte[][]{a},null,ApkTrustVerifier.Verdict.VERIFIED);
+        }
+        // Removing v2 must not turn a modern-signed APK into genuine legacy v1.
+        check(raw("v2-stripped",21,23),"old platforms ignore v2 stripping marker");
+        verdict("v2-stripped",21,new byte[][]{a},null,ApkTrustVerifier.Verdict.VERIFIED);
+        for(int sdk:new int[]{24,28,30,33,36}) {
+            check(!raw("v2-stripped",sdk,sdk),"raw stripped v2 sdk="+sdk);
+            verdict("v2-stripped",sdk,new byte[][]{a},null,ApkTrustVerifier.Verdict.INVALID_APK);
+        }
         verdict("v3-tampered",24,new byte[][]{a},null,ApkTrustVerifier.Verdict.VERIFIED);
         verdict("v3-tampered",28,new byte[][]{a},null,ApkTrustVerifier.Verdict.INVALID_APK);
         verdict("v3-tampered",33,new byte[][]{a},null,ApkTrustVerifier.Verdict.INVALID_APK);

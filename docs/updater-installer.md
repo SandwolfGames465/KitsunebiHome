@@ -22,8 +22,8 @@ installer activity. Missing notification permission, unsupported OEM installer,
 missing approval intent or an unavailable notification service cannot silently
 approve or finish an install. No UI/runtime notification permission request is in
 this slice. The later UI must surface busy/approval states honestly. Approval intents
-are not persisted; after process death recovery currently confirms exact installed
-version and pinned current signers, otherwise stays busy. Null session and elapsed
+are not persisted; after process death recovery consumes only authenticated terminal
+proof, otherwise stays busy. Null session and elapsed
 time are never interpreted as completion.
 
 Tests use a fake installer backend exclusively and construct owned candidate FDs
@@ -41,13 +41,14 @@ An in-flight worker may still accept a valid terminal OS result after broadcast
 ownership has expired. The watchdog cannot run while the main looper itself is
 blocked by unrelated code.
 
-Reconciliation reads at most 4096 journal bytes, skips a current Play installer,
-and releases through whole-state compare-and-swap. A concurrent session/state
-change therefore leaves the reservation busy. Tests cover API21/28/34 fake
+Reconciliation never treats exact installed version/current signers as completion
+proof, since an external installer could expose them before our session finishes.
+It consumes only private authenticated terminal markers and releases through
+whole-state compare-and-swap. A concurrent session/state change stays busy. Tests cover API21/28/34 fake
 installer behavior, current signing info versus history, explicit mutable result
 PendingIntent, nonce/session/malformed/replay rejection, approval activity system
-allowlist, precommit installer/signer changes, abandonment failure, bounded
-journal rejection, and exactly-once broadcast completion. These additions require
+allowlist, precommit installer/signer changes, abandonment failure, unknown
+session refusal, engine lock contention and exactly-once broadcast completion. These additions require
 the caller's serial test run; no extra device-install claims are implied.
 
 Callbacks that start at least five seconds after receipt, or after their finish gate
@@ -59,3 +60,19 @@ The fake-backend suite also checks nonce/session/backend isolation, explicit
 nonce-scoped PendingIntents (mutable on Android 31), decorated URI rejection,
 current-signer set equality, fresh versus stale queued callbacks, watchdog timing,
 and racing exactly-once finish. It does not claim a hardware broadcast timing test.
+
+Install, recovery and terminal release share UpdaterInstaller.EngineGate. This is a
+nonblocking static JVM tryLock acquired before opening a stable never-deleted
+app-installer-engine.lock inode, then a nonblocking OS FileLock. Recursive calls are
+rejected. The descriptor closes before JVM unlock, so a losing in-process contender
+cannot open/close the inode and accidentally discard another thread's POSIX lock.
+The gate spans candidate rechecks, create/write/commit/abandon and owned FD close.
+No expiry clears ownership or durable busy state.
+
+An authenticated known-terminal callback atomically creates an immutable empty
+nonce/session/status proof marker and fsyncs it. Concurrent duplicates never rewrite
+an AtomicFile. If engine ownership is unavailable, the callback accepts the proof
+but does not release busy. After the backend has fully unwound, or on later recovery,
+the gate owner can consume that exact session's proof and release the durable barrier.
+A null session, matching installed APK, timeout or lost callback without proof always
+stays busy. An old nonce's marker cannot complete a new reservation.
