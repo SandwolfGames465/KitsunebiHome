@@ -17,7 +17,9 @@ import java.util.*;
 public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCVout.OnNewVideoLayoutListener {
   static final String TAG = "KitsunebiPlayer";
   static PlayerActivity current;
-  static void stopCurrent() { PlayerActivity p = current; if (p != null) p.finish(); }
+  /** Works from any process. Kills only the exact :player process. */
+  static void stopCurrent(android.content.Context c) { PlayerKill.killRemote(c); }
+  static void stopCurrent() { PlayerActivity p = current; if (p != null) p.hardExit(); }
   final Handler h = new Handler(Looper.getMainLooper());
   LibVLC vlc; MediaPlayer mp; ParcelFileDescriptor pfd;
   FrameLayout root; SurfaceView video; PlayerBanner banner;
@@ -550,7 +552,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       case KeyEvent.KEYCODE_DPAD_DOWN:
         if (!live || banner.view.getVisibility() != View.VISIBLE) go(-1); return true;
       case KeyEvent.KEYCODE_LAST_CHANNEL: if (live && event.getRepeatCount() == 0) previousChannel(); return true;
-      case KeyEvent.KEYCODE_BUTTON_B: finish(); return true;
+      case KeyEvent.KEYCODE_BUTTON_B: hardExit(); return true;
     }
     return super.onKeyDown(key, event);
   }
@@ -561,12 +563,8 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
           new android.window.OnBackInvokedCallback() { public void onBackInvoked() { player.onBackPressed(); }});
     }
   }
-  @Override public void onBackPressed() {
-    if (!live) { super.onBackPressed(); return; }
-    long now = SystemClock.uptimeMillis();
-    if (backAt != 0 && now - backAt <= 400) { h.removeCallbacks(leave); backAt = 0; previousChannel(); }
-    else { backAt = now; h.removeCallbacks(leave); h.postDelayed(leave, 400); }
-  }
+  @Override public void onBackPressed() { hardExit(); }
+  void hardExit() { if (!PlayerKill.kill(this)) finish(); }
   @Override public void onConfigurationChanged(Configuration config) {
     super.onConfigurationChanged(config);
     if (root != null && banner != null) {
@@ -588,6 +586,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (active && !destroyed) { h.removeCallbacks(formatPoll); h.postDelayed(formatPoll, FORMAT_POLL_MS); }
   }
   @Override protected void onStop() {
+    if (current == this && !isChangingConfigurations()) { hardExit(); return; }
     active = false; h.removeCallbacksAndMessages(null); hideFormat.run(); digits = ""; backAt = 0;
     if (mp != null) { mp.pause(); mp.getVLCVout().detachViews(); }
     ready = false;
