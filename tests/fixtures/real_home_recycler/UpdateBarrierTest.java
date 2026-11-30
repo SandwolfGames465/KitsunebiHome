@@ -77,6 +77,27 @@ public class UpdateBarrierTest {
   }
   assertNotNull(a.reserveCountdown());
  }
+ @Test public void localContentionCannotDropProcessWideOsLock()throws Exception {
+  java.lang.reflect.Field field=UpdateRebootBarrier.class.getDeclaredField("JVM_GATE");field.setAccessible(true);
+  java.util.concurrent.locks.ReentrantLock gate=(java.util.concurrent.locks.ReentrantLock)field.get(null);
+  File lock=new File(dir,"update-reboot.lock");
+  ExecutorService pool=Executors.newSingleThreadExecutor();
+  gate.lock();
+  try(RandomAccessFile fd=new RandomAccessFile(lock,"rw");java.nio.channels.FileLock held=fd.getChannel().lock()) {
+   Future<Boolean> contender=pool.submit(new Callable<Boolean>(){public Boolean call(){
+    return a.read().busy() && b.reserveCountdown()==null && a.reserveInstall("app","org.example.app",2)==null
+      && !b.recordSession("x",2) && !a.finishInstall("x") && !b.cancelCountdown("x");
+   }});
+   assertTrue(contender.get(1,TimeUnit.SECONDS));
+   // Reentrant callers must also fail before opening another descriptor.
+   assertTrue(a.read().busy());assertNull(a.reserveCountdown());
+   Process probe=new ProcessBuilder("python3","-c",
+    "import fcntl,sys\nwith open(sys.argv[1],'a+') as f:\n try:\n  fcntl.lockf(f,fcntl.LOCK_EX|fcntl.LOCK_NB)\n  print('UNSAFE')\n except BlockingIOError:\n  print('held')",lock.getPath()).start();
+   String output=new BufferedReader(new InputStreamReader(probe.getInputStream())).readLine();
+   assertEquals(0,probe.waitFor());assertEquals("held",output);
+  }finally{gate.unlock();pool.shutdownNow();}
+  assertNotNull(a.reserveCountdown());
+ }
  @Test public void invalidRequestsCannotReserve(){
   assertNull(a.reserveInstall("shell injected","org.example.app",1));assertNull(a.reserveInstall("adb","invalid",1));
   assertNull(a.reserveInstall("app","org.example.app",-1));assertFalse(a.recordSession("x",-1));assertFalse(a.read().busy());

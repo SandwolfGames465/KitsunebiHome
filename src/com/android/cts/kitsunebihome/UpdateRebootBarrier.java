@@ -6,6 +6,7 @@ import java.nio.channels.FileLock;
 import java.security.MessageDigest;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Cross-process reservation, not a timeout lock. A lost installer result remains busy.
@@ -24,6 +25,9 @@ final class UpdateRebootBarrier {
         }
         boolean busy() { return kind != Kind.IDLE; }
     }
+    // Gate BEFORE opening any descriptor. POSIX may release our process lock when
+    // any descriptor for this inode closes, even an overlapping tryLock failure.
+    private static final ReentrantLock JVM_GATE = new ReentrantLock();
     private final File directory;
     UpdateRebootBarrier(File directory) { this.directory=directory; }
 
@@ -32,10 +36,13 @@ final class UpdateRebootBarrier {
     }
 
     State read() {
+        if(JVM_GATE.isHeldByCurrentThread() || !JVM_GATE.tryLock()) return unknown();
+        try {
             try (RandomAccessFile lock=lock(); FileLock held=lock.getChannel().tryLock()) {
                 if(held==null) return unknown();
                 return load();
             } catch (Exception e) { return unknown(); }
+        } finally { JVM_GATE.unlock(); }
     }
 
     String reserveInstall(String backend, String packageName, long version) {
@@ -48,16 +55,21 @@ final class UpdateRebootBarrier {
         return reserve(new State(Kind.COUNTDOWN,UUID.randomUUID().toString(),"","",0,-1));
     }
     private String reserve(State requested) {
+        if(JVM_GATE.isHeldByCurrentThread() || !JVM_GATE.tryLock()) return null;
+        try {
             try(RandomAccessFile lock=lock();FileLock held=lock.getChannel().tryLock()) {
                 if(held==null) return null;
                 if(load().busy()) return null;
                 save(requested);
                 return requested.token;
             } catch(Exception e) { return null; }
+        } finally { JVM_GATE.unlock(); }
     }
     /** Persist immediately after create, before opening/writing/committing the session. */
     boolean recordSession(String token, int session) {
         if(session<0) return false;
+        if(JVM_GATE.isHeldByCurrentThread() || !JVM_GATE.tryLock()) return false;
+        try {
             try(RandomAccessFile lock=lock();FileLock held=lock.getChannel().tryLock()) {
                 if(held==null) return false;
                 State s=load();
@@ -66,13 +78,16 @@ final class UpdateRebootBarrier {
                 save(new State(s.kind,s.token,s.backend,s.packageName,s.version,session));
                 return true;
             } catch(Exception e) { return false; }
+        } finally { JVM_GATE.unlock(); }
     }
     /** Only a confirmed terminal installer result may call this, never timeout/null session. */
     boolean finishInstall(String token) { return release(token,Kind.INSTALL); }
     /** Compare the complete durable snapshot when reconciling a journal. */
     boolean finishInstall(State expected) {
         if(expected==null || expected.kind!=Kind.INSTALL)return false;
-        try(RandomAccessFile lock=lock();FileLock held=lock.getChannel().tryLock()) {
+        if(JVM_GATE.isHeldByCurrentThread() || !JVM_GATE.tryLock()) return false;
+        try {
+            try(RandomAccessFile lock=lock();FileLock held=lock.getChannel().tryLock()) {
             if(held==null)return false;
             State actual=load();
             if(actual.kind!=Kind.INSTALL || !same(actual.token,expected.token)
@@ -81,18 +96,22 @@ final class UpdateRebootBarrier {
                     || actual.version!=expected.version || actual.session!=expected.session)return false;
             save(idle());return true;
         }catch(Exception unavailable){return false;}
+        } finally { JVM_GATE.unlock(); }
     }
     boolean cancelCountdown(String token) { return release(token,Kind.COUNTDOWN); }
     boolean ownsCountdown(String token) {
         State s=read(); return s.kind==Kind.COUNTDOWN && same(s.token,token);
     }
     private boolean release(String token,Kind expected) {
+        if(JVM_GATE.isHeldByCurrentThread() || !JVM_GATE.tryLock()) return false;
+        try {
             try(RandomAccessFile lock=lock();FileLock held=lock.getChannel().tryLock()) {
                 if(held==null) return false;
                 State s=load();
                 if(s.kind!=expected || !same(s.token,token)) return false;
                 save(idle()); return true;
             } catch(Exception e) { return false; }
+        } finally { JVM_GATE.unlock(); }
     }
     private RandomAccessFile lock() throws IOException {
         if(!directory.isDirectory() && !directory.mkdirs()) throw new IOException("barrier directory");

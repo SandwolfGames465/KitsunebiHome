@@ -45,3 +45,5 @@ installs throughout countdown, retained busy after possible dispatch, and
 existing cancellation/permission/visibility behavior.
 
 Journal reconciliation can release via `finishInstall(State expected)`, which compares the complete kind/token/backend/package/version/session snapshot while holding the same nonblocking OS lock. A snapshot taken before session recording cannot release the newer session state.
+
+A static nonblocking ReentrantLock is acquired before opening the stable lock inode. Local contention, including same-thread recursion, fails closed without opening or closing another descriptor. This matters on POSIX platforms where closing any descriptor for an inode can drop another channel’s process-wide record lock. The gate is released only after the OS lock and its descriptor have closed. A multithreaded test holds both layers, exercises local competing callers, then probes the still-held OS lock from a real Python process.
