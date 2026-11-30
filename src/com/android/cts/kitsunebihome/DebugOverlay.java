@@ -27,7 +27,7 @@ final class DebugOverlay {
       int end = text.indexOf('%');
       return end >= 0 ? text.substring(0, end + 1) : "Acquiring Satellite...";
     }
-    if (text.startsWith("Buffering")) {
+    if (text.startsWith("Buffering") || text.startsWith("Acquiring NAND data: ")) {
       int end = text.indexOf('%');
       return end >= 0 ? text.substring(0, end + 1) : "Buffering...";
     }

@@ -33,7 +33,7 @@ public class T { static void ok(boolean b,int n){ if(!b) throw new AssertionErro
   ok("Unable to play. Press Play to retry.".equals(st.invoke(null,false,true,"Error: x","")),21);
   ok("Acquiring Satellite: 45%".equals(st.invoke(null,false,false,"Acquiring Satellite: 45%","")),22);
   java.lang.reflect.Method bt=c.getDeclaredMethod("bufferingText",boolean.class,int.class,int.class,boolean.class); bt.setAccessible(true);
-  ok("Acquiring Satellite: 45%".equals(bt.invoke(null,true,45,3000,true)),23); ok("Buffering 45%".equals(bt.invoke(null,false,45,0,false)),24);
+  ok("Acquiring Satellite: 45%".equals(bt.invoke(null,true,45,3000,true)),23); ok("Acquiring NAND data: 45%".equals(bt.invoke(null,false,45,0,false)),24);
   java.lang.reflect.Method ba=c.getDeclaredMethod("bannerAction",boolean.class,boolean.class,boolean.class,boolean.class,String.class,boolean.class); ba.setAccessible(true);
   java.lang.reflect.Method as=c.getDeclaredMethod("autoShowOnBuffer",boolean.class,boolean.class,String.class); as.setAccessible(true);
   ok((Integer)ba.invoke(null,false,true,false,false,"Acquiring Satellite: 100%",false)==0,30);

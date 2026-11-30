@@ -22,12 +22,13 @@ final class PlayerRetry {
     return live && endedOrStopped && !pendingTune && !error;
   }
   static final String LIVE_BUFFER_PREFIX = "Acquiring Satellite: ";
+  static final String NAND_BUFFER_PREFIX = "Acquiring NAND data: ";
   static String bufferingText(boolean live, int percent, int cacheMs, boolean software) {
     if (live) return LIVE_BUFFER_PREFIX + percent + "%";
-    return "Buffering " + percent + "%" + (software ? " (software decoder)" : "");
+    return NAND_BUFFER_PREFIX + Math.max(0, Math.min(100, percent)) + "%" + (software ? " (software decoder)" : "");
   }
   static boolean isBuffering(String text) {
-    return text != null && (text.startsWith("Buffering") || text.startsWith(LIVE_BUFFER_PREFIX));
+    return text != null && (text.startsWith("Buffering") || text.startsWith(NAND_BUFFER_PREFIX) || text.startsWith(LIVE_BUFFER_PREFIX));
   }
   static final int BANNER_HOLD = 0, BANNER_START_COUNTDOWN = 1, BANNER_HIDE = 2;
   static boolean pendingPhase(String status) {
