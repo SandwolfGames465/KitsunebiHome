@@ -93,19 +93,28 @@ final class PlayerBanner {
       default: resource = 0;
     }
     chip.setContentDescription(plain);
-    if (resource == 0) { chip.setText(plain); return; }
+    android.text.SpannableString label = new android.text.SpannableString(plain);
+    int videoResource = 0;
+    switch (video) {
+      case "[SD]": videoResource = R.drawable.video_flag_sd; break;
+      case "[HQ]": videoResource = R.drawable.video_flag_hq; break;
+      case "[HDTV]": videoResource = R.drawable.video_flag_hdtv; break;
+    }
+    applyFlag(label, videoResource, 0, video.length(), dp(wide ? 18 : 16), dp(58));
+    applyFlag(label, resource, video.length() + 1, video.length() + 1 + codec.length(),
+        dp(wide ? 14 : 12), dp(49));
+    chip.setText(label);
+  }
+  void applyFlag(android.text.SpannableString label, int resource, int start, int end, int height, int maxWidth) {
+    if (resource == 0) return;
     android.graphics.drawable.Drawable flag = activity.getDrawable(resource);
-    if (flag == null || flag.getIntrinsicHeight() <= 0) { chip.setText(plain); return; }
+    if (flag == null || flag.getIntrinsicHeight() <= 0 || flag.getIntrinsicWidth() <= 0) return;
     flag = flag.mutate();
     flag.setTint(Color.WHITE);
-    int height = dp(wide ? 14 : 12);
-    int width = Math.min(dp(49), Math.round((float) height * flag.getIntrinsicWidth() / flag.getIntrinsicHeight()));
+    int width = Math.min(maxWidth, Math.round((float) height * flag.getIntrinsicWidth() / flag.getIntrinsicHeight()));
     height = Math.max(1, Math.round((float) width * flag.getIntrinsicHeight() / flag.getIntrinsicWidth()));
     flag.setBounds(0, 0, width, height);
-    android.text.SpannableString label = new android.text.SpannableString(plain);
-    label.setSpan(new android.text.style.ImageSpan(flag), video.length() + 1,
-        video.length() + 1 + codec.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-    chip.setText(label);
+    label.setSpan(new android.text.style.ImageSpan(flag), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
   }
   void removeFrom(FrameLayout root) {
     root.removeView(view); root.removeView(floatingFormat);
