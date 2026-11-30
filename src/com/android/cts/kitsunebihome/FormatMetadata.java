@@ -1,6 +1,5 @@
 package com.android.cts.kitsunebihome;
 
-import java.lang.reflect.Field;
 import org.videolan.libvlc.interfaces.IMedia;
 
 /** Live format metadata helpers. Media.getTrack/getTrackCount serve a snapshot cached after the first read, so fresh tracks come from the bundled library's own private native method (no hidden platform API). */

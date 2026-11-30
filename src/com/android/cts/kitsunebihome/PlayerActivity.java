@@ -614,11 +614,21 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       if (active && mp != null && !destroyed && !mp.isReleased()) {
         selected = mp.getAudioTrack();
         media = mp.getMedia();
-        if (media != null && selected >= 0) tracks = FormatMetadata.freshTracks(media);
+        if (media != null && selected >= 0) {
+          tracks = FormatMetadata.freshTracks(media);
+          // An ES switch during the native read invalidates the old selection.
+          if (selected != mp.getAudioTrack()) { selected = -1; tracks = null; }
+        }
       }
     } catch (RuntimeException e) { Log.w(TAG, "Audio format metadata unavailable"); }
     finally { if (media != null) media.release(); }
-    if (DebugOverlay.enabled(this) && metaLogs < 12) { metaLogs++; Log.d(TAG, "meta audio: selected=" + selected + " tracks=" + (tracks == null ? "unavailable" : String.valueOf(tracks.length))); }
+    if (DebugOverlay.enabled(this) && metaLogs < 12) {
+      IMedia.AudioTrack selectedTrack = FormatMetadata.selectedAudio(tracks, selected);
+      metaLogs++;
+      Log.d(TAG, "meta audio: selected=" + selected + " tracks=" + (tracks == null ? "unavailable" : String.valueOf(tracks.length))
+          + " match=" + (selectedTrack == null ? "none" : "id=" + selectedTrack.id + " fourcc=" + Integer.toHexString(selectedTrack.fourcc)
+          + " codec=" + selectedTrack.codec + " channels=" + selectedTrack.channels));
+    }
     boolean changed = FormatMetadata.applyAudio(streamFormat, tracks, selected);
     updateFormatBadge();
     if (changed && !streamFormat.audioLabel.isEmpty()) showFormatChange();
