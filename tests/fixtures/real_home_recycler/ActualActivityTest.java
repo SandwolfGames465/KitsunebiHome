@@ -47,6 +47,35 @@ public class ActualActivityTest {
    assertNull(a.dockRow1);assertNull(a.dockRow2);assertEquals(5,a.favGrid.rv.getAdapter().getItemCount());
    toggleDock();assertFalse(a.sp.getBoolean("hideDock",false));assertNotNull(a.dockRow1);assertNotNull(a.dockRow2);
  }
+ @Test public void pageRecordOwnsActivePageAndDestroysOnSwitch(){
+   org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);
+   PageRecord home=a.page;assertNotNull(home);assertEquals("home",home.id);assertTrue(home.active);assertFalse(home.destroyed);
+   assertSame(a.content.getChildAt(0),home.view);assertSame(a.favGrid,home.favGrid);assertSame(a.dockRow1,home.dockRow1);assertNotNull(home.favGrid);
+   int gen=home.generation;
+   a.select("books");PageRecord books=a.page;
+   assertNotSame(home,books);assertEquals("books",books.id);assertEquals(gen+1,books.generation);assertTrue(books.active);
+   assertTrue(home.destroyed);assertFalse(home.active);assertNull(home.favGrid);assertNull(home.dockRow1);
+   assertSame(a.content.getChildAt(0),books.view);assertEquals(1,a.content.getChildCount());assertEquals("books",a.cur);
+   a.select("home");assertEquals("home",a.page.id);assertNotSame(home,a.page);assertNotNull(a.favGrid);assertSame(a.favGrid,a.page.favGrid);
+   assertTrue(books.destroyed);
+   a.page.destroy(a);a.page.destroy(a);assertTrue(a.page.destroyed);
+ }
+ @Test public void pageRecordCancelsDockAnimatorAndReleasesFilesPage(){
+   org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);
+   android.animation.ValueAnimator an=android.animation.ValueAnimator.ofFloat(0f,1f);a.dockAnimator=an;a.page.capture(a);
+   final boolean[] ticked={false};a.dataTick=new Runnable(){public void run(){ticked[0]=true;}};a.h.postDelayed(a.dataTick,50);a.page.capture(a);
+   PageRecord old=a.page;a.select("apps");
+   assertTrue(old.destroyed);assertNull(old.dockAnimator);assertNull(a.dockAnimator);assertNull(a.dataTick);
+   Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200));assertFalse("old page tick never fires",ticked[0]);
+   a.select("files");PageRecord f=a.page;assertNotNull(f.filesPage);assertSame(a.filesPage,f.filesPage);
+   a.select("home");assertTrue(f.destroyed);assertNull(f.filesPage);assertNull(a.filesPage);
+ }
+ @Test public void pageRecordStaleLiveGuideGuardAfterLeaving(){
+   org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(1);
+   a.select("livetv");PageRecord g=a.page;assertEquals("livetv",g.id);
+   a.select("home");assertTrue(g.destroyed);assertNull(a.guidePager);assertNull(g.guidePager);
+   a.select("livetv");assertNotSame(g,a.page);assertEquals(g.generation+2,a.page.generation);
+ }
  @Test public void liveDataObserverResolves(){
    final int[] observed={0};androidx.lifecycle.MutableLiveData<Integer> live=new androidx.lifecycle.MutableLiveData<>();
    androidx.lifecycle.Observer<Integer> observer=new androidx.lifecycle.Observer<Integer>(){public void onChanged(Integer n){observed[0]=n;}};

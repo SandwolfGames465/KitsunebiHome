@@ -23,6 +23,7 @@ public class MainActivity extends Activity {
   LinearLayout root, tabRow, content, hint;
   String cur = "home";
   GuidePager guidePager;
+  PageRecord page; int pageGen;
   FilesPage filesPage;
   List<String> tabs = new ArrayList<String>();
   List<ApplicationInfo> allApps = new ArrayList<ApplicationInfo>();
@@ -239,8 +240,9 @@ public class MainActivity extends Activity {
     int oldFocus = root.getDescendantFocusability();
     if (fromTab) root.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
     try {
-    if (filesPage != null) { filesPage.detach(); filesPage = null; }
+    if (page != null) page.destroy(this);
     cur = id; dockAvoidance = null; refreshTabs(); content.removeAllViews(); stopTick();
+    PageRecord rec = new PageRecord(id, ++pageGen); page = rec;
     View v;
     if (id.equals("home")) v = homePage();
     else if (id.equals("apps")) v = appsPage(false);
@@ -253,6 +255,7 @@ public class MainActivity extends Activity {
     else if (id.startsWith("w:")) v = widgetFull(Integer.parseInt(id.substring(2)));
     else if (id.equals("books")) v = DocumentPage.build(this);
     else v = stub(id);
+    rec.view = v; rec.capture(this); rec.activate(this);
     content.addView(v, new LinearLayout.LayoutParams(-1, -1));
     } finally { if (fromTab) root.setDescendantFocusability(oldFocus); }
     if (fromTab) {
@@ -1025,7 +1028,7 @@ public class MainActivity extends Activity {
   @Override protected void onStart() { super.onStart(); registerRemoved(); try { host.startListening(); } catch (Exception e) {} }
   @Override protected void onStop() { super.onStop(); try { host.stopListening(); } catch (Exception e) {} stopTick(); }
   @Override protected void onPause() { if (foreground == this) foreground = null; super.onPause(); }
-  @Override protected void onDestroy() { unregisterRemoved(); super.onDestroy(); }
+  @Override protected void onDestroy() { if (page != null) page.destroy(this); unregisterRemoved(); super.onDestroy(); }
   @Override protected void onResume() { super.onResume(); SecureSettingsAccess.ensure(this); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
   @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {
     LastInput.note(this, e); return super.dispatchGenericMotionEvent(e);
