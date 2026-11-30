@@ -120,4 +120,20 @@ public class ActualActivityTest {
    try{assertTrue("id hosted by active page is duplicate",a.duplicateWidget(7));assertFalse(a.duplicateWidget(8));assertTrue("same page twice",a.duplicateWidget(8));}finally{a.building=keep;}
    assertEquals(before,a.sp.getAll());assertTrue(a.page.widgetIds.contains(7));assertFalse(a.page.widgetIds.contains(8));
  }
+
+  @Test public void dockOpenStateAndAnimatorBelongToRecord(){
+    org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);
+    PageRecord home=a.page;a.setDock(true);assertTrue(home.dockOpen);assertNotNull(home.dockAnimator);
+    a.select("apps");assertTrue(home.destroyed);assertNull(home.dockAnimator);
+    a.select("home");assertFalse(a.page.dockOpen);
+  }
+  @Test public void queuedWidgetSizeCoalescesAndSearchIdDoesNotNpe(){
+    org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);
+    final int[] n={0};PageRecord r=new PageRecord("x",99);
+    for(int i=0;i<5;i++)r.whenActiveLatest(7,new Runnable(){public void run(){n[0]++;}});
+    r.activate(a);assertEquals(1,n[0]);r.activate(a);assertEquals(1,n[0]);
+    PageRecord q=new PageRecord("y",98);q.whenActiveLatest(3,new Runnable(){public void run(){n[0]+=10;}});q.destroy(a);q.activate(a);assertEquals(1,n[0]);
+    org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("k",0).edit().putInt("searchWidget",12345).apply();
+    a.select("home");assertNotNull(a.page);
+  }
 }

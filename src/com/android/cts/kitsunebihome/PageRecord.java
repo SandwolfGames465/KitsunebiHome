@@ -39,6 +39,12 @@ final class PageRecord {
   boolean alive() { return !destroyed; }
 
   /** Runs now when this record is the visible one, otherwise on activation. Dropped when destroyed. */
+  private final java.util.Map<Integer,Runnable> latest = new java.util.HashMap<Integer,Runnable>();
+  /** Coalesces queued work per key: only the latest runnable runs on activation. */
+  void whenActiveLatest(final int key, final Runnable r) {
+    if (destroyed) return; if (active) { r.run(); return; }
+    if (latest.put(key, r) == null) activateTasks.add(new Runnable() { public void run() { Runnable x = latest.remove(key); if (x != null && active && !destroyed) x.run(); }});
+  }
   void whenActive(Runnable r) { if (destroyed) return; if (active) r.run(); else activateTasks.add(r); }
 
   void activate(MainActivity a) {

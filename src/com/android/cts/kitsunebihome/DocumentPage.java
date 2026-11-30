@@ -15,12 +15,13 @@ final class DocumentPage {
     l.setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(8)); sc.addView(l);
     final TextView st = MediaPage.row(a, "Scanning...", 0xffffffff, 16, 0);
     st.setFocusable(false); st.setClickable(false); l.addView(st);
+    final PageRecord rec = a.owner();
     final int gen = GEN.incrementAndGet();
     POOL.execute(new Runnable() { public void run() {
-      if (gen != GEN.get()) return;
+      if (rec == null ? gen != GEN.get() : !rec.alive()) return;
       final List<DocumentLibrary.Item> items = DocumentLibrary.scan(a, a.sp);
       a.runOnUiThread(new Runnable() { public void run() {
-        if (gen != GEN.get() || a.isFinishing() || a.isDestroyed() || !a.cur.equals(DocumentLibrary.KIND)) return;
+        if ((rec == null ? gen != GEN.get() : !rec.alive()) || a.isFinishing() || a.isDestroyed()) return;
         l.removeView(st);
         if (items.isEmpty()) {
           TextView t = new TextView(a); t.setTextColor(0xffffffff); t.setShadowLayer(4f, 0f, 1.5f, 0xcc000000); t.setPadding(a.dp(4), a.dp(16), a.dp(4), 0);

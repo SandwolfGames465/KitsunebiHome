@@ -86,7 +86,7 @@ class FilesPage extends LinearLayout {
       if (d != null) { try { es = FileOps.list(d, rs); } catch (Exception e) { err = String.valueOf(e.getMessage()); } }
       final List<FileOps.Entry> fes = es; final String ferr = err;
       a.runOnUiThread(new Runnable() { public void run() {
-        if (gen != generation || detached || !isAttachedToWindow()) return;
+        if (gen != generation || detached) return;
         list.removeAllViews(); View focus = null;
         if (d == null) {
           for (final File r : rs) { TextView t = row("\uD83D\uDCBE " + label(r), 0xffffffff, 0x88000000); t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { dir = r; refresh(true); }}); put(t); if (focus == null) focus = t; }

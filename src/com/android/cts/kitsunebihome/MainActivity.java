@@ -175,6 +175,7 @@ public class MainActivity extends Activity {
   PageRecord owner() { return building != null ? building : page; }
   /** Read-only duplicate detection: true when this widget id is already hosted by another alive record or earlier in this page. */
   boolean duplicateWidget(int id) {
+    if (id == sp.getInt("searchWidget", -1)) return true; // header search slot owns this host view
     PageRecord r = owner();
     if (page != null && page != r && page.alive() && page.widgetIds.contains(id)) return true;
     if (r == null) return false;
@@ -410,16 +411,17 @@ public class MainActivity extends Activity {
   android.animation.ValueAnimator dockAnimator;
   void setDock(final boolean open) {
     if (sp.getBoolean("hideDock", false)) return;
-    final GridLayout r = dockRow2; if (r == null || open == dockOpen) return;
-    if (dockAnimator != null) { dockAnimator.cancel(); dockAnimator = null; }
-    dockOpen = open;
+    final PageRecord rec = page; if (rec == null || !rec.active) return;
+    final GridLayout r = rec.dockRow2; if (r == null || open == rec.dockOpen) return;
+    if (rec.dockAnimator != null) { rec.dockAnimator.cancel(); rec.dockAnimator = null; }
+    rec.dockOpen = open; dockOpen = open;
     int start = r.getVisibility() == View.GONE ? 0 : r.getHeight();
     if (!open) {
       View focused = r.findFocus();
-      if (focused != null && dockRow1 != null) {
+      if (focused != null && rec.dockRow1 != null) {
         while (focused.getParent() != r && focused.getParent() instanceof View) focused = (View) focused.getParent();
         int column = Math.max(0, r.indexOfChild(focused));
-        dockRow1.getChildAt(Math.min(column, dockRow1.getChildCount() - 1)).requestFocus();
+        rec.dockRow1.getChildAt(Math.min(column, rec.dockRow1.getChildCount() - 1)).requestFocus();
       }
     }
     int width = ((View) r.getParent()).getWidth();
@@ -428,15 +430,15 @@ public class MainActivity extends Activity {
     int full = r.getMeasuredHeight();
     if (open) r.setVisibility(View.VISIBLE);
     final android.animation.ValueAnimator an = android.animation.ValueAnimator.ofInt(start, open ? full : 0); an.setDuration(220);
-    dockAnimator = an;
+    rec.dockAnimator = an; dockAnimator = an;
     an.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() { public void onAnimationUpdate(android.animation.ValueAnimator va) {
-      ViewGroup.LayoutParams lp = r.getLayoutParams(); lp.height = (Integer) va.getAnimatedValue(); r.setLayoutParams(lp); }});
+      if (rec.destroyed) return; ViewGroup.LayoutParams lp = r.getLayoutParams(); lp.height = (Integer) va.getAnimatedValue(); r.setLayoutParams(lp); }});
     an.addListener(new android.animation.AnimatorListenerAdapter() {
       boolean cancelled;
       @Override public void onAnimationCancel(android.animation.Animator x) { cancelled = true; }
       @Override public void onAnimationEnd(android.animation.Animator x) {
-        if (cancelled || dockAnimator != an) return;
-        dockAnimator = null;
+        if (cancelled || rec.dockAnimator != an || rec.destroyed) return;
+        rec.dockAnimator = null; if (dockAnimator == an) dockAnimator = null;
         if (!open) r.setVisibility(View.GONE);
       }
     });
@@ -692,13 +694,13 @@ public class MainActivity extends Activity {
   View hostView(int id, final boolean searchSlot) {
     if (!widgetsOk) return null;
     AppWidgetProviderInfo info = awm.getAppWidgetInfo(id); if (info == null) return null;
-    if (duplicateWidget(id)) return null; // read-only: never mutates prefs, never reparents the hosted view
-    final PageRecord rec = owner();
+    if (!searchSlot && duplicateWidget(id)) return null; // read-only: never mutates prefs, never reparents the hosted view
+    final PageRecord rec = searchSlot ? null : owner();
     final AppWidgetHostView v = host.createView(this, id, info); v.setAppWidget(id, info);
     final float dn = getResources().getDisplayMetrics().density;
     int mw = Math.round(info.minWidth / dn), mh = Math.round(info.minHeight / dn);
     final int fmw = mw, fmh = mh;
-    if (!searchSlot) rec.whenActive(new Runnable() { public void run() { try { v.updateAppWidgetSize(null, fmw, fmh, Math.max(fmw, fmw), Math.max(fmh, fmh)); } catch (Throwable t) {} }});
+    if (!searchSlot) rec.whenActiveLatest(id, new Runnable() { public void run() { try { v.updateAppWidgetSize(null, fmw, fmh, Math.max(fmw, fmw), Math.max(fmh, fmh)); } catch (Throwable t) {} }});
     if (searchSlot) {
       v.setPadding(0, 0, 0, 0);
       final AppWidgetHostView hv = v;
@@ -707,7 +709,7 @@ public class MainActivity extends Activity {
           android.os.Bundle o = new android.os.Bundle();
           o.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, a); o.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, b);
           o.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, c); o.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, d);
-          rec.whenActive(new Runnable() { public void run() { awm.updateAppWidgetOptions(hv.getAppWidgetId(), o_()); } private android.os.Bundle o_() { return ob; } final android.os.Bundle ob = o; });
+          awm.updateAppWidgetOptions(hv.getAppWidgetId(), o);
         }
       });
       v.addOnLayoutChangeListener(new View.OnLayoutChangeListener() { public void onLayoutChange(View x, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
@@ -721,7 +723,7 @@ public class MainActivity extends Activity {
     v.addOnLayoutChangeListener(new View.OnLayoutChangeListener() { public void onLayoutChange(View x, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
       if (r - l == or - ol && b - t == ob - ot) return;
       int w = Math.round((r - l) / dn), hh = Math.round((b - t) / dn); if (w <= 0 || hh <= 0) return;
-      final int fw = w, fh = hh; rec.whenActive(new Runnable() { public void run() { try { v.updateAppWidgetSize(null, fw, fh, fw, fh); } catch (Throwable e) {} }}); }});
+      final int fw = w, fh = hh; Runnable up = new Runnable() { public void run() { try { v.updateAppWidgetSize(null, fw, fh, fw, fh); } catch (Throwable e) {} }}; if (rec == null) up.run(); else rec.whenActiveLatest(id, up); }});
     return v;
   }
   void addChoice() {
@@ -1068,7 +1070,7 @@ public class MainActivity extends Activity {
   }
   @Override public void onBackPressed() {
     if (filesPage != null && filesPage.back()) return;
-    if (dockOpen) { setDock(false); return; }
+    if (page != null && page.dockOpen) { setDock(false); return; }
     if (openFolder != null) { openFolder = null; select(cur); return; }
     if (!cur.equals("home")) select("home");
   }

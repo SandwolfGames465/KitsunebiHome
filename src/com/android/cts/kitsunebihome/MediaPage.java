@@ -78,6 +78,7 @@ class MediaPage {
       t.setText(kind.equals("music") ? "Your library is empty. Open Libraries & Paths from the menu (or press X) to add music folders." : "Your library is empty. Open Libraries & Paths from the menu (or press X), one folder per book.");
       t.setPadding(a.dp(4), a.dp(16), a.dp(4), 0); l.addView(t); return sc; }
     final TextView st = new TextView(a); st.setText("Scanning..."); st.setTextColor(0xffffffff); st.setShadowLayer(4f, 0f, 1.5f, 0xcc000000); st.setPadding(a.dp(4), a.dp(8), a.dp(4), 0); l.addView(st);
+    final PageRecord rec = a.owner();
     new Thread(new Runnable() { public void run() {
       final List<Map<String, List<String[]>>> res = new ArrayList<Map<String, List<String[]>>>();
       for (String[] en : entries) {
@@ -89,7 +90,7 @@ class MediaPage {
         res.add(m);
       }
       a.runOnUiThread(new Runnable() { public void run() {
-        if (!a.cur.equals(kind)) return;
+        if ((rec != null && !rec.alive()) || a.isFinishing() || a.isDestroyed()) return;
         l.removeView(st);
         for (int ei = 0; ei < entries.size(); ei++) {
           final int ex = ei; final Map<String, List<String[]>> m = res.get(ei);

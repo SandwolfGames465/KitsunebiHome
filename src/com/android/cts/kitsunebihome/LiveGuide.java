@@ -61,9 +61,19 @@ class LiveGuide {
           a.runOnUiThread(new Runnable() { public void run() {
             if (rec.alive() && !a.isFinishing() && !a.isDestroyed()) redraw[0].run();
           }});
-          final long made = TvPublish.publish(a);
-          if (made >= 0) a.runOnUiThread(new Runnable() { public void run() {
-            if (rec.alive() && !a.isFinishing() && !a.isDestroyed()) rec.whenActive(new Runnable() { public void run() { TvPublish.requestBrowsable(a, made); }});
+          // Publishing is an active-page side effect: decide on the UI thread, work off-thread, re-check before the follow-up.
+          a.runOnUiThread(new Runnable() { public void run() {
+            if (!rec.alive() || a.isFinishing() || a.isDestroyed()) return;
+            rec.whenActiveLatest(-1000, new Runnable() { public void run() {
+              if (!rec.active || !rec.alive()) return;
+              new Thread(new Runnable() { public void run() {
+                if (!rec.alive() || !rec.active) return;
+                final long made = TvPublish.publish(a);
+                if (made >= 0) a.runOnUiThread(new Runnable() { public void run() {
+                  if (rec.alive() && rec.active && !a.isFinishing() && !a.isDestroyed()) TvPublish.requestBrowsable(a, made);
+                }});
+              }}).start();
+            }});
           }});
         }
       });
@@ -99,7 +109,7 @@ class LiveGuide {
           if (!sorted.failure.isEmpty()) {
             android.util.Log.e("KitsunebiGuide", "Guide sort failed: " + sorted.failure);
             // A persisted bad mode must not crash every subsequent opening.
-            a.getSharedPreferences("k", 0).edit().putInt("liveGuideOrder", 0).apply();
+            if (rec.active) a.getSharedPreferences("k", 0).edit().putInt("liveGuideOrder", 0).apply();
             Toast.makeText(a, "Channel order unavailable. Using default channel order.", Toast.LENGTH_LONG).show();
           }
           List<LiveData.Channel> channels = sorted.channels;

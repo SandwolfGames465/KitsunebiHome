@@ -32,12 +32,13 @@ final class RecoPage {
       if (a.checkSelfPermission("android.permission.READ_TV_LISTINGS") != PackageManager.PERMISSION_GRANTED) {
         l.addView(link(a, "Allow TV listings access in Permissions (tap here).", new View.OnClickListener() { public void onClick(View v) { a.startActivity(new Intent(a, PermActivity.class)); }}), 0);
       } else {
+        final PageRecord rec = a.owner();
         final ContentResolver cr = a.getContentResolver();
         try { IO.execute(new Runnable() { public void run() {
           final List<Card> tv = readTv(a, cr);
           if (tv.isEmpty()) return;
           a.runOnUiThread(new Runnable() { public void run() {
-            if (a.isFinishing() || a.isDestroyed() || !grid.isAttachedToWindow()) return;
+            if (a.isFinishing() || a.isDestroyed() || (rec != null && !rec.alive())) return;
             l.removeView(empty); addCards(a, grid, tv, cols);
           }});
         }}); } catch (RuntimeException ignored) {}
