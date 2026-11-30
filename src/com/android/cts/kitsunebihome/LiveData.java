@@ -8,13 +8,19 @@ import java.util.*;
 import java.util.zip.GZIPInputStream;
 import org.xmlpull.v1.*;
 import android.util.Xml;
+import org.json.*;
 
 /** Live TV data: exactly SLOTS M3U/M3U8 playlists merged with XMLTV. */
 public class LiveData {
   /** The single constant for the number of playlist slots (forks may change it here). */
   public static final int SLOTS = 3;
 
-  public static class Channel { public String id, name, logo = "", group = "", url, tvgId = "", number = "", userAgent = "", referrer = ""; public int slot; }
+  public static class Channel { public String id, name, logo = "", group = "", url, tvgId = "", number = "", userAgent = "", referrer = ""; public int slot;
+    final Map<String, String> headers = new LinkedHashMap<String, String>();
+    final Map<String, String> options = new LinkedHashMap<String, String>();
+    final Map<String, String> properties = new LinkedHashMap<String, String>();
+    String warning = "";
+  }
   public static class Prog { public long start, stop; public String title = "", desc = ""; }
 
   public static final List<Channel> channels = Collections.synchronizedList(new ArrayList<Channel>());
@@ -54,10 +60,21 @@ public class LiveData {
         if (cur.name.length() == 0) cur.name = attr(l, "tvg-name");
       } else if (l.startsWith("#EXTVLCOPT:") && cur != null) {
         String opt = l.substring(11); int eq = opt.indexOf('=');
+        String key = (eq < 0 ? opt : opt.substring(0, eq)).trim().toLowerCase(Locale.US);
+        String val = PlaybackRequest.header(eq < 0 ? "" : opt.substring(eq + 1));
+        if (key.matches("[a-z][a-z0-9-]{0,63}") && cur.options.size() < 64) cur.options.put(key, val);
+        if (key.equals("http-user-agent")) cur.userAgent = val;
+        if (key.equals("http-referrer") || key.equals("http-referer")) cur.referrer = val;
+      } else if (l.startsWith("#EXTHTTP:") && cur != null) {
+        PlaybackRequest.parseHttpJson(l.substring(9), cur);
+      } else if (l.startsWith("#KODIPROP:") && cur != null) {
+        String prop = l.substring(10); int eq = prop.indexOf('=');
         if (eq > 0) {
-          String key = opt.substring(0, eq).trim().toLowerCase(Locale.US), val = PlaybackRequest.header(opt.substring(eq + 1));
-          if (key.equals("http-user-agent")) cur.userAgent = val;
-          if (key.equals("http-referrer") || key.equals("http-referer")) cur.referrer = val;
+          String key = prop.substring(0, eq).trim().toLowerCase(Locale.US), value = PlaybackRequest.header(prop.substring(eq + 1));
+          if (key.matches("[a-z][a-z0-9_.-]{0,100}") && cur.properties.size() < 64) {
+            cur.properties.put(key, value);
+            if (key.endsWith("stream_headers") || key.endsWith("manifest_headers")) PlaybackRequest.parseHeaderPairs(value, cur.headers);
+          }
         }
       } else if (!l.startsWith("#") && cur != null) {
         cur.url = l; cur.id = Integer.toHexString((slot + "|" + (cur.tvgId.length() > 0 ? cur.tvgId : cur.name) + "|" + l).hashCode());
@@ -138,14 +155,35 @@ public class LiveData {
   // channel list cache so deep links (preview channel) can resolve a channel id without a network round trip
   static void saveCache(Context c) {
     try { PrintWriter w = new PrintWriter(new OutputStreamWriter(new FileOutputStream(new File(c.getFilesDir(), "live_cache.tsv")), "UTF-8"));
-      synchronized (channels) { for (Channel ch : channels) w.println(ch.id + "\t" + ch.slot + "\t" + t(ch.name) + "\t" + t(ch.logo) + "\t" + t(ch.group) + "\t" + t(ch.tvgId) + "\t" + t(ch.url) + "\t" + t(ch.number) + "\t" + t(ch.userAgent) + "\t" + t(ch.referrer)); }
+      synchronized (channels) { for (Channel ch : channels) w.println(ch.id + "\t" + ch.slot + "\t" + t(ch.name) + "\t" + t(ch.logo) + "\t" + t(ch.group) + "\t" + t(ch.tvgId) + "\t" + t(ch.url) + "\t" + t(ch.number) + "\t" + t(ch.userAgent) + "\t" + t(ch.referrer) + "\t" + metadata(ch)); }
       w.close(); } catch (Exception e) {}
+  }
+  static String metadata(Channel ch) {
+    try { JSONObject obj = new JSONObject();
+      obj.put("headers", new JSONObject(ch.headers)); obj.put("options", new JSONObject(ch.options));
+      obj.put("properties", new JSONObject(ch.properties)); obj.put("warning", ch.warning); return obj.toString();
+    } catch (JSONException ex) { return "{}"; }
+  }
+  static void readMetadata(String json, Channel ch) {
+    try {
+      JSONObject obj = new JSONObject(json);
+      readMap(obj.optJSONObject("headers"), ch.headers); readMap(obj.optJSONObject("options"), ch.options);
+      readMap(obj.optJSONObject("properties"), ch.properties); ch.warning = PlaybackRequest.header(obj.optString("warning", ""));
+    } catch (JSONException ignored) { ch.warning = "invalid cached channel options"; }
+  }
+  static void readMap(JSONObject obj, Map<String, String> out) {
+    if (obj == null) return;
+    Iterator<String> keys = obj.keys();
+    while (keys.hasNext() && out.size() < 64) {
+      String key = keys.next(); Object value = obj.opt(key);
+      if (key.length() <= 100 && value instanceof String) out.put(key, PlaybackRequest.header((String) value));
+    }
   }
   static String t(String s) { return s.replace('\t', ' ').replace('\r', ' ').replace('\n', ' '); }
   public static void loadCache(Context c) {
     if (!channels.isEmpty()) return;
     try { BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(new File(c.getFilesDir(), "live_cache.tsv")), "UTF-8")); String l; List<Channel> o = new ArrayList<Channel>();
-      while ((l = r.readLine()) != null) { String[] f = l.split("\t", -1); if (f.length < 7) continue; Channel ch = new Channel(); ch.id = f[0]; ch.slot = Integer.parseInt(f[1]); ch.name = f[2]; ch.logo = f[3]; ch.group = f[4]; ch.tvgId = f[5]; ch.url = f[6]; if (f.length >= 10) { ch.number = f[7]; ch.userAgent = PlaybackRequest.header(f[8]); ch.referrer = PlaybackRequest.header(f[9]); } o.add(ch); }
+      while ((l = r.readLine()) != null) { String[] f = l.split("\t", -1); if (f.length < 7) continue; Channel ch = new Channel(); ch.id = f[0]; ch.slot = Integer.parseInt(f[1]); ch.name = f[2]; ch.logo = f[3]; ch.group = f[4]; ch.tvgId = f[5]; ch.url = f[6]; if (f.length >= 10) { ch.number = f[7]; ch.userAgent = PlaybackRequest.header(f[8]); ch.referrer = PlaybackRequest.header(f[9]); } if (f.length >= 11) readMetadata(f[10], ch); o.add(ch); }
       r.close(); channels.addAll(o); } catch (Exception e) {}
   }
   public static Channel byId(String id) { synchronized (channels) { for (Channel c : channels) if (c.id.equals(id)) return c; } return null; }

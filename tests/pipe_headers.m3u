@@ -1,0 +1,7 @@
+#EXTM3U
+#EXTINF:-1 tvg-chno="35" tvg-id="CNN.HD.us2" tvg-name="CNN" tvg-logo="https://logos.json.schedulesdirect.org/stationLogos/s58646_dark_360w_270h.png" group-title="TV",CNN
+https://p6.usnlive.com/stream/cnn.m3u8|Referer=https%3A//usnewson.com/
+#EXTINF:-1 tvg-chno="60" tvg-id="Fox.News.Channel.HD.us2" tvg-name="Fox News" tvg-logo="https://raw.githubusercontent.com/tv-logo/tv-logos/refs/heads/main/countries/united-states/fox-news-us.png" group-title="TV",Fox News
+https://p6.usnlive.com/stream/foxnews.m3u8|Referer=https%3A//usnewson.com/
+#EXTINF:-1 tvg-chno="89" tvg-id="MS.NOW.HD.us2" tvg-name="MS NOW" tvg-logo="https://logos.json.schedulesdirect.org/stationLogos/GNLZZGG002H5PTP.png_dark_360w_270h.png" group-title="TV",MS NOW
+https://p6.usnlive.com/stream/msnbc.m3u8|Referer=https%3A//usnewson.com/

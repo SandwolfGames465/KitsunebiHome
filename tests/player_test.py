@@ -80,6 +80,68 @@ public final class PlayerTest {
     LiveData.channels.clear(); LiveData.loadCache(c);
     ok(LiveData.channels.size() == 1); ok(LiveData.channels.get(0).url.equals("http://example.test/old.m3u8"));
     ok(LiveData.channels.get(0).number.isEmpty()); ok(LiveData.channels.get(0).userAgent.isEmpty());
+
+    String rich = "#EXTM3U\n#EXTINF:-1 tvg-id=\"rich\",Rich\n"
+      + "#EXTVLCOPT:http-user-agent=EXTVLC UA\n#EXTVLCOPT:http-referrer=https://one.test/\n"
+      + "#EXTVLCOPT:network-caching=2500\n#EXTVLCOPT:http-reconnect\n"
+      + "#EXTVLCOPT:program=42\n#EXTVLCOPT:sout=#file{dst=/sdcard/unsafe}\n"
+      + "#EXTHTTP:{\"User-Agent\":\"JSON UA\",\"Referer\":\"https://two.test/\",\"Cookie\":\"session=secret\",\"Origin\":\"https://origin.test\"}\n"
+      + "https://example.test/rich.m3u8|User-Agent=Pipe%20UA\n";
+    List<LiveData.Channel> richList = LiveData.parseM3u(new StringReader(rich), 0, new ArrayList<String>());
+    LiveData.Channel rc = richList.get(0); r = new PlaybackRequest(rc.url, rc);
+    ok(r.userAgent.equals("Pipe UA")); ok(r.referrer.equals("https://two.test/"));
+    ok(r.options.get("network-caching").equals("2500")); ok(r.options.get("program").equals("42"));
+    ok(r.options.containsKey("http-reconnect")); ok(!r.options.containsKey("sout"));
+    ok(r.headers.get("cookie").equals("session=secret"));
+    ok(r.warning().contains("header cookie")); ok(r.warning().contains("header origin"));
+    ok(r.warning().contains("option sout")); ok(!r.warning().contains("secret"));
+    ok(!r.warning().contains("/sdcard/unsafe"));
+    LiveData.channels.clear(); LiveData.channels.add(rc); LiveData.saveCache(c); LiveData.channels.clear(); LiveData.loadCache(c);
+    r = new PlaybackRequest(LiveData.channels.get(0).url, LiveData.channels.get(0));
+    ok(r.userAgent.equals("Pipe UA")); ok(r.referrer.equals("https://two.test/"));
+    ok(r.headers.get("cookie").equals("session=secret"));
+    ok(r.options.get("program").equals("42")); ok(r.warning().contains("option sout"));
+    String kodi = "#EXTM3U\n#EXTINF:-1,Kodi\n"
+      + "#KODIPROP:inputstream.adaptive.stream_headers=User-Agent=Kodi%20TV&Referer=https%3A%2F%2Fkodi.test%2F\n"
+      + "#KODIPROP:inputstream.adaptive.license_type=com.widevine.alpha\nhttps://example.test/drm.mpd\n"
+      + "#EXTINF:-1,Plain\n#EXTHTTP:{bad json\nhttps://example.test/plain.m3u8\n";
+    List<LiveData.Channel> kl = LiveData.parseM3u(new StringReader(kodi), 0, new ArrayList<String>());
+    r = new PlaybackRequest(kl.get(0).url, kl.get(0)); ok(r.drm.equals("com.widevine.alpha"));
+    ok(r.userAgent.equals("Kodi TV")); ok(r.referrer.equals("https://kodi.test/"));
+    r = new PlaybackRequest(kl.get(1).url, kl.get(1)); ok(r.drm.isEmpty()); ok(r.headers.isEmpty());
+    ok(r.warning().contains("invalid EXTHTTP"));
+    LiveData.Channel bad = new LiveData.Channel();
+    bad.options.put("network-caching", "-100"); bad.options.put("sout", "#exec");
+    bad.options.put("program", "42\r\nattack"); r = new PlaybackRequest("https://example.test", bad);
+    ok(r.options.isEmpty()); ok(r.warning().contains("network-caching")); ok(r.warning().contains("program"));
+
+    // Exact CNN, Fox News and MS NOW entries copied from the supplied playlist.
+    List<LiveData.Channel> actual = LiveData.parseM3u(new FileReader(args[1]), 0, new ArrayList<String>());
+    ok(actual.size() == 3);
+    String[] paths = {"cnn", "foxnews", "msnbc"};
+    for (int i = 0; i < actual.size(); i++) {
+      LiveData.Channel channel = actual.get(i); r = new PlaybackRequest(channel.url, channel);
+      ok(r.uri.equals("https://p6.usnlive.com/stream/" + paths[i] + ".m3u8"));
+      ok(!r.uri.contains("|")); ok(r.referrer.equals("https://usnewson.com/"));
+      ok(r.options.get("http-referrer").equals("https://usnewson.com/"));
+      ok(r.warning().isEmpty()); ok(channel.url.contains("|Referer=https%3A//usnewson.com/"));
+    }
+    r = new PlaybackRequest("https://example.test/stream.m3u8?username=u&password=a%26b%2Bc"
+      + "|Referer=https%3A//usnewson.com/&Origin=https%3A//usnewson.com&User-Agent=Mozilla/5.0%20%28TV%29", "", "");
+    ok(r.uri.equals("https://example.test/stream.m3u8?username=u&password=a%26b%2Bc"));
+    ok(r.options.get("http-referrer").equals("https://usnewson.com/"));
+    ok(r.options.get("http-user-agent").equals("Mozilla/5.0 (TV)"));
+    ok(r.headers.get("origin").equals("https://usnewson.com"));
+    ok(r.warning().contains("header origin")); ok(!r.options.containsKey("http-origin"));
+    ok(!r.warning().contains("password"));
+    // Encoded delimiters belong to the header value, not the stream URL or another header.
+    r = new PlaybackRequest("https://example.test/path|Referer=https%3A%2F%2Fref.test%2F%3Fa%3D1%26b%3D2&User-Agent=TV%2BPlayer", "", "");
+    ok(r.referrer.equals("https://ref.test/?a=1&b=2")); ok(r.userAgent.equals("TV+Player"));
+    // EXTVLCOPT-only entries receive the same actual VLC media option names.
+    r = new PlaybackRequest(list.get(0).url.split("\\|", 2)[0], list.get(0));
+    ok(r.options.get("http-user-agent").equals("Mozilla/5.0 (TV)"));
+    ok(r.options.get("http-referrer").equals("https://example.test/watch"));
+
     System.out.println(checks + " player/M3U regression checks passed");
   }
 }
@@ -97,7 +159,7 @@ with tempfile.TemporaryDirectory() as temp:
                     base / "com/android/cts/kitsunebihome" / name)
     out = base / "classes"
     out.mkdir()
-    subprocess.run(["javac", "--release", "8", "-cp", str(sdk), "-d", str(out)]
+    subprocess.run(["javac", "--release", "8", "-cp", "/usr/share/java/com.android.json.jar:" + str(sdk), "-d", str(out)]
                    + [str(p) for p in base.rglob("*.java")], check=True)
-    subprocess.run(["java", "-cp", str(out) + ":" + str(sdk),
-                    "com.android.cts.kitsunebihome.PlayerTest", str(base)], check=True)
+    subprocess.run(["java", "-cp", str(out) + ":/usr/share/java/com.android.json.jar:" + str(sdk),
+                    "com.android.cts.kitsunebihome.PlayerTest", str(base), str(repo / "tests/pipe_headers.m3u")], check=True)
