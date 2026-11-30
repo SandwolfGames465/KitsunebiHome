@@ -2,7 +2,9 @@
 
 `UpdateRebootBarrier.forContext` is the single reservation store in credential
 protected no-backup storage. Every operation takes a stable inode `FileLock`
-under a process-wide JVM monitor, including reads. All transitions persist with
+using nonblocking tryLock, including reads. No JVM monitor can queue a UI
+caller behind a worker. External contention or an overlapping in-process lock
+returns unknown/busy immediately, never permission to proceed. All transitions persist with
 `AtomicFile`, and explicitly fsync their content before finishing the write.
 Neither an in-memory flag nor SharedPreferences is the install/reboot mutex.
 
@@ -32,7 +34,7 @@ Nothing in these tests executes an installer or reboot command.
 
 `python3 tests/update_barrier_test.py` tests actual production sources through
 Robolectric on API21/28/34. It includes an actual *other host process* holding
-the POSIX file lock, requiring reservation to wait until that process releases
+the POSIX file lock, requiring reservation/read to return busy without waiting until that process releases
 it, plus competing owners, journal reopening, backup recovery, malformed
 journals, lost-create/no-session busy state, wrong tokens and mutual exclusion.
 This is a host filesystem cross-process proof, not an Android hardware claim.
@@ -41,3 +43,5 @@ This is a host filesystem cross-process proof, not an Android hardware claim.
 fake reboot operations only. It covers reservation before countdown, blocked
 installs throughout countdown, retained busy after possible dispatch, and
 existing cancellation/permission/visibility behavior.
+
+Journal reconciliation can release via `finishInstall(State expected)`, which compares the complete kind/token/backend/package/version/session snapshot while holding the same nonblocking OS lock. A snapshot taken before session recording cannot release the newer session state.

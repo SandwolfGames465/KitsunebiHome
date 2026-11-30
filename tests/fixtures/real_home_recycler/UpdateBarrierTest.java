@@ -21,6 +21,16 @@ public class UpdateBarrierTest {
   assertTrue(b.recordSession(t,42));assertEquals(42,a.read().session);
   assertFalse(b.recordSession(t,43));assertTrue(b.finishInstall(t));assertFalse(a.finishInstall(t));assertFalse(a.read().busy());
  }
+ @Test public void fullSnapshotReleaseRejectsStaleSessionAndMismatchedFields(){
+  String t=a.reserveInstall("adb","org.example.app",4);
+  UpdateRebootBarrier.State before=a.read();assertTrue(a.recordSession(t,42));
+  assertFalse(a.finishInstall(before));
+  UpdateRebootBarrier.State current=a.read();
+  assertFalse(a.finishInstall(new UpdateRebootBarrier.State(current.kind,t,"root",current.packageName,4,42)));
+  assertFalse(a.finishInstall(new UpdateRebootBarrier.State(current.kind,t,"adb","org.example.other",4,42)));
+  assertFalse(a.finishInstall(new UpdateRebootBarrier.State(current.kind,t,"adb",current.packageName,5,42)));
+  assertTrue(a.finishInstall(current));assertFalse(a.finishInstall(current));
+ }
  @Test public void countdownExcludesInstallUntilMatchingCancellation(){
   String t=a.reserveCountdown();assertNotNull(t);assertTrue(b.ownsCountdown(t));
   assertNull(b.reserveInstall("root","org.example.app",1));assertFalse(b.cancelCountdown("wrong"));
@@ -50,12 +60,22 @@ public class UpdateBarrierTest {
   ExecutorService pool=Executors.newSingleThreadExecutor();
   try {
    assertEquals("locked",new BufferedReader(new InputStreamReader(child.getInputStream())).readLine());
-   Future<String> result=pool.submit(new Callable<String>(){public String call(){return a.reserveCountdown();}});
-   try { result.get(200,TimeUnit.MILLISECONDS);fail("ignored OS lock held by another process"); }
-   catch(TimeoutException expected) {}
+   long start=System.nanoTime();
+   assertNull(a.reserveCountdown());assertTrue(b.read().busy());
+   assertNull(a.reserveInstall("adb","org.example.app",1));
+   assertTrue("contention must not wait for other process",System.nanoTime()-start<TimeUnit.SECONDS.toNanos(1));
    child.getOutputStream().close();assertEquals(0,child.waitFor());
-   String token=result.get(5,TimeUnit.SECONDS);assertNotNull(token);assertEquals(token,b.read().token);
+   String token=a.reserveCountdown();assertNotNull(token);assertEquals(token,b.read().token);
   }finally{child.destroy();pool.shutdownNow();}
+ }
+ @Test public void overlappingSameJvmLockFailsClosedWithoutMonitorWaiting()throws Exception {
+  try(RandomAccessFile f=new RandomAccessFile(new File(dir,"update-reboot.lock"),"rw"); java.nio.channels.FileLock held=f.getChannel().lock()) {
+   long start=System.nanoTime();assertTrue(a.read().busy());assertNull(b.reserveCountdown());
+   assertNull(a.reserveInstall("app","org.example.app",2));assertFalse(a.recordSession("x",2));
+   assertFalse(a.cancelCountdown("x"));
+   assertTrue(System.nanoTime()-start<TimeUnit.SECONDS.toNanos(1));
+  }
+  assertNotNull(a.reserveCountdown());
  }
  @Test public void invalidRequestsCannotReserve(){
   assertNull(a.reserveInstall("shell injected","org.example.app",1));assertNull(a.reserveInstall("adb","invalid",1));

@@ -9,7 +9,7 @@ import java.util.UUID;
 
 /**
  * Cross-process reservation, not a timeout lock. A lost installer result remains busy.
- * Keep the .lock inode forever. Every read/transition holds both the JVM and OS lock.
+ * Keep the .lock inode forever. Every read/transition holds the OS lock; contention fails closed without waiting.
  * No session may be created before reserveInstall succeeds.
  */
 final class UpdateRebootBarrier {
@@ -24,7 +24,6 @@ final class UpdateRebootBarrier {
         }
         boolean busy() { return kind != Kind.IDLE; }
     }
-    private static final Object JVM_LOCK = new Object();
     private final File directory;
     UpdateRebootBarrier(File directory) { this.directory=directory; }
 
@@ -33,11 +32,10 @@ final class UpdateRebootBarrier {
     }
 
     State read() {
-        synchronized(JVM_LOCK) {
-            try (RandomAccessFile lock=lock(); FileLock held=lock.getChannel().lock()) {
+            try (RandomAccessFile lock=lock(); FileLock held=lock.getChannel().tryLock()) {
+                if(held==null) return unknown();
                 return load();
             } catch (Exception e) { return unknown(); }
-        }
     }
 
     String reserveInstall(String backend, String packageName, long version) {
@@ -50,41 +48,51 @@ final class UpdateRebootBarrier {
         return reserve(new State(Kind.COUNTDOWN,UUID.randomUUID().toString(),"","",0,-1));
     }
     private String reserve(State requested) {
-        synchronized(JVM_LOCK) {
-            try(RandomAccessFile lock=lock();FileLock held=lock.getChannel().lock()) {
+            try(RandomAccessFile lock=lock();FileLock held=lock.getChannel().tryLock()) {
+                if(held==null) return null;
                 if(load().busy()) return null;
                 save(requested);
                 return requested.token;
             } catch(Exception e) { return null; }
-        }
     }
     /** Persist immediately after create, before opening/writing/committing the session. */
     boolean recordSession(String token, int session) {
         if(session<0) return false;
-        synchronized(JVM_LOCK) {
-            try(RandomAccessFile lock=lock();FileLock held=lock.getChannel().lock()) {
+            try(RandomAccessFile lock=lock();FileLock held=lock.getChannel().tryLock()) {
+                if(held==null) return false;
                 State s=load();
                 if(s.kind!=Kind.INSTALL || !same(s.token,token)
                         || (s.session!=-1 && s.session!=session)) return false;
                 save(new State(s.kind,s.token,s.backend,s.packageName,s.version,session));
                 return true;
             } catch(Exception e) { return false; }
-        }
     }
     /** Only a confirmed terminal installer result may call this, never timeout/null session. */
     boolean finishInstall(String token) { return release(token,Kind.INSTALL); }
+    /** Compare the complete durable snapshot when reconciling a journal. */
+    boolean finishInstall(State expected) {
+        if(expected==null || expected.kind!=Kind.INSTALL)return false;
+        try(RandomAccessFile lock=lock();FileLock held=lock.getChannel().tryLock()) {
+            if(held==null)return false;
+            State actual=load();
+            if(actual.kind!=Kind.INSTALL || !same(actual.token,expected.token)
+                    || !actual.backend.equals(expected.backend)
+                    || !actual.packageName.equals(expected.packageName)
+                    || actual.version!=expected.version || actual.session!=expected.session)return false;
+            save(idle());return true;
+        }catch(Exception unavailable){return false;}
+    }
     boolean cancelCountdown(String token) { return release(token,Kind.COUNTDOWN); }
     boolean ownsCountdown(String token) {
         State s=read(); return s.kind==Kind.COUNTDOWN && same(s.token,token);
     }
     private boolean release(String token,Kind expected) {
-        synchronized(JVM_LOCK) {
-            try(RandomAccessFile lock=lock();FileLock held=lock.getChannel().lock()) {
+            try(RandomAccessFile lock=lock();FileLock held=lock.getChannel().tryLock()) {
+                if(held==null) return false;
                 State s=load();
                 if(s.kind!=expected || !same(s.token,token)) return false;
                 save(idle()); return true;
             } catch(Exception e) { return false; }
-        }
     }
     private RandomAccessFile lock() throws IOException {
         if(!directory.isDirectory() && !directory.mkdirs()) throw new IOException("barrier directory");
