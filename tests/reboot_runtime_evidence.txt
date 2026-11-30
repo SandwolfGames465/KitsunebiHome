@@ -1,0 +1,64 @@
+Auto Reboot finite automated scope
+
+Production: default-off Softmod opt-in, shared-clock local time picker, Mon..Sun mask.
+Availability means REBOOT permission, opted-in authenticated local ADB, or an actual
+bounded su id -u == 0 probe, not merely a binary/port setting.
+Runtime startup probes root again; zero probes UID again and rechecks owner after it.
+ADB uses the existing fixed-operation helper with a new typed reboot branch only.
+Its fresh connection must still have the owner guard, opt-in and enabled schedule.
+
+Private explicit immutable PendingIntent token/time is persisted before exact arm.
+Local day consumed and service claim persisted BEFORE starting countdown; duplicates
+and missed alarms cannot execute. A claim is single use and expires after 10s.
+One-shot future rearm uses existing local timezone. DST gaps skip, later ambiguous
+minute chosen once, consumed local day excluded. Editing/boot/time/zone revoke owner.
+No catch-up, no inexact fallback, no process-death countdown redelivery.
+
+Docs inspected 30 November 2026
+https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start
+A user-requested exact alarm is an exemption to the background FGS launch restriction.
+This is separate from SYSTEM_ALERT_WINDOW exemption, which on API35+ needs an already
+visible overlay. We do not rely on SAW alone to start the countdown service.
+https://developer.android.com/develop/background-work/services/fgs/service-types
+shortService starts API34, approximately 3 min bound, cannot be sticky, no additional
+type-specific permission; ordinary FOREGROUND_SERVICE still required. onTimeout stops.
+https://developer.android.com/about/versions/15/behavior-changes-15
+BOOT_COMPLETED restrictions forbid particular FGS types. Our boot receiver ONLY
+cancels stale ownership/rearms a future AlarmManager occurrence, never starts a FGS.
+https://developer.android.com/develop/background-work/services/alarms/schedule
+SCHEDULE_EXACT_ALARM is checked and requested only by an explicit Settings action.
+Revocation can kill process/cancel alarms. Boot/time changes rearm only future alarms.
+https://developer.android.com/reference/android/app/Service
+onTimeout(int) API34 and onTimeout(int,int) API35 both clean up. SDK36 compiles both.
+
+Countdown service is non-sticky, private, shortService on API34+, ordinary FGS below.
+RuntimeException around startForegroundService/startForeground fails closed, including
+FGS-start-not-allowed, permission/security/type failures. No retry loop.
+The overlay must actually attach and be shown before its elapsedRealtime 60s starts.
+Two-second attach timeout and a 75s non-reference-counted wakelock bound startup/work.
+No Activity starts and no playback test/skip. Cancel/Back/B/OK consume DOWN/repeats/UP;
+DOWN immediately invalidates execution, UP dismisses; missing UP gets bounded cleanup.
+Visibility/lock/backend/revision/zone/wallclock/exact permission checked before action.
+Teardown, dismiss, screen off, task removal and FGS timeout cancel and release resources.
+Backend expiry after zero is bounded. No old countdown resumes after process death.
+
+Actual production-source Robolectric tests APIs28/34
+tests/reboot_runtime_test.py, RebootRuntimeTest.java, 32 cases
+Occurrence tokens, duplicates, late alarm consume, single claim/replay; actual exact
+AlarmManager rearm/exact denial; boot ONLY rearm; FGS denied startup consumed; actual
+SAW/accessibility dialogs; elapsed-vs-wall 60s; real key DOWN/repeat/UP and cancel;
+wakelock cleanup/dismiss/timeouts; overlay loss/revision/time/lock/backend revocation;
+fresh UID probe that revokes owner before command; denied system permission;
+actual Settings default-off/day toggles/time picker/shared clock/parent return;
+fixed typed ADB command over a FAKE transport and guard/opt-in revoked after connect.
+ALL reboot-capable boundaries are replaced with fakes. No real reboot is executed.
+tests/reboot_calendar_test.py compiles exact production calendar methods using javac.
+Covers gap, overlap, strict future, consumed days, all weekday bits, invalid input,
+UTC/New York/Berlin/Lord Howe. No Android shell or root operation is called.
+
+Regressions: existing ADB38, Softmod20, Back40. SDK36 all sources compile.
+Logs under /home/kit/gear-hotfix/reboot-{runtime,calendar,adb-regression,
+softmod-regression,back-regression,sdk36}.log
+Not verified on hardware: OEM exact-alarm/FGS policy, actual su authorization, actual
+local adbd reboot permission, physical overlay visibility/focus, successful reboot.
+Robolectric does not establish API35/36 OS enforcement. Never claim hardware proof.

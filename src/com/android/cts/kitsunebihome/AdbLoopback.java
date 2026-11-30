@@ -37,10 +37,11 @@ final class AdbLoopback {
   }
   static final class Job {
     final Context c; final Object owner; final Result result;
+    RebootAccess.Guard rebootGuard;
     final AtomicBoolean finished=new AtomicBoolean();
     volatile boolean cancelled; volatile Session session; ScheduledFuture<?> deadline;
     Job(Context c,Object owner,Result result){this.c=c;this.owner=owner;this.result=result;}
-    boolean live(){return !cancelled&&enabled(c);}
+    boolean live(){return !cancelled&&enabled(c)&&(rebootGuard==null||rebootGuard.live());}
     boolean command(String cmd)throws Exception{return live()&&session.command(cmd)&&live();}
     void finish(boolean ok){
       if(!finished.compareAndSet(false,true))return;
@@ -55,10 +56,11 @@ final class AdbLoopback {
     Job j=current;if(j==null||(owner!=null&&owner!=j.owner))return;
     j.cancelled=true;j.finish(false);
   }
-  static synchronized boolean submit(Context input,Object owner,Result result,final boolean bootstrap,final int[] motion){
+  static synchronized boolean submit(Context input,Object owner,Result result,final boolean bootstrap,final int[] motion){return submit(input,owner,result,bootstrap,motion,false,null);}
+  private static synchronized boolean submit(Context input,Object owner,Result result,final boolean bootstrap,final int[] motion,final boolean reboot,final RebootAccess.Guard guard){
     final Context c=input.getApplicationContext()!=null?input.getApplicationContext():input;
     if(!enabled(c)||!unlocked(c)||!PACKAGE.equals(c.getPackageName())||current!=null)return false;
-    final Job j=new Job(c,owner,result);current=j;
+    final Job j=new Job(c,owner,result);j.rebootGuard=guard;current=j;
     try{
       j.deadline=deadlines.schedule(new Runnable(){public void run(){
         if(!j.finished.get()){status="Connection timed out";j.finish(false);}
@@ -70,6 +72,7 @@ final class AdbLoopback {
           j.session=factory.open(c);
           if(!j.live())return;
           if(bootstrap){status="Connecting to local ADB";ok=bootstrap(j);}
+          else if(reboot)ok=authorized&&RebootSchedule.prefs(c).getBoolean(RebootSchedule.ENABLED,false)&&j.command("reboot");
           else ok=j.command(motionCommand(motion));
           if(!ok&&j.live()&&status.equals("Connecting to local ADB"))status="Unavailable or not authorized. Check local ADB and approve its trust prompt, then retry.";
         }catch(Exception|LinkageError e){
@@ -103,6 +106,7 @@ final class AdbLoopback {
     main.post(new Runnable(){public void run(){LauncherSync.changed(j.c);}});
     return true;
   }
+  static boolean reboot(Context c,Object owner,RebootAccess.Guard guard,Result result){return authorized&&submit(c,owner,result,false,null,true,guard);}
   static boolean request(Context c,Object owner,Result result){return submit(c,owner,result,true,null);}
   static synchronized void automatic(Context c){
     if(!enabled(c)||authorized||current!=null)return;

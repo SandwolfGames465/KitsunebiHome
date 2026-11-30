@@ -309,6 +309,8 @@ final class SoftmodSettings {
     note(a, b, "Off by default. Turning it on remembers whichever of USB or wireless is on right now. Turning one off here stops boot from bringing it back. Boot never turns anything off.");
     note(a, b, "Wireless debugging on Android 11 and newer uses a changing port and needs pairing, which Android handles. This only flips the setting. It is not proof that a port is reachable.");
 
+    RebootSettings.offer(a,(OsdDialog)d,b);
+
     heading(a, b, "ACCESSIBILITY AUTO-ENABLE");
     final TextView acc = note(a, b, "");
     acc.setText("Home key service: " + (accessibilityOn(a, s) ? "On" : "Off"));
