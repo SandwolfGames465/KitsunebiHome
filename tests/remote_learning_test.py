@@ -173,6 +173,7 @@ public class RemoteLearningTest {
   }
 }"""
 }
+sources["com/android/cts/kitsunebihome/RemoteAppActions.java"] = 'package com.android.cts.kitsunebihome; final class RemoteAppActions { static String packageName(String a){return null;} static String label(android.content.Context c,String a){return "";} }'
 with tempfile.TemporaryDirectory() as d:
     tmp = Path(d)
     for name, text in sources.items():

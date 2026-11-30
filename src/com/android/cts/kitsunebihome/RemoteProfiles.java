@@ -29,10 +29,10 @@ public final class RemoteProfiles {
     } catch (Exception e) { return new JSONObject(); }
     return bundled;
   }
-  public static String[] ids() { return new String[]{"auto", "googletv", "onn_old", "firetv"}; }
+  public static String[] ids() { return new String[]{"auto", "googletv", "onn_old", "firetv", "firetv_apps"}; }
   public static String[] labels() {
     return new String[]{"Automatic", "Onn Google TV (newer, input)",
-      "Onn Google TV (older, star / blue Free TV)", "Fire TV gen 1 (no volume)"};
+      "Onn Google TV (older, star / blue Free TV)", "Fire TV gen 1 (no volume)", "Fire TV (app shortcut buttons)"};
   }
   private static boolean valid(String id) {
     for (String candidate : ids()) if (candidate.equals(id)) return true;

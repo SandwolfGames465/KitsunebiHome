@@ -110,6 +110,7 @@ final class LastInput {
       String choice = c.getSharedPreferences("k", 0).getString("remoteProfile", "auto");
       if (("googletv".equals(k) || "onn_old".equals(k))
           && ("googletv".equals(choice) || "onn_old".equals(choice))) k = choice;
+      if ("firetv".equals(k) && "firetv_apps".equals(choice)) k = choice;
       return RemoteProfiles.hints(c, k);
     }
     return "";

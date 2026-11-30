@@ -8,14 +8,14 @@ import org.json.JSONObject;
 
 /** Remappable button settings, stored in the user copy of the remote profiles data file (files/remote_profiles.json). */
 public class RemoteMap {
-  static final String[] NAMES = {"home", "mouse", "settings", "guide", "inputs", "live", "menu", "channel_up", "channel_down", "power", "mic", "back", "up", "down", "left", "right", "select", "volume_up", "volume_down", "mute", "free_tv", "youtube", "netflix", "disney", "paramount", "rewind", "play_pause", "fast_forward"};
-  static final String[] LABELS = {"Home", "Profile / person", "Gear / notification", "Guide", "Input / star", "TV / Live bookmark", "Menu", "Channel +", "Channel minus", "Power", "Microphone", "Back", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "D-pad center", "Volume +", "Volume minus", "Mute", "Free TV", "YouTube", "Netflix", "Disney+", "Paramount+", "Rewind", "Play / pause", "Fast forward"};
-  static final String[] HELP = {"Opens Kitsunebi Home and stops video.", "Toggle cursor mode. D-pad moves, Center clicks.", "Opens the launcher controls panel.", "Opens Live TV.", "Same function on both Onn remotes. Learn its received key to map it. Off by default.", "Opens Live TV.", "Opens options for the focused item, like holding it or controller Start.", "Next channel during playback; previous page of channels in the guide.", "Previous channel during playback; next page of channels in the guide.", "System behavior unless explicitly mapped. Some remotes send this only to the TV.", "System voice behavior unless mapped and Android delivers its key.", "System Back unless explicitly mapped. Use Cancel to stop learning.", "Normal navigation unless mapped.", "Normal navigation unless mapped.", "Normal navigation unless mapped.", "Normal navigation unless mapped.", "Normal selection unless mapped.", "System volume unless mapped. IR-only presses cannot be learned.", "System volume unless mapped. IR-only presses cannot be learned.", "System mute unless mapped.", "System app shortcut unless explicitly mapped.", "System app shortcut unless explicitly mapped.", "System app shortcut unless explicitly mapped.", "System app shortcut unless explicitly mapped.", "System app shortcut unless explicitly mapped.", "Player transport unless explicitly mapped.", "Player transport unless explicitly mapped.", "Player transport unless explicitly mapped."};
-  static final int[] DEF_CODE = {3, 0, 83, 172, 0, 170, 82, 166, 167, 26, 0, 4, 19, 20, 21, 22, 23, 24, 25, 164, 0, 0, 0, 0, 0, 89, 85, 90};
-  static final boolean[] DEF_ON = {true, false, false, false, false, true, true, true, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false};
-  static final String[] DEF_ACTION = {"home", "mouse", "settings", "guide", "inputs", "guide", "options", "channel_up", "channel_down", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system"};
-  static final String[] ACTIONS = {"options", "system", "home", "mouse", "settings", "guide", "inputs", "channel_up", "channel_down", "info", "play_pause", "rewind", "fast_forward"};
-  static final String[] ACTION_LABELS = {"Focused item options (hold / Start)", "Leave to system / normal player behavior", "Home", "Mouse mode", "Launcher controls OSD", "Live TV", "Video Inputs panel", "Channel up (Live TV only)", "Channel down (Live TV only)", "Program info", "Play / pause", "Rewind", "Fast forward"};
+  static final String[] NAMES = {"home", "mouse", "settings", "guide", "inputs", "live", "menu", "channel_up", "channel_down", "power", "mic", "back", "up", "down", "left", "right", "select", "volume_up", "volume_down", "mute", "free_tv", "youtube", "netflix", "disney", "paramount", "rewind", "play_pause", "fast_forward", "prime_video", "hulu"};
+  static final String[] LABELS = {"Home", "Profile / person", "Gear / notification", "Guide", "Input / star", "TV / Live bookmark", "Menu", "Channel +", "Channel minus", "Power", "Microphone", "Back", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "D-pad center", "Volume +", "Volume minus", "Mute", "Free TV", "YouTube", "Netflix", "Disney+", "Paramount+", "Rewind", "Play / pause", "Fast forward", "Prime Video (Fire TV)", "Hulu (Fire TV)"};
+  static final String[] HELP = {"Opens Kitsunebi Home and stops video.", "Toggle cursor mode. D-pad moves, Center clicks.", "Opens the launcher controls panel.", "Opens Live TV.", "Same function on both Onn remotes. Learn its received key to map it. Off by default.", "Opens Live TV.", "Opens options for the focused item, like holding it or controller Start.", "Next channel during playback; previous page of channels in the guide.", "Previous channel during playback; next page of channels in the guide.", "System behavior unless explicitly mapped. Some remotes send this only to the TV.", "System voice behavior unless mapped and Android delivers its key.", "System Back unless explicitly mapped. Use Cancel to stop learning.", "Normal navigation unless mapped.", "Normal navigation unless mapped.", "Normal navigation unless mapped.", "Normal navigation unless mapped.", "Normal selection unless mapped.", "System volume unless mapped. IR-only presses cannot be learned.", "System volume unless mapped. IR-only presses cannot be learned.", "System mute unless mapped.", "System app shortcut unless explicitly mapped.", "System app shortcut unless explicitly mapped.", "System app shortcut unless explicitly mapped.", "System app shortcut unless explicitly mapped.", "System app shortcut unless explicitly mapped.", "Player transport unless explicitly mapped.", "Player transport unless explicitly mapped.", "Player transport unless explicitly mapped.", "System app shortcut unless explicitly mapped. Fire TV may reserve this key, even with accessibility enabled.", "System app shortcut unless explicitly mapped. Fire TV may reserve this key, even with accessibility enabled."};
+  static final int[] DEF_CODE = {3, 0, 83, 172, 0, 170, 82, 166, 167, 26, 0, 4, 19, 20, 21, 22, 23, 24, 25, 164, 0, 0, 0, 0, 0, 89, 85, 90, 0, 0};
+  static final boolean[] DEF_ON = {true, false, false, false, false, true, true, true, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false};
+  static final String[] DEF_ACTION = {"home", "mouse", "settings", "guide", "inputs", "guide", "options", "channel_up", "channel_down", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system"};
+  static final String[] ACTIONS = {"options", "system", "home", "mouse", "settings", "guide", "inputs", "channel_up", "channel_down", "info", "play_pause", "rewind", "fast_forward", "choose_app"};
+  static final String[] ACTION_LABELS = {"Focused item options (hold / Start)", "Leave to system / normal player behavior", "Home", "Mouse mode", "Launcher controls OSD", "Live TV", "Video Inputs panel", "Channel up (Live TV only)", "Channel down (Live TV only)", "Program info", "Play / pause", "Rewind", "Fast forward", "Open installed app..."};
   static JSONObject cache;
   /** Drops the cached copy so the next read reloads the small file. Used per key event, so writes from another process are never stale. */
   static synchronized void invalidate() { cache = null; }
@@ -88,7 +88,8 @@ public class RemoteMap {
     JSONObject e = entry(c, name); return e == null ? DEF_ACTION[idx(name)] : e.optString("action", DEF_ACTION[idx(name)]);
   }
   static synchronized void setAction(Context c, String name, String action) {
-    boolean valid = false; for (String a : ACTIONS) if (a.equals(action)) valid = true;
+    boolean valid = RemoteAppActions.packageName(action) != null;
+    for (String a : ACTIONS) if (!"choose_app".equals(a) && a.equals(action)) valid = true;
     if (!valid) return;
     try {
       JSONObject e = entry(c, name);
@@ -97,7 +98,9 @@ public class RemoteMap {
     } catch (Exception t) {}
   }
   static String actionLabel(Context c, String name) {
-    String a = action(c,name); for (int i=0;i<ACTIONS.length;i++) if(ACTIONS[i].equals(a)) return ACTION_LABELS[i];
+    String a = action(c,name);
+    if (RemoteAppActions.packageName(a) != null) return RemoteAppActions.label(c, a);
+    for (int i=0;i<ACTIONS.length;i++) if(ACTIONS[i].equals(a)) return ACTION_LABELS[i];
     return "Leave to system";
   }
   static boolean configured(Context c, String name) {

@@ -57,6 +57,11 @@ public class HandoffTest{
  System.out.println(checks+" production routing/UID-PID handoff checks passed");
  }}"""
 }
+sources["com/android/cts/kitsunebihome/RemoteAppActions.java"] = 'package com.android.cts.kitsunebihome; final class RemoteAppActions { static String packageName(String a){return null;} static String label(android.content.Context c,String a){return "";} static android.content.Intent launchIntent(android.content.Context c,String a){return null;} static boolean launch(android.content.Context c,String a){return false;} }'
+sources["android/view/KeyEvent.java"] = 'package android.view; public class KeyEvent {public static final int ACTION_UP=1,ACTION_DOWN=0,KEYCODE_GUIDE=172; public KeyEvent(int a,int k){} public int getAction(){return ACTION_UP;} public boolean isCanceled(){return false;}}'
+sources["android/widget/Toast.java"] = 'package android.widget; public class Toast {public static final int LENGTH_SHORT=0; public static Toast makeText(android.content.Context c,String s,int t){return new Toast();} public void show(){}}'
+sources[pkg+"/TabState.java"] = 'package com.android.cts.kitsunebihome; final class TabState {static boolean detectLiveTv(android.content.Context c){return true;}}'
+sources[pkg+"/MainActivity.java"] = 'package com.android.cts.kitsunebihome; public class MainActivity extends android.app.Activity {static MainActivity foreground; public boolean isFinishing(){return false;} public boolean isDestroyed(){return false;} public boolean onKeyDown(int k,android.view.KeyEvent e){return true;}}'
 with tempfile.TemporaryDirectory() as td:
     d=Path(td)
     for rel,content in sources.items():

@@ -18,6 +18,7 @@ final class RemoteActions {
   }
   static boolean canHandle(Context c, String action) {
     if (action == null || action.equals("system")) return false;
+    if (RemoteAppActions.packageName(action) != null) return RemoteAppActions.launchIntent(c, action) != null;
     if (action.equals("options")) return optionsActivity() != null;
     PlayerActivity p = player();
     if (p == null && RemoteControl.allowed(action) && RemoteControl.playerAvailable(c, action)) return true;
@@ -28,6 +29,11 @@ final class RemoteActions {
     return action.equals("home") || action.equals("settings") || action.equals("guide") || action.equals("inputs");
   }
   static void run(Context c, String action) {
+    if (action == null) return;
+    if (RemoteAppActions.packageName(action) != null) {
+      RemoteAppActions.launch(c, action);
+      return;
+    }
     // A mapped TV key reaches this path before MainActivity.onKeyDown.
     // With no playlist it must not dismiss controls, switch apps or stop playback.
     if (action.equals("guide") && !TabState.detectLiveTv(c)) {
