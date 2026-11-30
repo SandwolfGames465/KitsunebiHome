@@ -29,11 +29,11 @@ public class HomeKeyService extends AccessibilityService {
 
   static volatile boolean connected;
   static volatile HomeKeyService instance;
-  @Override protected void onServiceConnected() { super.onServiceConnected(); connected = true; instance = this; owned.clear(); OsdWindow.register(this); AdbLoopback.automatic(this); }
+  @Override protected void onServiceConnected() { super.onServiceConnected(); connected = true; instance = this; CarrierReapply.attach(this, this); owned.clear(); OsdWindow.register(this); AdbLoopback.automatic(this); }
   @Override public void onAccessibilityEvent(AccessibilityEvent e) {}
   @Override public void onInterrupt() { suspendMouse(); }
-  @Override public boolean onUnbind(Intent i) { connected = false; instance = null; OsdWindow.unregister(this); GlobalOsd.dismiss(); OsdDialog.dismissAll(); exitMouse(); owned.clear(); return super.onUnbind(i); }
-  @Override public void onDestroy() { connected = false; instance = null; OsdWindow.unregister(this); GlobalOsd.dismiss(); OsdDialog.dismissAll(); exitMouse(); owned.clear(); super.onDestroy(); }
+  @Override public boolean onUnbind(Intent i) { CarrierReapply.detach(this); connected = false; instance = null; OsdWindow.unregister(this); GlobalOsd.dismiss(); OsdDialog.dismissAll(); exitMouse(); owned.clear(); return super.onUnbind(i); }
+  @Override public void onDestroy() { CarrierReapply.detach(this); connected = false; instance = null; OsdWindow.unregister(this); GlobalOsd.dismiss(); OsdDialog.dismissAll(); exitMouse(); owned.clear(); super.onDestroy(); }
 
   void open(String tab) {
     GlobalOsd.dismiss();

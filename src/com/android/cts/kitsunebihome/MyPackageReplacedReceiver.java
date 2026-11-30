@@ -31,6 +31,11 @@ public class MyPackageReplacedReceiver extends BroadcastReceiver {
   static void restoreExisting(Context c) {
     if (!SecureSettingsAccess.has(c, SecureSettingsAccess.WRITE_SECURE)) return;
     SecureSettingsAccess.ensure(c);
+    // JobScheduler is unavailable before unlock; BOOT_COMPLETED schedules the settling window.
+    try {
+      android.os.UserManager users = (android.os.UserManager)c.getSystemService(Context.USER_SERVICE);
+      if (android.os.Build.VERSION.SDK_INT < 24 || (users != null && users.isUserUnlocked())) CarrierBootJob.schedule(c);
+    } catch (RuntimeException ignored) { }
     try { SoftmodSettings.applySaved(c); } catch (RuntimeException e) { /* retried at BOOT_COMPLETED after unlock */ }
   }
 }

@@ -43,6 +43,7 @@
 <service android:name=".RecoListener" android:exported="true" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"><intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter></service>
 <service android:name=".HomeKeyService" android:exported="true" android:label="Kitsunebi Home button" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"><intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter><meta-data android:name="android.accessibilityservice" android:resource="@xml/home_key_service"/></service>
 <receiver android:name=".MyPackageReplacedReceiver" android:exported="false" android:directBootAware="true"><intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.LOCKED_BOOT_COMPLETED"/></intent-filter></receiver>
+<service android:name=".CarrierBootJob" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE"/>
 <service android:name=".ChannelHealthJob" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE"/>
 <provider android:name=".ChannelHealthProvider" android:authorities="com.android.cts.kitsunebihome.health" android:exported="false" android:grantUriPermissions="false"/>
 <provider android:name=".FilesProvider" android:authorities="com.android.cts.kitsunebihome.files" android:exported="false" android:grantUriPermissions="true"/>

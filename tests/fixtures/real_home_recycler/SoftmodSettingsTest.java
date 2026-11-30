@@ -22,11 +22,168 @@ public class SoftmodSettingsTest {
     public boolean putInt(String ns,String k,int v){ return put(ns,k,Integer.toString(v)); }
   }
   Application app; Fake f;
-  @org.junit.After public void after(){ GlobalOsd.dismiss(); OsdDialog.dismissAll(); }
-  @Before public void before(){ org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true); app=RuntimeEnvironment.getApplication(); f=new Fake(); SoftmodSettings.prefs(app).edit().clear().commit(); }
+  @org.junit.After public void after(){ if(runtime!=null)runtime.stop(); clearCarrierOwners(); GlobalOsd.dismiss(); OsdDialog.dismissAll(); }
+  @Before public void before(){ clearCarrierOwners(); org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true); app=RuntimeEnvironment.getApplication(); f=new Fake(); SoftmodSettings.prefs(app).edit().clear().commit(); }
   static int idx(String token){ for(int i=0;i<SoftmodSettings.ICONS.length;i++) if(SoftmodSettings.ICONS[i][1].equals(token)) return i; throw new AssertionError(token); }
   String list(){ return f.m.get("secure/icon_blacklist"); }
 
+
+  static void clearCarrierOwners() {
+    try {
+      java.lang.reflect.Field field=CarrierReapply.class.getDeclaredField("owners"); field.setAccessible(true);
+      java.util.Map<?,?> owners=(java.util.Map<?,?>)field.get(null);
+      for(Object owner:new java.util.ArrayList<Object>(owners.keySet())) CarrierReapply.detach(owner);
+    } catch(Exception e) { throw new AssertionError(e); }
+  }
+  CarrierReapply runtime;
+  boolean permission = true;
+  void watch() {
+    runtime = new CarrierReapply(app, f, "samsung", new CarrierReapply.Access() {
+      public boolean allowed() { return permission; }
+    });
+    runtime.start();
+  }
+  void advance(long ms) {
+    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms));
+  }
+  void resetAndNotify(String value) {
+    f.m.put("secure/icon_blacklist", value);
+    app.getContentResolver().notifyChange(android.provider.Settings.Secure.getUriFor(SoftmodSettings.ICON_LIST), null);
+    advance(400);
+  }
+  void enableCarrier() { assertTrue(SoftmodSettings.setCarrier(app,f,true,"samsung",true)); }
+  @Test public void carrierRuntimeObservesActualProviderNotificationAfterReset() {
+    enableCarrier(); watch();
+    resetAndNotify("external_after_restart");
+    for(String token:SoftmodSettings.CARRIER_TOKENS) assertTrue(list().contains(token));
+    assertTrue(list().startsWith("external_after_restart,"));
+  }
+  @Test public void carrierRuntimeLateBootCheckRepairsMissedNotification() {
+    enableCarrier(); watch();
+    advance(16000);
+    f.m.put("secure/icon_blacklist","late_systemui");
+    advance(45000);
+    assertTrue(list().startsWith("late_systemui,"));
+    assertTrue(list().contains(SoftmodSettings.CARRIER_TOKENS[0]));
+  }
+  @Test public void carrierRuntimeOwnNotificationsAndDuplicateAttachDoNotWrite() {
+    enableCarrier(); watch(); int n=f.writes;
+    runtime.start(); runtime.refresh(); runtime.observer.onChange(false); runtime.observer.onChange(false,null);
+    advance(61000);
+    assertEquals(n,f.writes);
+  }
+  @Test public void carrierRuntimeOffBeforeQueuedRepairDoesNotRehide() {
+    enableCarrier(); watch();
+    f.m.put("secure/icon_blacklist","external");
+    runtime.changed();
+    assertTrue(SoftmodSettings.setCarrier(app,f,true,"samsung",false));
+    advance(65000);
+    assertEquals("external",list()); assertFalse(runtime.observing);
+  }
+  @Test public void carrierRuntimeRevocationDetachesAndNoWrites() {
+    enableCarrier(); watch(); int n=f.writes;
+    permission=false; runtime.refresh();
+    resetAndNotify("revoked"); advance(65000);
+    assertEquals(n,f.writes); assertEquals("revoked",list()); assertFalse(runtime.observing);
+  }
+  @Test public void carrierRuntimeTeardownAndReconnectFreshReads() {
+    enableCarrier(); watch(); runtime.stop();
+    int n=f.writes; resetAndNotify("while_disconnected"); advance(65000);
+    assertEquals(n,f.writes);
+    watch(); assertTrue(list().startsWith("while_disconnected,"));
+  }
+  @Test public void carrierRuntimeDoesNotAdoptPreexistingUnownedTokenOnReset() {
+    f.m.put("secure/icon_blacklist",SoftmodSettings.CARRIER_TOKENS[0]);
+    enableCarrier(); watch(); resetAndNotify("external");
+    assertFalse(list().contains(SoftmodSettings.CARRIER_TOKENS[0]));
+    assertTrue(list().contains(SoftmodSettings.CARRIER_TOKENS[1]));
+    assertTrue(SoftmodSettings.setCarrier(app,f,true,"samsung",false));
+    assertEquals("external",list());
+  }
+  @Test public void carrierRuntimeRepeatedExternalRemovalStopsWriteFight() {
+    enableCarrier(); watch();
+    for(int i=0;i<6;i++) resetAndNotify("external");
+    assertTrue(runtime.suspended); assertFalse(runtime.observing);
+    int n=f.writes; advance(65000); assertEquals(n,f.writes);
+  }
+  @Test public void carrierRuntimeProviderFailureFailsClosedWithoutLosingJournal() {
+    enableCarrier(); String mask=SoftmodSettings.prefs(app).getString(SoftmodSettings.K_CARRIER_ADDED,null);
+    watch(); f.refuse=true; resetAndNotify("external");
+    assertTrue(runtime.suspended); assertFalse(runtime.observing);
+    assertEquals(mask,SoftmodSettings.prefs(app).getString(SoftmodSettings.K_CARRIER_ADDED,null));
+  }
+  @Test public void carrierRuntimeOffOrWrongManufacturerNeverRegisters() {
+    watch(); assertFalse(runtime.observing); runtime.stop();
+    enableCarrier();
+    runtime=new CarrierReapply(app,f,"other",new CarrierReapply.Access(){public boolean allowed(){return true;}});
+    runtime.start(); assertFalse(runtime.observing);
+  }
+  @Test public void carrierRuntimePendingJournalIsNotReapplied() {
+    enableCarrier();
+    SoftmodSettings.prefs(app).edit().putBoolean(SoftmodSettings.K_CARRIER_PENDING,true).commit();
+    f.m.put("secure/icon_blacklist","pending"); int n=f.writes;
+    watch(); SoftmodSettings.applySaved(app,f,true,28,"samsung"); advance(65000);
+    assertFalse(runtime.observing); assertEquals(n,f.writes);
+  }
+  @Test public void carrierRuntimeOffOnReattachesWithoutQuickStarPackage() {
+    watch(); assertFalse(runtime.observing);
+    enableCarrier(); advance(1); assertTrue(runtime.observing);
+    resetAndNotify("no_quickstar");
+    assertTrue(list().contains(SoftmodSettings.CARRIER_TOKENS[0]));
+    assertTrue(SoftmodSettings.setCarrier(app,f,true,"samsung",false));
+    advance(1); assertFalse(runtime.observing);
+  }
+
+  @Test public void carrierBootJobSchedulesOnlyEnabledSamsungWithGrant() {
+    org.robolectric.shadows.ShadowBuild.setManufacturer("samsung");
+    org.robolectric.Shadows.shadowOf(app).grantPermissions(WSS);
+    android.app.job.JobScheduler jobs=(android.app.job.JobScheduler)app.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+    CarrierBootJob.schedule(app); assertNull(jobs.getPendingJob(CarrierBootJob.ID));
+    enableCarrier(); CarrierBootJob.schedule(app);
+    assertNotNull(jobs.getPendingJob(CarrierBootJob.ID)); jobs.cancelAll();
+    org.robolectric.shadows.ShadowBuild.setManufacturer("other");
+    CarrierBootJob.schedule(app); assertNull(jobs.getPendingJob(CarrierBootJob.ID));
+    org.robolectric.shadows.ShadowBuild.setManufacturer("samsung");
+    org.robolectric.Shadows.shadowOf(app).denyPermissions(WSS);
+    CarrierBootJob.schedule(app); assertNull(jobs.getPendingJob(CarrierBootJob.ID));
+  }
+  @Test public void carrierBootJobStopAndDestroyRemovePendingWork() {
+    org.robolectric.android.controller.ServiceController<CarrierBootJob> host=Robolectric.buildService(CarrierBootJob.class).create();
+    CarrierBootJob job=host.get();
+    assertTrue(job.onStartJob(null)); assertFalse(job.onStopJob(null));
+    assertFalse(job.handler.hasMessages(0)); host.destroy(); advance(70000);
+  }
+  @Test public void carrierSharedLifecycleDuplicateOwnerAndLastDetach() throws Exception {
+    java.lang.reflect.Field field=CarrierReapply.class.getDeclaredField("shared"); field.setAccessible(true);
+    Object one=new Object(), two=new Object();
+    try {
+      CarrierReapply.attach(app,one); Object original=field.get(null);
+      CarrierReapply.attach(app,one); CarrierReapply.attach(app,two);
+      assertSame(original,field.get(null));
+      CarrierReapply.detach(one); assertSame(original,field.get(null));
+      CarrierReapply.detach(two); assertNull(field.get(null));
+    } finally { CarrierReapply.detach(one); CarrierReapply.detach(two); }
+  }
+  @Test public void carrierBootDoesNotReaddTokenWeNeverOwned() {
+    f.m.put("secure/icon_blacklist",SoftmodSettings.CARRIER_TOKENS[0]); enableCarrier();
+    f.m.put("secure/icon_blacklist","external");
+    SoftmodSettings.applySaved(app,f,true,28,"samsung");
+    assertFalse(list().contains(SoftmodSettings.CARRIER_TOKENS[0]));
+    assertTrue(list().contains(SoftmodSettings.CARRIER_TOKENS[1]));
+  }
+  @Test public void carrierRuntimeNoMissingOwnedTokenPreservesExactProviderValue() {
+    enableCarrier();
+    String exact=" wifi , "+list()+" , ";
+    f.m.put("secure/icon_blacklist",exact); int n=f.writes;
+    watch(); runtime.recheck(); SoftmodSettings.applySaved(app,f,true,28,"samsung");
+    assertEquals(exact,list()); assertEquals(n,f.writes);
+  }
+  @Test public void carrierRuntimeEmptyOwnershipDoesNotTurnNullIntoEmpty() {
+    f.m.put("secure/icon_blacklist",SoftmodSettings.join(Arrays.asList(SoftmodSettings.CARRIER_TOKENS)));
+    enableCarrier(); f.m.put("secure/icon_blacklist",null); int n=f.writes;
+    watch(); runtime.recheck(); SoftmodSettings.applySaved(app,f,true,28,"samsung");
+    assertNull(list()); assertEquals(n,f.writes);
+  }
   @Test public void samsungCarrierGateAndPermissionMakeNoWrites(){
     assertTrue(SoftmodSettings.samsung("SAMSUNG"));
     assertFalse(SoftmodSettings.samsung(null));

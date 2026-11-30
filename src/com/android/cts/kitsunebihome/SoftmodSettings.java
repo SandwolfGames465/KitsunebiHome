@@ -143,6 +143,16 @@ final class SoftmodSettings {
     return join(t);
   }
 
+  /** Runtime recovery never claims missing tokens which were already present at enable time. */
+  static String carrierReapplyList(String current, Set<String> owned) {
+    List<String> t = tokens(current);
+    boolean changed = false;
+    for (String token : CARRIER_TOKENS) if (owned.contains(token) && !t.contains(token)) {
+      t.add(token); changed = true;
+    }
+    return changed ? join(t) : current;
+  }
+
   /** Remove only our additions using a fresh read. Null and empty have different OS meanings. */
   static String carrierRestore(String current, Set<String> added, boolean originallyNull) {
     String next = carrierList(current, false, added);
@@ -281,10 +291,11 @@ final class SoftmodSettings {
         String next = merged(cur, set(p, K_OWN_HIDE), set(p, K_OWN_SHOW));
         if (!next.equals(cur == null ? "" : cur)) s.put("secure", ICON_LIST, next);
       }
-      if (samsung(manufacturer) && p.getBoolean(K_CARRIER_HIDE, false)) {
+      if (samsung(manufacturer) && p.getBoolean(K_CARRIER_HIDE, false)
+          && p.contains(K_CARRIER_ADDED) && !p.getBoolean(K_CARRIER_PENDING, false)) {
         String cur = s.get("secure", ICON_LIST);
-        String next = carrierList(cur, true, set(p, K_CARRIER_ADDED));
-        if (!next.equals(cur == null ? "" : cur)) s.put("secure", ICON_LIST, next);
+        String next = carrierReapplyList(cur, set(p, K_CARRIER_ADDED));
+        if (!Objects.equals(next, cur)) s.put("secure", ICON_LIST, next);
       }
       if (p.getBoolean(K_ADB_KEEP, false)) {
         if (p.getInt(K_ADB_USB, 0) == 1 && usbState(s) != ON) writeInt(s, true, "global", "adb_enabled", true);
@@ -389,7 +400,7 @@ final class SoftmodSettings {
           Toast.makeText(a, "Not applied", Toast.LENGTH_SHORT).show();
         }
       }});
-      note(a, b, "Home, lock screen and panel on supported Samsung One UI. Requires QuickStar enabled and connected. Saved settings do not prove the labels are hidden. Turning off restores only our added entries.");
+      note(a, b, "Home, lock screen and panel on supported Samsung One UI. Works without QuickStar on tested firmware. Reapplied after boot and observed resets while KitsunebiHome is running. Saved settings do not prove the labels are hidden. Turning off restores only our added entries.");
     }
 
     heading(a, b, "STATUS BAR EXTRAS");
