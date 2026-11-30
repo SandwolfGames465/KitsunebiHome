@@ -134,15 +134,17 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (Build.VERSION.SDK_INT >= 33) BackCallback.register(this);
     initVlc();
   }
+  AudioNormalization.Session normalizationSession;
   void initVlc() {
     try {
       ArrayList<String> options = new ArrayList<String>();
       options.add("--network-caching=" + (live ? liveBuffer.cacheMs : 1500)); options.add("--audio-time-stretch");
-      AudioNormalization.addOptions(this, options);
+      if (normalizationSession == null) normalizationSession = AudioNormalization.create(this);
+      normalizationSession.addOptions(options);
       vlc = new LibVLC(this, options); vlc.setUserAgent("KitsunebiHome", "KitsunebiHome/0.2");
       PlayerLog.attach(vlc.getInstance());
       mp = new MediaPlayer(vlc);
-      if (AudioNormalization.enabled(this)) mp.setAudioDigitalOutputEnabled(false);
+      if (normalizationSession.enabled) mp.setAudioDigitalOutputEnabled(false);
       mp.getVLCVout().addCallback(this);
       Log.i(TAG, "VLC initialized; waiting for output surface");
     } catch (RuntimeException | LinkageError ex) { setStatus("Error: VLC initialization failed (" + ex.getClass().getSimpleName() + "). Press Play to retry.", true); }
