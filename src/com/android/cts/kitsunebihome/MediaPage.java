@@ -84,7 +84,7 @@ class MediaPage {
       for (String[] en : entries) {
         Map<String, List<String[]>> m = new LinkedHashMap<String, List<String[]>>();
         if (en[0].startsWith("file:")) { String pth = en[0].substring(5); boolean lo = pth.endsWith("#loose"); if (lo) pth = pth.substring(0, pth.length() - 6); File fd = new File(pth);
-          if (lo) { File[] ff = fd.listFiles(); Arrays.sort(ff); List<String[]> fl = new ArrayList<String[]>(); for (File f : ff) if (f.isFile() && isAudio(null, f.getName())) fl.add(new String[]{Uri.fromFile(f).toString(), f.getName()}); m.put("", fl); }
+          if (lo) { File[] ff = fd.listFiles(); if (ff == null) ff = new File[0]; Arrays.sort(ff); List<String[]> fl = new ArrayList<String[]>(); for (File f : ff) if (f.isFile() && isAudio(null, f.getName())) fl.add(new String[]{Uri.fromFile(f).toString(), f.getName()}); m.put("", fl); }
           else walkFile(fd, "", 0, m); res.add(m); continue; }
         try { Uri tree = Uri.parse(en[0]); walk(a, tree, android.provider.DocumentsContract.getTreeDocumentId(tree), "", 0, m); } catch (Throwable e) {}
         res.add(m);
