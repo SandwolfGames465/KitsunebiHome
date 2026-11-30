@@ -32,5 +32,5 @@ assert "TabManagement.show(a)" in lc and "Tab Management" in lc
 gi=lc[lc.index("static void general("):lc.index("static void toggle(")]
 assert "Add tab" not in gi and "Recents row" not in gi
 assert "plus.setText" not in ma
-assert "Current bandwidth use:" in ma and "setSingleLine(false)" in ma
+assert "Current bandwidth use:" in (d/"DataUnits.java").read_text() and "setSingleLine(false)" in ma
 print("OSD wiring ok")
