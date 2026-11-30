@@ -375,8 +375,7 @@ public class MainActivity extends Activity {
   }
 
   int cols() {
-    int w = getResources().getDisplayMetrics().widthPixels / dp(72);
-    return Math.max(4, Math.min(w, 12));
+    return land ? 8 : 5;
   }
 
   View homePage() {
