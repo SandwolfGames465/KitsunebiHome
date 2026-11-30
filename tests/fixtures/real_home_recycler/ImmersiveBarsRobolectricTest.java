@@ -5,6 +5,7 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Looper;
 import android.view.*;
+import android.widget.TextView;
 import org.junit.*;
 import static org.junit.Assert.*;
 import org.junit.runner.RunWith;
@@ -111,5 +112,36 @@ public class ImmersiveBarsRobolectricTest {
     int f=a.getWindow().getAttributes().flags;
     assertTrue((f&WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS)!=0);assertTrue((f&WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION)!=0);
     touch();f=a.getWindow().getAttributes().flags;assertTrue((f&WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS)!=0);assertTrue(a.root.getFitsSystemWindows());
+  }
+  static final int[] IGNORED={KeyEvent.KEYCODE_POWER,KeyEvent.KEYCODE_VOLUME_UP,KeyEvent.KEYCODE_VOLUME_DOWN,KeyEvent.KEYCODE_VOLUME_MUTE,KeyEvent.KEYCODE_MUTE,KeyEvent.KEYCODE_CAMERA,
+    KeyEvent.KEYCODE_SLEEP,KeyEvent.KEYCODE_WAKEUP,KeyEvent.KEYCODE_SOFT_SLEEP,KeyEvent.KEYCODE_HOME,KeyEvent.KEYCODE_BACK,KeyEvent.KEYCODE_APP_SWITCH,KeyEvent.KEYCODE_MENU,KeyEvent.KEYCODE_ASSIST,
+    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,KeyEvent.KEYCODE_MEDIA_NEXT,KeyEvent.KEYCODE_MEDIA_STOP,KeyEvent.KEYCODE_BRIGHTNESS_UP,KeyEvent.KEYCODE_HEADSETHOOK,KeyEvent.KEYCODE_UNKNOWN};
+  static final int[] SOURCES={InputDevice.SOURCE_KEYBOARD,InputDevice.SOURCE_DPAD,InputDevice.SOURCE_GAMEPAD,InputDevice.SOURCE_UNKNOWN};
+  static long clk=200000;
+  KeyEvent key(int code,int src,int action){long t=clk+=10;return new KeyEvent(t,t,action,code,0,0,7,0,0,src);}
+  @Test public void ignoredHardwareKeysKeepTouchHiddenAndBarsNormal(){
+    start("generic");assertTrue(hidden());touch();assertEquals(View.GONE,a.hint.getVisibility());assertFalse(hidden());
+    for(int s:SOURCES)for(int c:IGNORED)for(int act:new int[]{KeyEvent.ACTION_DOWN,KeyEvent.ACTION_UP}){
+      a.dispatchKeyEvent(key(c,s,act));drain();a.updateHint();
+      String m="code "+c+" src "+s;
+      assertEquals(m,"touch",LastInput.kind(RuntimeEnvironment.getApplication()));
+      assertEquals(m,View.GONE,a.hint.getVisibility());assertFalse(m,hidden());assertFalse(m,a.immersive.wanted);
+      if(Build.VERSION.SDK_INT>=30)assertTrue(m,(requested()&BARS)==BARS);
+    }
+  }
+  @Test public void ignoredKeysLeaveVisibleHintsUnchanged(){
+    start("generic");String text=((TextView)a.hint.getChildAt(0)).getText().toString();
+    for(int c:IGNORED){a.dispatchKeyEvent(key(c,InputDevice.SOURCE_KEYBOARD,KeyEvent.ACTION_DOWN));drain();a.updateHint();
+      assertEquals("generic",LastInput.kind(RuntimeEnvironment.getApplication()));assertEquals(View.VISIBLE,a.hint.getVisibility());assertTrue(hidden());assertEquals(text,((TextView)a.hint.getChildAt(0)).getText().toString());}
+  }
+  @Test public void validDpadAndGamepadStillActivateAfterIgnoredKeys(){
+    int[] valid={KeyEvent.KEYCODE_DPAD_DOWN,KeyEvent.KEYCODE_DPAD_CENTER,KeyEvent.KEYCODE_BUTTON_A,KeyEvent.KEYCODE_BUTTON_START};
+    for(int v:valid){
+      if(controller!=null){controller.pause().stop().destroy();controller=null;}
+      start("touch");assertEquals(View.GONE,a.hint.getVisibility());
+      a.dispatchKeyEvent(key(KeyEvent.KEYCODE_VOLUME_UP,InputDevice.SOURCE_KEYBOARD,KeyEvent.ACTION_DOWN));drain();a.updateHint();assertEquals(View.GONE,a.hint.getVisibility());
+      a.dispatchKeyEvent(key(v,InputDevice.SOURCE_GAMEPAD,KeyEvent.ACTION_DOWN));drain();a.updateHint();
+      assertEquals("code "+v,View.VISIBLE,a.hint.getVisibility());assertTrue(hidden());
+    }
   }
 }

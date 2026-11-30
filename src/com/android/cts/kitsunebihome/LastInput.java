@@ -36,7 +36,27 @@ final class LastInput {
         ? "generic" : "none";
   }
   /** Only navigation and gamepad buttons change the hint mode. Shortcut and system keys never do. */
+  /** System, power, volume, camera and media hardware keys. They never change hint mode, but still route normally. */
+  static boolean systemKey(int k) {
+    switch (k) {
+      case KeyEvent.KEYCODE_HOME: case KeyEvent.KEYCODE_BACK: case KeyEvent.KEYCODE_APP_SWITCH: case KeyEvent.KEYCODE_MENU:
+      case KeyEvent.KEYCODE_POWER: case KeyEvent.KEYCODE_SLEEP: case KeyEvent.KEYCODE_WAKEUP: case KeyEvent.KEYCODE_SOFT_SLEEP:
+      case KeyEvent.KEYCODE_VOLUME_UP: case KeyEvent.KEYCODE_VOLUME_DOWN: case KeyEvent.KEYCODE_VOLUME_MUTE:
+      case KeyEvent.KEYCODE_MUTE: case KeyEvent.KEYCODE_CAMERA: case KeyEvent.KEYCODE_FOCUS: case KeyEvent.KEYCODE_ASSIST:
+      case KeyEvent.KEYCODE_VOICE_ASSIST: case KeyEvent.KEYCODE_SYSRQ: case KeyEvent.KEYCODE_BRIGHTNESS_UP:
+      case KeyEvent.KEYCODE_BRIGHTNESS_DOWN: case KeyEvent.KEYCODE_ENDCALL: case KeyEvent.KEYCODE_CALL:
+      case KeyEvent.KEYCODE_MEDIA_PLAY: case KeyEvent.KEYCODE_MEDIA_PAUSE: case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+      case KeyEvent.KEYCODE_MEDIA_STOP: case KeyEvent.KEYCODE_MEDIA_NEXT: case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+      case KeyEvent.KEYCODE_MEDIA_REWIND: case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: case KeyEvent.KEYCODE_MEDIA_RECORD:
+      case KeyEvent.KEYCODE_MEDIA_CLOSE: case KeyEvent.KEYCODE_MEDIA_EJECT: case KeyEvent.KEYCODE_HEADSETHOOK:
+      case KeyEvent.KEYCODE_NOTIFICATION: case KeyEvent.KEYCODE_SEARCH: case KeyEvent.KEYCODE_LANGUAGE_SWITCH:
+      case KeyEvent.KEYCODE_UNKNOWN:
+        return true;
+      default: return false;
+    }
+  }
   static boolean navKey(int k) {
+    if (systemKey(k)) return false;
     switch (k) {
       case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_DPAD_DOWN: case KeyEvent.KEYCODE_DPAD_LEFT:
       case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_DPAD_CENTER:
