@@ -32,8 +32,8 @@ public class HomeKeyService extends AccessibilityService {
   @Override protected void onServiceConnected() { super.onServiceConnected(); connected = true; instance = this; owned.clear(); OsdWindow.register(this); }
   @Override public void onAccessibilityEvent(AccessibilityEvent e) {}
   @Override public void onInterrupt() { suspendMouse(); }
-  @Override public boolean onUnbind(Intent i) { connected = false; instance = null; OsdWindow.unregister(this); GlobalOsd.dismiss(); exitMouse(); owned.clear(); return super.onUnbind(i); }
-  @Override public void onDestroy() { connected = false; instance = null; OsdWindow.unregister(this); GlobalOsd.dismiss(); exitMouse(); owned.clear(); super.onDestroy(); }
+  @Override public boolean onUnbind(Intent i) { connected = false; instance = null; OsdWindow.unregister(this); GlobalOsd.dismiss(); OsdDialog.dismissAll(); exitMouse(); owned.clear(); return super.onUnbind(i); }
+  @Override public void onDestroy() { connected = false; instance = null; OsdWindow.unregister(this); GlobalOsd.dismiss(); OsdDialog.dismissAll(); exitMouse(); owned.clear(); super.onDestroy(); }
 
   void open(String tab) {
     GlobalOsd.dismiss();
@@ -74,7 +74,7 @@ public class HomeKeyService extends AccessibilityService {
     endFlight(false, false);
   }
   boolean suspended(boolean checkBlank) {
-    if (RemoteLearning.active() || GlobalOsd.visible()) return true;
+    if (RemoteLearning.active() || GlobalOsd.visible() || OsdDialog.visible()) return true;
     if (checkBlank) { try { return RemoteControl.blankActive(this); } catch (Throwable t) { return false; } }
     return false;
   }
@@ -104,7 +104,7 @@ public class HomeKeyService extends AccessibilityService {
     if (own != null) return ownedEvent(e, own);
     String a = RemoteMap.actionFor(this, e);
     OsdDialog.revalidateAll();
-    if (GlobalOsd.visible() && GlobalOsd.revalidate(this)) {
+    if ((GlobalOsd.visible() && GlobalOsd.revalidate(this)) || OsdDialog.visible()) {
       suspendMouse();
       // Overlay owns navigation keys: pass them on to its focused window, never to mapping.
       if (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT ||

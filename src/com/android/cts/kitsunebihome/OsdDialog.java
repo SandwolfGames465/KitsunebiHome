@@ -42,6 +42,18 @@ public class OsdDialog extends Dialog {
   static void revalidateAll() {
     for (OsdDialog d : new java.util.ArrayList<OsdDialog>(OPEN)) if (OsdWindow.type(d.owner) != d.shownType) d.dismiss();
   }
+  static boolean visible() { return !OPEN.isEmpty(); }
+  static void dismissAll() { for (OsdDialog d : new java.util.ArrayList<OsdDialog>(OPEN)) d.dismiss(); }
+  @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+    revalidateAll();
+    if (!isShowing()) return true;
+    int k = e.getKeyCode();
+    if (k == android.view.KeyEvent.KEYCODE_BUTTON_B || k == android.view.KeyEvent.KEYCODE_ESCAPE) {
+      if (e.getAction() == android.view.KeyEvent.ACTION_UP && !e.isCanceled()) dismiss();
+      return true;
+    }
+    return super.dispatchKeyEvent(e);
+  }
   @Override public void dismiss() { OPEN.remove(this); shownType = OsdWindow.NONE; super.dismiss(); }
 
 
