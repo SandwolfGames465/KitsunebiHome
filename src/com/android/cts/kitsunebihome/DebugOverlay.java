@@ -9,7 +9,7 @@ final class DebugOverlay {
   }
   static String status(boolean debug, boolean error, String text, String digits) {
     if (!digits.isEmpty()) return "Channel " + digits + "...";
-    if (error && text.startsWith("Your subscription card may be invalid.\n")) return text;
+    if (error && (text.startsWith("Your subscription card may be invalid.\n") || text.equals("Could not acquire satellite. Press Play or OK to re-tune."))) return text;
     if (debug) return error && !text.contains("Press Play to retry") ? text + " Press Play to retry." : text;
     if (error) return "Unable to play. Press Play to retry.";
     if (text.startsWith("Playing")) return "";

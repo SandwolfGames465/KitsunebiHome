@@ -28,4 +28,19 @@ final class PlayerRetry {
   static boolean isBuffering(String text) {
     return text != null && (text.startsWith("Buffering") || text.startsWith(LIVE_BUFFER_PREFIX));
   }
+  static final int BANNER_HOLD = 0, BANNER_START_COUNTDOWN = 1, BANNER_HIDE = 2;
+  static boolean pendingPhase(String status) {
+    return status != null && (status.startsWith("Tuning") || status.startsWith("Retrying") || isBuffering(status));
+  }
+  /** One stable banner until a decoded frame and settled playing, then a single normal countdown. */
+  static int bannerAction(boolean error, boolean live, boolean hasFrame, boolean pendingTune, String status, boolean countdownStarted) {
+    if (error || pendingTune || pendingPhase(status) || (live && !hasFrame)) return BANNER_HOLD;
+    if (live && !countdownStarted) return BANNER_START_COUNTDOWN;
+    return BANNER_HIDE;
+  }
+  /** Auto-reveal on buffering: live only before first frame and never for 100%; video unchanged. */
+  static boolean autoShowOnBuffer(boolean live, boolean hasFrame, String status) {
+    if (!isBuffering(status)) return false;
+    return !live || (!hasFrame && !status.endsWith(" 100%"));
+  }
 }
