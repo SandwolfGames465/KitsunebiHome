@@ -90,7 +90,7 @@ final class LauncherControls {
     final String pref = key;
     Switch sw = new Switch(a); sw.setText(label); sw.setTextSize(16); sw.setTextColor(0xffffffff);
     sw.setMinHeight(a.dp(56)); sw.setPadding(a.dp(16), a.dp(8), a.dp(16), a.dp(8));
-    sw.setFocusable(true); sw.setBackground(a.focusBg(0)); sw.setChecked(a.sp.getBoolean(key, "hideGamesFromApps".equals(key)));
+    sw.setFocusable(true); sw.setBackground(a.focusBg(0)); sw.setChecked(a.sp.getBoolean(key, ("hideGamesFromApps".equals(key) || AudioNormalization.KEY.equals(key))));
     body.addView(sw, new LinearLayout.LayoutParams(-1, -2));
     sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
       public void onCheckedChanged(CompoundButton b, boolean value) {
@@ -125,6 +125,9 @@ final class LauncherControls {
     toggle(a, body, "Debug overlay", "debugOverlay", new Runnable() { public void run() {
       PlayerActivity player = RemoteActions.player();
       if (player != null) player.updateBanner();
+    }});
+    toggle(a, body, "Volume normalization", AudioNormalization.KEY, new Runnable() { public void run() {
+      Toast.makeText(a, "Applies the next time playback opens", Toast.LENGTH_SHORT).show();
     }});
     action(a, body, d, "Launcher wallpaper", new Runnable() { public void run() { a.wallpaper.menu(); }});
     toggle(a, body, "Force app wallpaper", "wallForce", new Runnable() { public void run() { a.wallpaper.refresh(false); }});
