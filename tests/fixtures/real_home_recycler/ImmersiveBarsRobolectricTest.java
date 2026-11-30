@@ -33,6 +33,10 @@ public class ImmersiveBarsRobolectricTest {
     if(Build.VERSION.SDK_INT>=30){WindowInsetsController c=a.getWindow().getInsetsController();return a.immersive.applied&&c.getSystemBarsBehavior()==WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE;}
     return (flags()&ImmersiveBars.FLAGS)==ImmersiveBars.FLAGS;
   }
+  int requested(){
+    try{Object vri=decor().getClass().getMethod("getViewRootImpl").invoke(decor());Object ic=vri.getClass().getMethod("getInsetsController").invoke(vri);return (Integer)ic.getClass().getMethod("getRequestedVisibleTypes").invoke(ic);}catch(Exception e){throw new AssertionError(e);}
+  }
+  static final int BARS=WindowInsets.Type.statusBars()|WindowInsets.Type.navigationBars();
   void touch(){MotionEvent t=MotionEvent.obtain(100,101,MotionEvent.ACTION_DOWN,2,2,0);t.setSource(InputDevice.SOURCE_TOUCHSCREEN);LastInput.note(a,t);t.recycle();drain();a.updateHint();}
 
   @Test public void hintShownHidesBarsAndStripKeepsBottomEdge(){
@@ -48,6 +52,25 @@ public class ImmersiveBarsRobolectricTest {
     touch();assertEquals(View.GONE,a.hint.getVisibility());assertFalse(a.immersive.applied);assertFalse(a.immersive.wanted);
     if(Build.VERSION.SDK_INT<30)assertEquals(0,flags()&ImmersiveBars.FLAGS);
     else assertEquals(WindowInsetsController.BEHAVIOR_DEFAULT,a.getWindow().getInsetsController().getSystemBarsBehavior());
+  }
+  @Test public void actualInsetsControllerRequestsHideThenRestore(){
+    if(Build.VERSION.SDK_INT<30)return;
+    start("touch");assertEquals(BARS,requested()&BARS);
+    RuntimeEnvironment.getApplication().getSharedPreferences("last_input",0).edit().putString(LastInput.PREF,"generic").commit();a.updateHint();
+    assertEquals(0,requested()&BARS);
+    touch();assertEquals(BARS,requested()&BARS);
+    for(int i=0;i<3;i++){RuntimeEnvironment.getApplication().getSharedPreferences("last_input",0).edit().putString(LastInput.PREF,"gamepad").commit();a.updateHint();assertEquals(0,requested()&BARS);touch();assertEquals(BARS,requested()&BARS);}
+  }
+  @Test public void legacyUnrelatedAndPreexistingBitsRetainedExactlyAcrossCycles(){
+    if(Build.VERSION.SDK_INT>=30)return;
+    start("touch");int unrelated=View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
+    int pre=View.SYSTEM_UI_FLAG_FULLSCREEN;
+    decor().setSystemUiVisibility(unrelated|pre);int base=flags();assertTrue((base&pre)!=0);
+    for(int i=0;i<3;i++){
+      RuntimeEnvironment.getApplication().getSharedPreferences("last_input",0).edit().putString(LastInput.PREF,"generic").commit();a.updateHint();
+      assertEquals(ImmersiveBars.FLAGS,flags()&ImmersiveBars.FLAGS);assertEquals(unrelated,flags()&unrelated);
+      touch();assertEquals(base,flags());
+    }
   }
   @Test public void touchStartNeverHidesBars(){
     start("touch");assertEquals(View.GONE,a.hint.getVisibility());assertFalse(a.immersive.applied);assertFalse(hidden());

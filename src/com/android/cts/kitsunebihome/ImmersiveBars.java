@@ -45,13 +45,13 @@ final class ImmersiveBars {
 
   private void restore() {
     if (!applied) return;
-    applied = false;
     Window w = a.getWindow(); View d = w.getDecorView();
     if (Build.VERSION.SDK_INT >= 30) {
       WindowInsetsController c = w.getInsetsController();
       if (c == null) return;
       c.show(WindowInsets.Type.systemBars());
       c.setSystemBarsBehavior(baseBehavior);
-    } else d.setSystemUiVisibility((d.getSystemUiVisibility() & ~FLAGS) | baseFlags);
+      applied = false;
+    } else { applied = false; d.setSystemUiVisibility((d.getSystemUiVisibility() & ~FLAGS) | baseFlags); }
   }
 }
