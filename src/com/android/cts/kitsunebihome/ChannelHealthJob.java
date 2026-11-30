@@ -124,12 +124,10 @@ public class ChannelHealthJob extends JobService {
     public boolean allowed() {
       if (cancelled) return false;
       synchronized (this) {
-        long now = SystemClock.elapsedRealtime();
-        if (now - lastPoll < 200 && lastPoll != 0) return lastAllowed;
-        lastPoll = now;
+        if (lastPoll != 0 && SystemClock.elapsedRealtime() - lastPoll < 200) return lastAllowed;
       }
       boolean ok = HealthProbePolicy.allowed(snapshotSafe());
-      synchronized (this) { lastAllowed = ok; }
+      synchronized (this) { lastAllowed = ok; lastPoll = SystemClock.elapsedRealtime() | 1; } // value and stamp published together
       if (!ok) cancelled = true;
       return ok;
     }

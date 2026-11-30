@@ -1,0 +1,2 @@
+package android.content;
+public abstract class Context{public abstract SharedPreferences getSharedPreferences(String n,int m);public abstract ContentResolver getContentResolver();public Context getApplicationContext(){return this;}}
