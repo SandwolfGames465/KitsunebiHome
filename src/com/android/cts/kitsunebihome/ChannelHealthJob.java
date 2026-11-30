@@ -152,8 +152,8 @@ public class ChannelHealthJob extends JobService {
           if (cancelled) { p.cancel(); break; }
           ChannelProbe.Result r = p.run(new PlaybackRequest(ch.url, ch)); active = null;
           if (cancelled) break; // a result gathered while conditions changed is not trusted
-          if (r.kind == HealthProbePolicy.OK) ChannelHealth.noteProbe(ctx, ch, r.ratio, true);
-          else if (r.kind == HealthProbePolicy.FAIL) ChannelHealth.noteProbe(ctx, ch, Double.NaN, false);
+          if (r.kind == HealthProbePolicy.OK) { ChannelHealth.noteProbe(ctx, ch, r.ratio, true); ChannelHealth.noteOnAir(ctx, ch); }
+          else if (r.kind == HealthProbePolicy.FAIL) { ChannelHealth.noteProbe(ctx, ch, Double.NaN, false); ChannelHealth.noteOnAirFail(ctx, ch); }
           // UNSURE, SKIP, ABORT: nothing recorded
         }
         if (!picks.isEmpty()) ctx.getSharedPreferences("k", 0).edit().putInt(CURSOR, last).apply();

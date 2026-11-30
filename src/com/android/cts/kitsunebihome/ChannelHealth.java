@@ -54,6 +54,22 @@ public final class ChannelHealth {
     } catch (RuntimeException e) { return -1; }
   }
 
+  /** OnAirPolicy.UNKNOWN/ON/OFF. Unreadable store is UNKNOWN, never hidden. Works from any process. */
+  public static int onAir(Context c, LiveData.Channel ch) {
+    if (c == null || ch == null) return OnAirPolicy.UNKNOWN;
+    try {
+      Context app = c.getApplicationContext() != null ? c.getApplicationContext() : c;
+      ChannelHealthProvider p = ChannelHealthProvider.local;
+      if (p != null) return p.onAirFor(app, identity(ch), System.currentTimeMillis());
+      Bundle b = app.getContentResolver().call(URI, ChannelHealthProvider.M_ONAIR_GET, identity(ch), new Bundle());
+      return b == null ? OnAirPolicy.UNKNOWN : b.getInt("onair", OnAirPolicy.UNKNOWN);
+    } catch (RuntimeException e) { return OnAirPolicy.UNKNOWN; }
+  }
+  /** Confirmed untunable (probe) evidence. Two in a row mark the channel off air. */
+  public static void noteOnAirFail(Context c, LiveData.Channel ch) { send(c, ChannelHealthProvider.M_ONAIR_FAIL, ch, new Bundle()); }
+  /** Reachable media or a successful tune. */
+  public static void noteOnAir(Context c, LiveData.Channel ch) { send(c, ChannelHealthProvider.M_ONAIR_ON, ch, new Bundle()); }
+
   public static void noteViewing(Context c, LiveData.Channel ch, long viewedMs) {
     if (!ChannelHealthPolicy.validViewing(viewedMs)) return;
     Bundle b = new Bundle(); b.putLong("ms", viewedMs); send(c, ChannelHealthProvider.M_VIEW, ch, b);

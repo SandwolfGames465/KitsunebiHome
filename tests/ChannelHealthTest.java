@@ -11,7 +11,7 @@ public class ChannelHealthTest {
       public Editor putString(String k,String v){put.put(k,v);return this;} public Editor remove(String k){rm.add(k);return this;}
       public void apply(){sets++;d.putAll(put);for(String r:rm)d.remove(r);}};}}
   static class Ctx extends Context{ Prefs p=new Prefs(); ChannelHealthProvider prov; Ctx main; int calls; boolean player;
-    public SharedPreferences getSharedPreferences(String n,int m){ if(player) throw new AssertionError("player touched prefs"); ok(n.equals("channel_health"),"prefs name"); return p;}
+    public SharedPreferences getSharedPreferences(String n,int m){ if(player) throw new AssertionError("player touched prefs"); ok(n.equals("channel_health")||n.equals("channel_onair"),"prefs name"); return p;}
     public ContentResolver getContentResolver(){return new ContentResolver(){public Bundle call(Uri u,String m,String a,Bundle e){calls++;ok(u.getAuthority().equals(ChannelHealthProvider.AUTHORITY),"auth");return main.prov.call(m,a,e);}};}}
   static LiveData.Channel ch(String id){LiveData.Channel c=new LiveData.Channel();c.id=id;c.tvgId="t"+id;c.slot=1;c.url="http://secret/x?pw=1";return c;}
   static void drain() throws Exception { ChannelHealth.EXEC.submit(new Runnable(){public void run(){}}).get(); }
@@ -83,6 +83,12 @@ public class ChannelHealthTest {
     ChannelHealth.noteProbe(c,ch("7"),Double.NaN,false); drain(); ok(c.p.sets==ps+1,"NaN failure recorded");
     ok(ChannelHealth.identity(ch("1")).equals(ChannelHealth.identity(ch("1"))),"identity cached");
     ok(ChannelHealth.color(null,null)==(0xFF000000|0x0B2A5B),"null safe");
+    ChannelHealthProvider.local=null; LiveData.Channel oa=ch("oa"); ok(ChannelHealth.onAir(pc,oa)==OnAirPolicy.UNKNOWN,"onair unknown");
+    ChannelHealth.noteOnAirFail(pc,oa); drain(); ok(ChannelHealth.onAir(pc,oa)==OnAirPolicy.UNKNOWN,"one fail visible");
+    ChannelHealth.noteOnAirFail(pc,oa); drain(); ok(ChannelHealth.onAir(pc,oa)==OnAirPolicy.OFF,"two fails off via IPC");
+    ChannelHealth.noteOnAir(pc,oa); drain(); ok(ChannelHealth.onAir(pc,oa)==OnAirPolicy.ON,"tune clears");
+    ok(ChannelHealth.onAir(pc,null)==OnAirPolicy.UNKNOWN&&ChannelHealth.onAir(null,oa)==OnAirPolicy.UNKNOWN,"onair null safe");
+    c.prov.call("onair_fail","short",null); ok(c.prov.call("onair_get","short",null).getInt("onair",9)==OnAirPolicy.UNKNOWN,"bad id ignored");
     System.out.println("channel health ok: "+checks+" checks");
   }
 }

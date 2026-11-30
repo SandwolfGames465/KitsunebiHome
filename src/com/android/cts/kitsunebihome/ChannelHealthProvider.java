@@ -17,7 +17,8 @@ public class ChannelHealthProvider extends ContentProvider {
   public static final String AUTHORITY = "com.android.cts.kitsunebihome.health";
   static final String PREFS = "channel_health";
   static final int MAX_ENTRIES = 1024, KEEP_ENTRIES = 512;
-  static final String M_VIEW = "viewing", M_STALL = "stall", M_PROBE = "probe", M_COLOR = "color", M_BADNESS = "badness";
+  static final String M_VIEW = "viewing", M_STALL = "stall", M_PROBE = "probe", M_COLOR = "color", M_BADNESS = "badness", M_ONAIR_ON = "onair_on", M_ONAIR_FAIL = "onair_fail", M_ONAIR_GET = "onair_get";
+  static final String ONAIR_PREFS = "channel_onair";
   static volatile ChannelHealthProvider local; // set only in the provider (main) process
 
   @Override public boolean onCreate() { local = this; return true; }
@@ -34,6 +35,27 @@ public class ChannelHealthProvider extends ContentProvider {
   synchronized int colorFor(Context c, String id, long now) {
     SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
     return ChannelHealthPolicy.color(ChannelHealthPolicy.State.decode(sp.getString(id, null)), now);
+  }
+
+  synchronized int onAirFor(Context c, String id, long now) {
+    if (id == null || id.length() != 64) return OnAirPolicy.UNKNOWN;
+    return OnAirPolicy.effective(OnAirPolicy.State.decode(c.getSharedPreferences(ONAIR_PREFS, 0).getString(id, null)), now);
+  }
+
+  synchronized void applyOnAir(Context c, String method, String id, long now) {
+    if (id == null || id.length() != 64) return;
+    SharedPreferences sp = c.getSharedPreferences(ONAIR_PREFS, 0);
+    OnAirPolicy.State s = OnAirPolicy.State.decode(sp.getString(id, null));
+    if (M_ONAIR_ON.equals(method)) OnAirPolicy.seenOn(s, now);
+    else if (M_ONAIR_FAIL.equals(method)) OnAirPolicy.seenFail(s, now);
+    else return;
+    SharedPreferences.Editor e = sp.edit(); e.putString(id, s.encode());
+    if (sp.getAll().size() >= MAX_ENTRIES) {
+      java.util.Map<String, ?> all = sp.getAll(); int drop = all.size() - KEEP_ENTRIES;
+      java.util.ArrayList<String> ks = new java.util.ArrayList<String>(all.keySet()); java.util.Collections.sort(ks);
+      for (String k : ks) { if (drop <= 0) break; if (!k.equals(id)) { e.remove(k); drop--; } }
+    }
+    e.apply();
   }
 
   synchronized void apply(Context c, String method, String id, Bundle x, long now) {
@@ -71,6 +93,8 @@ public class ChannelHealthProvider extends ContentProvider {
     Bundle out = new Bundle();
     if (c == null || method == null) return out;
     if (M_BADNESS.equals(method)) { out.putDouble("badness", badnessFor(c, arg, System.currentTimeMillis())); return out; }
+    if (M_ONAIR_GET.equals(method)) { out.putInt("onair", onAirFor(c, arg, System.currentTimeMillis())); return out; }
+    if (M_ONAIR_ON.equals(method) || M_ONAIR_FAIL.equals(method)) { applyOnAir(c, method, arg, System.currentTimeMillis()); return out; }
     if (M_COLOR.equals(method)) { out.putInt("color", colorFor(c, arg, System.currentTimeMillis())); return out; }
     apply(c, method, arg, extras, System.currentTimeMillis());
     return out;
