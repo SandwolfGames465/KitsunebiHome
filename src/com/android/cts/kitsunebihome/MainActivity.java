@@ -310,7 +310,8 @@ public class MainActivity extends Activity {
     else p.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1f));
     // Dock grows upward, revealing row 2 below the always-visible row 1.
     if (dockAnimator != null) { dockAnimator.cancel(); dockAnimator = null; }
-    dockOpen = false;
+    dockOpen = false; dockRow1 = null; dockRow2 = null; dockAvoidance = null;
+    if (sp.getBoolean("hideDock", false)) return p;
     DockBox d = new DockBox(this); d.setOrientation(LinearLayout.VERTICAL); d.setBackgroundColor(0x11000000);
     final GridLayout g1 = new GridLayout(this); g1.setColumnCount(5); g1.setRowCount(1);
     final GridLayout g2 = new GridLayout(this); g2.setColumnCount(5); g2.setRowCount(1);
@@ -320,6 +321,10 @@ public class MainActivity extends Activity {
       ApplicationInfo a = null;
       try { if (pk.length() > 0) a = getPackageManager().getApplicationInfo(pk, 0); } catch (Exception e) {}
       c = a != null ? cell(a, 0) : emptyDock(i);
+      if (a != null) {
+        final ApplicationInfo dockApp = a; final int slot = i;
+        c.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { dockMenu(dockApp, slot); return true; }});
+      }
       GridLayout.LayoutParams lp = new GridLayout.LayoutParams(GridLayout.spec(0), GridLayout.spec(i % 5, 1f));
       lp.width = 0;
       final int column = i % 5;
@@ -358,6 +363,7 @@ public class MainActivity extends Activity {
   boolean dockOpen; GridLayout dockRow1, dockRow2; HomeFavoritesGrid favGrid;
   android.animation.ValueAnimator dockAnimator;
   void setDock(final boolean open) {
+    if (sp.getBoolean("hideDock", false)) return;
     final GridLayout r = dockRow2; if (r == null || open == dockOpen) return;
     if (dockAnimator != null) { dockAnimator.cancel(); dockAnimator = null; }
     dockOpen = open;
@@ -429,6 +435,18 @@ public class MainActivity extends Activity {
         sp.edit().putString("dock", TextUtils_join(cur2)).apply(); select(cur);
       }}).show();
   }
+  void removeDockItem(int slot, String pkg) {
+    String[] old = sp.getString("dock", "").split(",", -1);
+    // The menu keeps the original slot and key. Never remove a replacement in that slot.
+    if (slot < 0 || slot >= 10 || slot >= old.length || !pkg.equals(old[slot])) return;
+    String[] updated = new String[10];
+    for (int i = 0; i < updated.length; i++) updated[i] = i < old.length ? old[i] : "";
+    updated[slot] = "";
+    sp.edit().putString("dock", TextUtils_join(updated)).apply();
+    select(cur);
+  }
+  void dockMenu(final ApplicationInfo a, final int slot) { itemMenu(a, slot); }
+
   static String TextUtils_join(String[] a) { StringBuilder sb = new StringBuilder(); for (int i = 0; i < a.length; i++) { if (i > 0) sb.append(','); sb.append(a[i]); } return sb.toString(); }
 
   List<String> recents() { List<String> l = new ArrayList<String>(); for (String s : sp.getString("recents", "").split(",")) if (s.length() > 0) l.add(s); return l; }
@@ -461,11 +479,15 @@ public class MainActivity extends Activity {
     if (i != null) { pushRecent(pkg); startActivity(i); }
   }
 
-  void itemMenu(final ApplicationInfo a) {
+  void itemMenu(final ApplicationInfo a) { itemMenu(a, -1); }
+  void itemMenu(final ApplicationInfo a, final int dockSlot) {
+    final String pkg = a.packageName;
     final boolean g = isGame(a);
     String[] o = {g ? "Move to Apps" : "Move to Games", "Pin to Home dock", "Add to folder...", "App info", "Uninstall", "Add to Home"};
+    if (dockSlot >= 0) { o = Arrays.copyOf(o, o.length + 1); o[o.length - 1] = "Remove from dock"; }
     new AlertDialog.Builder(this).setTitle(a.loadLabel(getPackageManager())).setItems(o, new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
+        if (w == 6 && dockSlot >= 0) { removeDockItem(dockSlot, pkg); return; }
         if (w == 0) { sp.edit().putString("ov_" + a.packageName, g ? "apps" : "games").apply(); reportPrompt(a, g ? "apps" : "games"); select(cur); }
         if (w == 1) { String[] c = new String[10]; String[] old = sp.getString("dock", "").split(","); int slot = -1;
           for (int i = 0; i < 10; i++) { c[i] = i < old.length ? old[i] : ""; if (slot < 0 && c[i].length() == 0) slot = i; }
@@ -791,9 +813,23 @@ public class MainActivity extends Activity {
   }
   List<String> favApps() { List<String> l = new ArrayList<String>(); for (String s : sp.getString("homeApps", "")  /* favorites, legacy key */.split(",")) if (s.length() > 0) l.add(s); return l; }
   void saveFavApps(List<String> l) { sp.edit().putString("homeApps", TextUtils_join(l.toArray(new String[0]))).apply(); }
+  void removeHomeFavorite(String pkg) {
+    List<String> saved = favApps();
+    // Remove by the persisted package key, including any legacy duplicate entries.
+    while (saved.remove(pkg)) { }
+    saveFavApps(saved);
+    if ("home".equals(cur) && favGrid != null) {
+      List<ApplicationInfo> fresh = new ArrayList<ApplicationInfo>();
+      for (String key : favApps()) {
+        try { fresh.add(getPackageManager().getApplicationInfo(key, 0)); } catch (PackageManager.NameNotFoundException e) { }
+      }
+      favGrid.submit(fresh);
+    }
+  }
   void favMenu(final ApplicationInfo a) {
+    final String pkg = a.packageName;
     new AlertDialog.Builder(this).setTitle(a.loadLabel(getPackageManager())).setItems(new String[]{"Remove from Home", "App info"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
-      if (w == 0) { List<String> l = favApps(); l.remove(a.packageName); saveFavApps(l); select(cur); }
+      if (w == 0) removeHomeFavorite(pkg);
       if (w == 1) startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.packageName)));
     }}).show();
   }

@@ -12,11 +12,13 @@ final class TabManagement {
 
   static void show(final MainActivity a) {
     final boolean files = a.tabs.contains(FILES), recents = a.sp.getBoolean("showRecents", false);
+    final boolean hideDock = a.sp.getBoolean("hideDock", false);
     final List<String> items = new ArrayList<String>();
     items.add("Add tab"); items.add("Remove or reorder tabs");
     if (a.widgetsOk) items.add("Add fullscreen widget tab");
     items.add(files ? "Files tab: ON (tap to disable)" : "Files tab: OFF (tap to enable)");
     items.add(recents ? "Recents row on Home: ON (tap to disable)" : "Recents row on Home: OFF (tap to enable)");
+    items.add(hideDock ? "Hide dock: ON (tap to show)" : "Hide dock: OFF (tap to hide)");
     new AlertDialog.Builder(a).setTitle("Tab Management").setItems(items.toArray(new String[0]), new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
         String c = items.get(w);
@@ -28,6 +30,8 @@ final class TabManagement {
           if (on) TabOrder.setFiles(a.tabs, true); else a.cur = TabOrder.remove(a.tabs, a.cur, FILES);
           a.saveTabs(); a.refreshTabs(); a.select(a.cur);
           Toast.makeText(a, on ? "Files tab enabled" : "Files tab disabled", Toast.LENGTH_SHORT).show();
+        } else if (c.startsWith("Hide dock")) {
+          a.sp.edit().putBoolean("hideDock", !hideDock).apply(); a.select(a.cur);
         } else {
           a.sp.edit().putBoolean("showRecents", !recents).apply(); a.select(a.cur);
         }

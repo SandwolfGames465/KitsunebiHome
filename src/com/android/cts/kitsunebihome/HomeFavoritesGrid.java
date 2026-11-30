@@ -20,11 +20,31 @@ final class HomeFavoritesGrid {
     public boolean gridHasFocus() { return rv.hasFocus(); }
     public boolean sourceHasFocus() { return entrySource != null && entrySource.hasFocus(); }
     public boolean sourceAttached() { return entrySource != null && entrySource.isAttachedToWindow(); }
-    public boolean positionAttached(int pos) { return lm.findViewByPosition(pos) != null; }
-    public boolean focus(int pos) { View v = lm.findViewByPosition(pos); return v != null && v.requestFocus(); }
-    public void scrollTo(int pos) { lm.scrollToPosition(pos); }
+    public boolean positionAttached(int pos) { return validPosition(pos) && lm.findViewByPosition(pos) != null; }
+    public boolean focus(int pos) { View v = validPosition(pos) ? lm.findViewByPosition(pos) : null; return v != null && v.requestFocus(); }
+    public void scrollTo(int pos) { if (validPosition(pos)) lm.scrollToPosition(pos); }
   };
   final MainActivity act;
+  final List<ApplicationInfo> apps = new ArrayList<ApplicationInfo>();
+
+  int submission;
+  boolean validPosition(int pos) { return pos >= 0 && pos < apps.size(); }
+
+  /** Mutation and notification stay together, outside RecyclerView layout/focus callbacks. */
+  void submit(List<ApplicationInfo> fresh) {
+    final List<ApplicationInfo> snapshot = new ArrayList<ApplicationInfo>(fresh);
+    final int version = ++submission;
+    entry.clear(); entrySource = null;
+    final Runnable update = new Runnable() { public void run() {
+      if (version != submission) return;
+      if (rv.isComputingLayout()) { rv.post(this); return; }
+      entry.clear(); entrySource = null;
+      apps.clear(); apps.addAll(snapshot);
+      if (rv.getAdapter() != null) rv.getAdapter().notifyDataSetChanged();
+    }};
+    // Dialog callbacks normally run outside layout. Defer the entire update if not.
+    if (rv.isComputingLayout()) rv.post(update); else update.run();
+  }
 
   private HomeFavoritesGrid(MainActivity a, int cols) {
     act = a; this.cols = cols; rv = new RecyclerView(a);
@@ -49,6 +69,7 @@ final class HomeFavoritesGrid {
       @Override public View onFocusSearchFailed(View focused, int dir, RecyclerView.Recycler r, RecyclerView.State s) { return null; }
       @Override public void onLayoutCompleted(RecyclerView.State state) {
         super.onLayoutCompleted(state);
+        if (self.pending.pos >= self.apps.size()) self.entry.clear();
         self.entry.onLayout(self.env);
       }
     };
@@ -77,8 +98,11 @@ final class HomeFavoritesGrid {
     return entry.enter(env, t);
   }
 
-  static HomeFavoritesGrid build(final MainActivity a, final List<ApplicationInfo> apps, int cols) {
+  static HomeFavoritesGrid build(final MainActivity a, final List<ApplicationInfo> initial, int cols) {
     final HomeFavoritesGrid g = new HomeFavoritesGrid(a, cols);
+    g.apps.addAll(initial);
+    final List<ApplicationInfo> apps = g.apps;
+    final ApplicationInfo seed = initial.get(0);
     final RecyclerView rv = g.rv;
     rv.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
       public void onViewAttachedToWindow(View v) {}
@@ -92,9 +116,8 @@ final class HomeFavoritesGrid {
     }
     RecyclerView.Adapter<VH> ad = new RecyclerView.Adapter<VH>() {
       public int getItemCount() { return apps.size(); }
-      public long getItemId(int i) { return i; }
       public VH onCreateViewHolder(ViewGroup p, int t) {
-        View c = a.cell(apps.get(0), 0, true);
+        View c = a.cell(seed, 0, true);
         c.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
         final VH h = new VH(c);
         c.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { if (h.app != null) a.launch(h.app.packageName); }});
@@ -109,7 +132,8 @@ final class HomeFavoritesGrid {
         h.label.setText(ai.loadLabel(a.getPackageManager()));
       }
     };
-    ad.setHasStableIds(true);
+    // Positions are not identities after a removal. RecyclerView must rebind the new snapshot.
+    ad.setHasStableIds(false);
     rv.setAdapter(ad);
     return g;
   }
