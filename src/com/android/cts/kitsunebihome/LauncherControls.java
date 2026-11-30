@@ -106,14 +106,14 @@ final class LauncherControls {
     final Dialog d = new Dialog(a); d.requestWindowFeature(Window.FEATURE_NO_TITLE);
     LinearLayout panel = new LinearLayout(a); panel.setOrientation(LinearLayout.VERTICAL);
     panel.setPadding(a.dp(12), a.dp(12), a.dp(12), a.dp(12)); { android.graphics.drawable.GradientDrawable pg = new android.graphics.drawable.GradientDrawable(); pg.setColor(0xe6172332); pg.setCornerRadius(a.dp(18)); pg.setStroke(a.dp(2), MainActivity.ORANGE); panel.setBackground(pg); }
-    TextView title = new TextView(a); title.setText(launcherMode ? "Launcher Settings" : "KitsunebiHome"); title.setTextSize(22); title.setTextColor(MainActivity.ORANGE);
+    TextView title = new TextView(a); title.setText(launcherMode ? "General Settings" : "KitsunebiHome"); title.setTextSize(22); title.setTextColor(MainActivity.ORANGE);
     title.setPadding(a.dp(16), a.dp(16), a.dp(16), a.dp(20)); panel.addView(title);
     ScrollView scroll = new ScrollView(a); scroll.setFillViewport(false);
     LinearLayout body = new LinearLayout(a); body.setOrientation(LinearLayout.VERTICAL);
     scroll.addView(body); panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     if (!launcherMode) {
       action(a, body, d, "System Settings", new Runnable() { public void run() { NativeSettings.launch(a, new Intent(android.provider.Settings.ACTION_SETTINGS)); }});
-      action(a, body, d, "Launcher Settings", new Runnable() { public void run() { drawer(a, anchor, true); }});
+      action(a, body, d, "General Settings", new Runnable() { public void run() { drawer(a, anchor, true); }});
       if (!HostInputs.detected(a).isEmpty()) action(a, body, d, "Video Inputs", new Runnable() { public void run() { HostInputs.show(a); }});
       final Intent aml = NativeSettings.amlogic(a);
       if (aml != null) action(a, body, d, "AmLogic Settings", new Runnable() { public void run() { NativeSettings.launch(a, aml); }});
@@ -122,6 +122,7 @@ final class LauncherControls {
     } else {
     action(a, body, d, "Permissions", new Runnable() { public void run() { a.startActivity(new Intent(a, PermActivity.class)); }});
     action(a, body, d, "Remote buttons", new Runnable() { public void run() { a.startActivity(new Intent(a, RemoteButtonsActivity.class)); }});
+    action(a, body, d, "Corner clock", new Runnable() { public void run() { LauncherClock.menu(a); }});
     action(a, body, d, "Launcher wallpaper", new Runnable() { public void run() { a.wallpaper.menu(); }});
     toggle(a, body, "Force app wallpaper", "wallForce", new Runnable() { public void run() { a.wallpaper.refresh(false); }});
     toggle(a, body, "Recents row on Home", "showRecents", new Runnable() { public void run() { a.select(a.cur); }});
@@ -135,6 +136,7 @@ final class LauncherControls {
     close.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { d.dismiss(); if (launcherMode) show(a, anchor); }});
     d.setContentView(panel);
     d.setOnKeyListener(new DialogInterface.OnKeyListener() { public boolean onKey(DialogInterface dialog, int key, KeyEvent event) {
+      LastInput.note(a, event);
       if (key == KeyEvent.KEYCODE_BUTTON_B || key == KeyEvent.KEYCODE_ESCAPE || (launcherMode && key == KeyEvent.KEYCODE_BACK)) {
         if (event.getAction() == KeyEvent.ACTION_UP) { d.dismiss(); if (launcherMode) show(a, anchor); } return true;
       }

@@ -112,6 +112,8 @@ public class MainActivity extends Activity {
   }
 
   LauncherWallpaper wallpaper;
+  LauncherClock cornerClock;
+  View dockAvoidance;
   ImageView shopButton;
 
   void build() {
@@ -148,8 +150,10 @@ public class MainActivity extends Activity {
     hint = new LinearLayout(this); hint.setBackgroundColor(DARK);
     root.addView(hint, new LinearLayout.LayoutParams(-1, -2));
     if (wallpaper == null) wallpaper = new LauncherWallpaper(this);
+    if (cornerClock != null) cornerClock.detach();
     wallpaper.attach(root);
     refreshTabs(); select(cur); updateHint();
+    cornerClock = new LauncherClock(this, wallpaper.layer);
   }
 
   void shadow(TextView t) { t.setShadowLayer(4f, 0f, 1.5f, 0xcc000000); }
@@ -228,7 +232,7 @@ public class MainActivity extends Activity {
   }
 
   public void select(String id) {
-    cur = id; refreshTabs(); content.removeAllViews(); stopTick();
+    cur = id; dockAvoidance = null; refreshTabs(); content.removeAllViews(); stopTick();
     View v;
     if (id.equals("home")) v = homePage();
     else if (id.equals("apps")) v = appsPage(false);
@@ -349,6 +353,7 @@ public class MainActivity extends Activity {
         g2.addView(c, lp);
       }
     }
+    dockAvoidance = d;
     dockRow1 = g1; dockRow2 = g2; g2.setVisibility(View.GONE);
     d.addView(g1, new LinearLayout.LayoutParams(-1, -2));
     d.addView(g2, new LinearLayout.LayoutParams(-1, 0));
@@ -923,7 +928,7 @@ public class MainActivity extends Activity {
   @Override protected void onStart() { super.onStart(); try { host.startListening(); } catch (Exception e) {} }
   @Override protected void onStop() { super.onStop(); try { host.stopListening(); } catch (Exception e) {} stopTick(); }
   @Override protected void onPause() { if (foreground == this) foreground = null; super.onPause(); }
-  @Override protected void onResume() { super.onResume(); foreground = this; if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
+  @Override protected void onResume() { super.onResume(); foreground = this; if (cornerClock != null) cornerClock.refresh(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
   @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {
     LastInput.note(this, e); return super.dispatchGenericMotionEvent(e);
   }
