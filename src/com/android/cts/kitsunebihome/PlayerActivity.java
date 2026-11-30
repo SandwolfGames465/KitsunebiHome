@@ -823,7 +823,11 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (!terminalReason.isEmpty()) text.append("\nFailure. ").append(terminalReason);
     if (!lastFailure.isEmpty()) text.append("\nFirst attempt failed. ").append(lastFailure);
     if (captions != null) text.append("\n").append(captions.diagnostics());
-    if (surfaces != null) text.append("\nSubtitle surface ").append(surfaces.subtitles.getHolder().getSurfaceFrame().width()).append('x').append(surfaces.subtitles.getHolder().getSurfaceFrame().height());
+    if (surfaces != null) {
+      android.graphics.Rect frame = surfaces.subtitles.getHolder().getSurfaceFrame();
+      if (frame != null) text.append("\nSubtitle surface ").append(frame.width()).append('x').append(frame.height());
+      else text.append("\nSubtitle surface not ready");
+    }
     String recent = vlc == null ? "" : PlayerLog.recent().trim();
     if (!recent.isEmpty()) text.append("\n").append(recent);
     return text.toString();
