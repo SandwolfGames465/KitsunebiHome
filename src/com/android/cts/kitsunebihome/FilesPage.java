@@ -181,6 +181,8 @@ class FilesPage extends LinearLayout {
   }
   private void destDialog(final FileOps.Entry e, final boolean move, final File at) {
     final int gen = generation;
+    final Runnable returnTo = OsdDialog.captureParent();
+    final long navigation = OsdDialog.navigationToken();
     IO.execute(new Runnable() { public void run() {
       final List<File> rs = roots(a); final List<File> opts = new ArrayList<File>(); final List<String> labels = new ArrayList<String>();
       if (at == null) { for (File r : rs) { opts.add(r); labels.add("\uD83D\uDCBE " + label(r)); } }
@@ -192,8 +194,8 @@ class FilesPage extends LinearLayout {
       }
       final boolean atRoot = at != null && FileOps.isRoot(at, rs);
       a.runOnUiThread(new Runnable() { public void run() {
-        if (gen != generation || detached) return;
-        new OsdDialog.Builder(a).setTitle((move ? "Move to: " : "Copy to: ") + (at == null ? "choose storage" : at.getAbsolutePath()))
+        if (gen != generation || detached || !OsdDialog.currentToken(navigation)) return;
+        new OsdDialog.Builder(a).parent(returnTo).setTitle((move ? "Move to: " : "Copy to: ") + (at == null ? "choose storage" : at.getAbsolutePath()))
           .setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int w) {
             if (at != null && w == 0) { confirmDest(e, move, at); return; }
             if (at != null && w == 1) { destDialog(e, move, atRoot ? null : opts.get(1)); return; }

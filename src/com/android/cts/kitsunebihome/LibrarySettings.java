@@ -49,8 +49,9 @@ final class LibrarySettings {
         if (w == 0) { addMedia(a, kind); return; }
         if (w == 1) {
           sp(a).edit().putBoolean("default_" + kind, !sp(a).getBoolean("default_" + kind, true)).apply();
-          LauncherSync.changed(a); library(a, kind, title); return;
+          LauncherSync.changed(a); OsdDialog.replaceNext((OsdDialog)d); library(a, kind, title); return;
         }
+        final OsdDialog libraryDialog = (OsdDialog)d;
         final String[] entry = entries.get(w - 2);
         new OsdDialog.Builder(a).setTitle(entry[1]).setMessage(entry[0] + "\n\nRemove from library only. Files will not be deleted.")
           .setPositiveButton("Remove", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
@@ -58,7 +59,7 @@ final class LibrarySettings {
             for (String[] item : saved(a, kind)) if (!item[0].equals(entry[0])) {
               if (sb.length() > 0) sb.append('\n'); sb.append(item[0]).append('\t').append(item[1]);
             }
-            sp(a).edit().putString("lib_" + kind, sb.toString()).apply(); LauncherSync.changed(a); library(a, kind, title);
+            sp(a).edit().putString("lib_" + kind, sb.toString()).apply(); LauncherSync.changed(a); OsdDialog.replaceNext(libraryDialog); library(a, kind, title);
           }}).setNegativeButton("Cancel", null).show();
       }
     }).setNeutralButton("Default path", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {

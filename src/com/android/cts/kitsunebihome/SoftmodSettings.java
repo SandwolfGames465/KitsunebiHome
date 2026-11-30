@@ -218,7 +218,7 @@ final class SoftmodSettings {
     scroll.addView(body); panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     build(a, d, s, body);
     TextView close = text(a, "Back", true); panel.addView(close, new LinearLayout.LayoutParams(-1, -2));
-    close.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { d.dismiss(); }});
+    close.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { ((OsdDialog)d).back(); }});
     d.setContentView(panel);
     d.setOnKeyListener(new android.content.DialogInterface.OnKeyListener() { public boolean onKey(android.content.DialogInterface x, int key, android.view.KeyEvent ev) {
       LastInput.note(a, ev);
@@ -284,7 +284,7 @@ final class SoftmodSettings {
 
     heading(a, b, "ADB DEBUGGING");
     TextView loopback = text(a, AdbLoopback.LABEL, true); b.addView(loopback);
-    loopback.setOnClickListener(new View.OnClickListener(){public void onClick(View v){AdbLoopback.show(a);}});
+    loopback.setOnClickListener(new View.OnClickListener(){public void onClick(View v){((OsdDialog)d).childAction(new Runnable(){public void run(){AdbLoopback.show(a);}});}});
 
     final TextView usbState = note(a, b, ""), wifiNote = note(a, b, "");
     final Switch usb = check(a, b, "USB debugging", usbState(s) == ON);

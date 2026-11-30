@@ -100,7 +100,7 @@ final class PermissionMenu extends android.content.ContextWrapper {
     TextView intro = new TextView(this); intro.setTextColor(0xffdddddd); intro.setTextSize(15); intro.setPadding(0, dp(6), 0, dp(12));
     intro.setText("KitsunebiHome only asks for what it uses, and everything here is optional. Skip anything you don't want. Nothing breaks, you just lose the feature described. You can come back here from General Settings at any time. Runtime permission grants open this app's Android permissions page.");
     list.addView(intro);
-    list.addView(btn(AdbLoopback.LABEL, ORANGE, new View.OnClickListener(){public void onClick(View v){AdbLoopback.show(PermissionMenu.this);}}));
+    list.addView(btn(AdbLoopback.LABEL, ORANGE, new View.OnClickListener(){public void onClick(View v){dialog.childAction(new Runnable(){public void run(){AdbLoopback.show(PermissionMenu.this);}});}}));
 
     boolean allDone = true;
     for (final Item it : items) {
@@ -128,7 +128,7 @@ final class PermissionMenu extends android.content.ContextWrapper {
     }
     LinearLayout bar = new LinearLayout(this); bar.setPadding(0, dp(8), 0, 0);
     if (!allDone) bar.addView(btn("Continue (ask one by one)", ORANGE, new View.OnClickListener() { public void onClick(View v) { seq = -1; next(); }}));
-    bar.addView(btn(first ? "Done" : "Close", 0xffffffff, new View.OnClickListener() { public void onClick(View v) { dialog.dismiss(); }}));
+    bar.addView(btn(first ? "Done" : "Close", 0xffffffff, new View.OnClickListener() { public void onClick(View v) { if (first) dialog.back(); else { GlobalOsd.dismiss(); OsdDialog.dismissAll(); } }}));
     list.addView(bar);
   }
 

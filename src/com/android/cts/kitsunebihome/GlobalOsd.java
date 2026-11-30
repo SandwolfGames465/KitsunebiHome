@@ -21,6 +21,7 @@ final class GlobalOsd {
   static final String[] SECTIONS = {"general", "inputs", "amlogic", "captions", "tabs", "live", "libraries", "softmod"};
 
   private static GlobalOsd current;
+  private static long returnGeneration;
   private boolean softmod; private int shownType; private WindowManager.LayoutParams params;
   static View panelForTest() { return current == null ? null : current.panel; }
   static WindowManager.LayoutParams paramsForTest() { return current == null ? null : current.params; }
@@ -60,7 +61,7 @@ final class GlobalOsd {
     if (OsdWindow.type(current.ctx) != current.shownType || locked(c) || (current.softmod != SoftmodSettings.granted(c))) { current.close(); return false; }
     return true;
   }
-  static void dismiss() { if (current != null) current.close(); }
+  static void dismiss() { returnGeneration++; if (current != null) current.close(); }
 
   private GlobalOsd(Context c) { ctx = c; wm = (WindowManager) c.getSystemService(Context.WINDOW_SERVICE); }
 
@@ -80,7 +81,7 @@ final class GlobalOsd {
       softmod = SoftmodSettings.granted(ctx);
       for (LauncherControls.MenuEntry e : LauncherControls.topLevelModel(ctx)) item(body, e.label, e.section, "system".equals(e.section) ? new Intent(Settings.ACTION_SETTINGS) : null);
       TextView close = OsdDialog.styledRow(ctx, "Close menu");
-      close.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { close(); }});
+      close.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { GlobalOsd.dismiss(); OsdDialog.dismissAll(); }});
       panel.addView(close, new LinearLayout.LayoutParams(-1, -2));
       int w = Math.min((int)(440 * d), (int)(m.widthPixels * 0.92f)), h = Math.min((int)(560 * d), (int)(m.heightPixels * 0.85f));
       WindowManager.LayoutParams lp = new WindowManager.LayoutParams(w, h, OsdWindow.type(ctx),
@@ -102,7 +103,13 @@ final class GlobalOsd {
       try {
         Intent i;
         if (system != null) i = new Intent(system);
-        else if (allowedSection(section)) { LauncherControls.open(ctx, section); return; }
+        else if (allowedSection(section)) {
+          final long token = returnGeneration;
+          OsdDialog.withParent(new Runnable() { public void run() {
+            if (token == returnGeneration && OsdWindow.available(ctx) && !locked(ctx)) GlobalOsd.open(ctx);
+          } }, new Runnable() { public void run() { LauncherControls.open(ctx, section); } });
+          return;
+        }
         else return;
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         ctx.startActivity(i);
@@ -124,12 +131,16 @@ final class GlobalOsd {
 
   /** Root view: Back/B/Escape close it on key up, down is swallowed so no tail leaks to the app below. */
   static final class Panel extends LinearLayout {
-    boolean attached;
+    boolean attached, backDown;
     Panel(Context c) { super(c); }
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
       int k = e.getKeyCode();
       if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B || k == KeyEvent.KEYCODE_ESCAPE) {
-        if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled() && current != null) current.close();
+        if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) backDown = true;
+        if (e.getAction() == KeyEvent.ACTION_UP) {
+          boolean close = backDown && !e.isCanceled(); backDown = false;
+          if (close && current != null) { returnGeneration++; current.close(); }
+        }
         return true;
       }
       return super.dispatchKeyEvent(e);

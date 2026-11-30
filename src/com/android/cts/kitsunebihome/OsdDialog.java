@@ -28,28 +28,64 @@ public class OsdDialog extends Dialog {
   View selectedRow;
   View firstFocus;
 
+  // Ownership is captured only when opening a child, never by replaying its row callback.
   private final Context owner;
+  private Runnable parent;
+  private long generation;
+  private boolean backDown;
+  private static long navigationGeneration;
+  private static Runnable openingParent;
+  static void withParent(Runnable parent, Runnable action) {
+    Runnable previous = openingParent;
+    openingParent = parent;
+    try { action.run(); } finally { openingParent = previous; }
+  }
+  static Runnable captureParent() { return openingParent; }
+  static long navigationToken() { return navigationGeneration; }
+  static boolean currentToken(long token) { return token == navigationGeneration; }
+  static void replaceNext(OsdDialog d) { openingParent = d.parent; }
+  void childAction(final Runnable action) {
+    withParent(new Runnable() { public void run() { restore(); } }, action);
+  }
+  private void restore() {
+    if (isShowing()) return;
+    if (generation == navigationGeneration && OsdWindow.type(owner) != OsdWindow.NONE && !GlobalOsd.locked(owner)) show();
+  }
+  void back() {
+    Runnable up = parent;
+    boolean valid = generation == navigationGeneration && OsdWindow.type(owner) == shownType && !GlobalOsd.locked(owner);
+    dismiss();
+    if (valid && up != null) up.run();
+  }
+  @Override public void onBackPressed() { back(); }
+
   /** Overlay type this dialog was attached with, or NONE when not showing. */
   int shownType = OsdWindow.NONE;
   static final java.util.List<OsdDialog> OPEN = new java.util.ArrayList<OsdDialog>();
   OsdDialog(Context c) {
     super(new android.view.ContextThemeWrapper(OsdWindow.host(c), android.R.style.Theme_DeviceDefault));
     owner = c;
+    generation = navigationGeneration;
+    parent = openingParent;
     density = c.getResources().getDisplayMetrics().density;
     requestWindowFeature(Window.FEATURE_NO_TITLE);
   }
   /** Close every showing dialog whose window type no longer matches what is available now (SAW revoked, service gone, or a better type appeared). */
   static void revalidateAll() {
-    for (OsdDialog d : new java.util.ArrayList<OsdDialog>(OPEN)) if (OsdWindow.type(d.owner) != d.shownType) d.dismiss();
+    for (OsdDialog d : new java.util.ArrayList<OsdDialog>(OPEN)) if (OsdWindow.type(d.owner) != d.shownType || GlobalOsd.locked(d.owner)) { dismissAll(); break; }
   }
   static boolean visible() { return !OPEN.isEmpty(); }
-  static void dismissAll() { for (OsdDialog d : new java.util.ArrayList<OsdDialog>(OPEN)) d.dismiss(); }
+  static void dismissAll() { navigationGeneration++; for (OsdDialog d : new java.util.ArrayList<OsdDialog>(OPEN)) d.dismiss(); }
   @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
     revalidateAll();
     if (!isShowing()) return true;
     int k = e.getKeyCode();
-    if (k == android.view.KeyEvent.KEYCODE_BUTTON_B || k == android.view.KeyEvent.KEYCODE_ESCAPE) {
-      if (e.getAction() == android.view.KeyEvent.ACTION_UP && !e.isCanceled()) dismiss();
+    if (k == android.view.KeyEvent.KEYCODE_BACK || k == android.view.KeyEvent.KEYCODE_BUTTON_B || k == android.view.KeyEvent.KEYCODE_ESCAPE) {
+      if (e.getAction() == android.view.KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) backDown = true;
+      if (e.getAction() == android.view.KeyEvent.ACTION_UP) {
+        boolean navigate = backDown && !e.isCanceled(); backDown = false;
+        if (navigate) back();
+      }
       return true;
     }
     return super.dispatchKeyEvent(e);
@@ -169,6 +205,8 @@ public class OsdDialog extends Dialog {
 
     /** Menus use the connected service window whenever one is available, so they never depend on an Activity. */
     public Builder(Context c) { ctx = c; }
+    Builder parent(Runnable p) { explicitParent = p; hasParent = true; return this; }
+    private Runnable explicitParent; private boolean hasParent;
     public Builder setTitle(CharSequence t) { title = t; return this; }
     public Builder setTitle(int r) { title = ctx.getString(r); return this; }
     public Builder setMessage(CharSequence m) { message = m; return this; }
@@ -185,6 +223,7 @@ public class OsdDialog extends Dialog {
 
     public OsdDialog create() {
       final OsdDialog d = new OsdDialog(ctx);
+      if (hasParent) d.parent = explicitParent;
       Panel panel = new Panel(ctx, maxPanelHeight(ctx)); d.panel = panel;
       panel.setPadding(d.dp(12), d.dp(12), d.dp(12), d.dp(12));
       GradientDrawable pg = new GradientDrawable(); pg.setColor(0xe6172332); pg.setCornerRadius(d.dp(18)); pg.setStroke(d.dp(2), ORANGE);
@@ -222,10 +261,11 @@ public class OsdDialog extends Dialog {
       return d;
     }
 
-    private TextView btn(final OsdDialog d, CharSequence text, final int which, final DialogInterface.OnClickListener l) {
+    private TextView btn(final OsdDialog d, final CharSequence text, final int which, final DialogInterface.OnClickListener l) {
       TextView t = styledRow(ctx, text); t.setTextColor(ORANGE);
       t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
-        if (l != null) l.onClick(d, which);
+        if (l == null && (which == DialogInterface.BUTTON_NEGATIVE || ("Done".contentEquals(text) || "Back".contentEquals(text)))) { d.back(); return; }
+        d.childAction(new Runnable() { public void run() { if (l != null) l.onClick(d, which); }});
         if (d.isShowing()) d.dismiss();
       }});
       d.buttons.addView(t, new LinearLayout.LayoutParams(-1, -2));
@@ -255,12 +295,12 @@ public class OsdDialog extends Dialog {
           t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
             for (int j = 0; j < rows.length; j++) rows[j].setText(mark(j == idx, false) + labels[j]);
             d.selectedRow = t;
-            if (itemL != null) itemL.onClick(d, idx);
+            d.childAction(new Runnable() { public void run() { if (itemL != null) itemL.onClick(d, idx); }});
           }});
         } else {
           t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
             d.dismiss();
-            if (itemL != null) itemL.onClick(d, idx);
+            d.childAction(new Runnable() { public void run() { if (itemL != null) itemL.onClick(d, idx); }});
           }});
         }
         d.body.addView(t, new LinearLayout.LayoutParams(-1, -2));
@@ -273,6 +313,7 @@ public class OsdDialog extends Dialog {
   }
 
   @Override public void show() {
+    backDown = false;
     int t = OsdWindow.type(owner);
     if (t == OsdWindow.NONE) { OsdWindow.fail(owner, "no overlay window type for " + owner.getClass().getSimpleName()); return; }
     getWindow().setType(t);

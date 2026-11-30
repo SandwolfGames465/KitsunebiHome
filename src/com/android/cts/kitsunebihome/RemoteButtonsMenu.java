@@ -53,10 +53,12 @@ final class RemoteButtonsMenu extends android.content.ContextWrapper {
     if (!svc) list.addView(btn("Open Accessibility settings", new View.OnClickListener() { public void onClick(View v) {
       try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Throwable t) {} }}));
     list.addView(btn("Remote artwork: " + RemoteProfiles.label(this), new View.OnClickListener() { public void onClick(View v) {
+      dialog.childAction(new Runnable() { public void run() {
       new OsdDialog.Builder(RemoteButtonsMenu.this).setTitle("Remote artwork").setItems(RemoteProfiles.labels(),
         new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d,int which) {
           RemoteProfiles.select(RemoteButtonsMenu.this,RemoteProfiles.ids()[which]); render();
         }}).setNegativeButton("Cancel",null).show();
+      }});
     }}));
     list.addView(txt("Artwork does not change learned keys. Choose older Onn manually when needed.",14,0xffbbbbbb));
     if (learnFor != null) {
@@ -79,10 +81,12 @@ final class RemoteButtonsMenu extends android.content.ContextWrapper {
       final boolean on = RemoteMap.enabled(this, n);
       card.addView(txt("Key: " + RemoteMap.describe(this, n), 14, 0xffdddddd));
       card.addView(btn("Action: " + RemoteMap.actionLabel(this,n), new View.OnClickListener() { public void onClick(View v) {
+        dialog.childAction(new Runnable() { public void run() {
         new OsdDialog.Builder(RemoteButtonsMenu.this).setTitle("Button action").setItems(RemoteMap.ACTION_LABELS,
           new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d,int which) {
             RemoteMap.setAction(RemoteButtonsMenu.this,n,RemoteMap.ACTIONS[which]); render();
           }}).setNegativeButton("Cancel",null).show();
+        }});
       }}));
       LinearLayout row = new LinearLayout(this);
       row.addView(btn(on ? "Enabled: ON" : "Enabled: OFF", new View.OnClickListener() { public void onClick(View v) {
