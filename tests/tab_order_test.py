@@ -21,6 +21,10 @@ List<String> av=TabOrder.available(new ArrayList<String>(Arrays.asList("home")),
 List<String> full=TabOrder.resolve(sv,true,true,true,true);List<String> vis=new ArrayList<String>(o);Collections.reverse(vis);vis.remove("home");vis.add(0,"home");
 List<String> mg=TabOrder.merge(full,vis,w,r);eq(mg.contains("recommendations"),true);eq(mg.contains("w:7"),true);eq(mg.contains("widgets"),true);eq(mg.size(),6);
 eq(TabOrder.merge(full,o,w,r).toString(),full.toString());}
+eq(TabOrder.merge(Arrays.asList("widgets","home","music"),Arrays.asList("home","music"),false,true).toString(),"[widgets, home, music]");
+eq(TabOrder.merge(Arrays.asList("widgets","recommendations","w:2","home","music"),Arrays.asList("home","music"),false,false).toString(),"[widgets, recommendations, w:2, home, music]");
+eq(TabOrder.merge(Arrays.asList("widgets","home","music"),Arrays.asList("home","music"),true,true).toString(),"[home, music]");
+eq(TabOrder.merge(Arrays.asList("widgets","home","music"),Arrays.asList("music","home"),false,true).toString(),"[widgets, music, home]");
 int L=FocusPolicy.LEFT,R=FocusPolicy.RIGHT,U=FocusPolicy.UP,D=FocusPolicy.DOWN;
 // 7 items, 3 cols: rows [0 1 2][3 4 5][6]
 eq(FocusPolicy.move(0,7,3,L),FocusPolicy.STAY);eq(FocusPolicy.move(2,7,3,R),3);eq(FocusPolicy.move(6,7,3,R),FocusPolicy.STAY);

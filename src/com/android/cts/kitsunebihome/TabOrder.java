@@ -63,8 +63,8 @@ final class TabOrder {
     for (int i = 0; i < full.size(); i++) {
       String s = full.get(i);
       if (!unavailable(s, widgetsOk, recoOk) || out.contains(s)) continue;
-      int at = out.size();
-      for (int j = i - 1; j >= 0; j--) { int k = out.indexOf(full.get(j)); if (k >= 0) { at = k + 1; break; } if (j == 0) at = 0; }
+      int at = 0;
+      for (int j = i - 1; j >= 0; j--) { int k = out.indexOf(full.get(j)); if (k >= 0) { at = k + 1; break; } }
       out.add(Math.min(at, out.size()), s);
     }
     return out;
