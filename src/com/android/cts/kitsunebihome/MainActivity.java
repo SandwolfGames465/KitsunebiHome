@@ -90,7 +90,10 @@ public class MainActivity extends Activity {
   private boolean prefsDirty() {
     // All menu preferences matter, including data-widget period/IP, media paths
     // and new settings. A short allowlist silently dropped those updates.
-    String n = new java.util.TreeMap<String,Object>(sp.getAll()).toString(); boolean d = !n.equals(lastPrefSig); lastPrefSig = n; return d;
+    java.util.TreeMap<String,Object> snapshot = new java.util.TreeMap<String,Object>(sp.getAll());
+    // Mounted clocks update their text in place. Rebuilding here steals guide focus.
+    snapshot.remove(ClockFormat.KEY);
+    String n = snapshot.toString(); boolean d = !n.equals(lastPrefSig); lastPrefSig = n; return d;
   }
 
   /** Explicit external launches from overlay menus that need an Activity (pickers, wallpaper). Only run on user selection. */

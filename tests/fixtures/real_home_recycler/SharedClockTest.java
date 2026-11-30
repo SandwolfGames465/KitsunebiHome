@@ -95,6 +95,54 @@ public class SharedClockTest extends StatusIpRobolectricTest {
     LauncherControls.general(a);OsdDialog menu=OsdDialog.OPEN.get(OsdDialog.OPEN.size()-1);
     assertNull(find(menu.getWindow().getDecorView(),"Clock format:"));
   }
+  @Test public void mountedGuideUpdatesObserverBroadcastAndFormatWithoutFocusChange(){
+    setup(true);choose(0);
+    android.provider.Settings.System.putString(a.getContentResolver(),android.provider.Settings.System.TIME_12_24,"24");drain();a.reloadFromPrefs();drain();
+    LiveData.Channel ch=new LiveData.Channel();ch.id="mounted-clock";ch.name="Mounted";ch.number="101";ch.url="http://example.invalid/live";ch.logo="";
+    long now=System.currentTimeMillis();LiveData.Prog current=new LiveData.Prog();current.start=now-60000;current.stop=now+600000;current.title="Now";
+    LiveData.Prog next=new LiveData.Prog();next.start=current.stop;next.stop=next.start+3600000;next.title="Next";
+    LiveData.progs.put(ch.id,Arrays.asList(current,next));
+    final GuidePager guide=(GuidePager)LiveGuide.grid(a,new PageRecord("livetv",1),new Runnable[]{new Runnable(){public void run(){}}},Arrays.asList(ch));
+    a.content.removeAllViews();a.content.addView(guide,new LinearLayout.LayoutParams(-1,-1));layout();drain();assertTrue(guide.isAttachedToWindow());
+    View focus=guide.channelCells.get(0);focus.setFocusableInTouchMode(true);assertTrue(focus.requestFocus());
+    long slot=GuideTimeline.floorSlot(now);
+    TextView header=(TextView)find(guide,ClockFormat.time(a,slot));assertNotNull(header);
+    for(int event=0;event<4;event++){
+      String previous=header.getText().toString();
+      if(event==0)android.provider.Settings.System.putString(a.getContentResolver(),android.provider.Settings.System.TIME_12_24,"12");
+      if(event==1){TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"));a.sendBroadcast(new Intent(Intent.ACTION_TIMEZONE_CHANGED));}
+      if(event==2){
+        android.content.res.Configuration cfg=new android.content.res.Configuration(a.getResources().getConfiguration());cfg.setLocale(Locale.CHINA);
+        a.getResources().updateConfiguration(cfg,a.getResources().getDisplayMetrics());a.sendBroadcast(new Intent(Intent.ACTION_LOCALE_CHANGED));
+      }
+      if(event==3)assertTrue(ClockFormat.set(a,1));
+      drain();assertEquals(ClockFormat.time(a,slot),header.getText().toString());assertNotEquals(previous,header.getText().toString());
+      assertSame("text refresh must not rebuild mounted guide",a.content,guide.getParent());assertSame("focus event "+event,focus,guide.findFocus());
+      focus.performClick();Intent tune=Shadows.shadowOf(a).getNextStartedActivity();assertNotNull(tune);
+      assertTrue(tune.getStringArrayExtra("subs")[0].contains(ClockFormat.time(a,next.start)));assertTrue(focus.requestFocus());
+    }
+    a.content.removeView(guide);
+  }
+  @Test public void visibleBannerSecondsTickWithCornerOffKeepsTuneAndManualHideDeadlines(){
+    setup(true);choose(8);
+    PlayerActivity player=Robolectric.buildActivity(PlayerActivity.class).get();
+    FrameLayout root=new FrameLayout(player);player.setContentView(root);player.live=true;player.active=true;player.pendingTune=false;
+    LiveData.Channel ch=new LiveData.Channel();ch.id="seconds-clock";ch.name="Seconds";ch.logo="";ch.url="";
+    player.channels=new LiveData.Channel[]{ch};player.numbers=new String[]{"101"};player.titles=new String[]{ch.name};player.uris=new String[]{""};
+    player.banner=new PlayerBanner(player,root);player.cornerClock=new LiveClock(player,root);
+    assertEquals(0,player.cornerClock.corner);
+    try{
+      player.showInfo();player.hasDisplayedFrame=true;player.announceLiveStart(SystemClock.elapsedRealtime());
+      player.h.post(player.tick);drain();player.banner.clock.setText("waiting for player second tick");
+      Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1000));
+      assertEquals(ClockFormat.time(player,System.currentTimeMillis()),player.banner.clock.getText().toString());
+      Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(535));assertEquals(View.VISIBLE,player.banner.view.getVisibility());
+      Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1));assertEquals(View.GONE,player.banner.view.getVisibility());
+      player.onKeyDown(KeyEvent.KEYCODE_INFO,new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_INFO));
+      Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(3999));assertEquals(View.VISIBLE,player.banner.view.getVisibility());
+      Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1));assertEquals(View.GONE,player.banner.view.getVisibility());
+    }finally{player.h.removeCallbacksAndMessages(null);player.cornerClock.detach();}
+  }
   @Test public void actualGuideBannerNextCornerAndFreshPlayerReadShareEveryTimeStyle(){
     setup(true);
     PlayerActivity player=Robolectric.buildActivity(PlayerActivity.class).get();

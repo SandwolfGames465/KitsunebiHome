@@ -273,6 +273,18 @@ class LiveGuide {
     rows.addView(th);
     final String[] uris = new String[chs.size()], titles = new String[chs.size()], subs = new String[chs.size()], ids = new String[chs.size()];
     for (int i = 0; i < chs.size(); i++) { ids[i] = chs.get(i).id; uris[i] = chs.get(i).url; titles[i] = chs.get(i).name; subs[i] = LiveData.nowNextText(a,chs.get(i).id); }
+    // Reformat mounted slot labels and captured Next subtitles without rebuilding rows,
+    // changing scroll offsets, or asking Android to select a different focused view.
+    final ClockEvents clockEvents = new ClockEvents(a, new Runnable() { public void run() {
+      SimpleDateFormat format = ClockFormat.timeFormatter(a);
+      for (int i=0;i<th.getChildCount();i++)
+        ((TextView)th.getChildAt(i)).setText(format.format(new Date(t0+i*30*60000L)));
+      for (int i=0;i<chs.size();i++) subs[i]=LiveData.nowNextText(a,chs.get(i).id);
+    }});
+    vs.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+      public void onViewAttachedToWindow(View v) { clockEvents.start(); }
+      public void onViewDetachedFromWindow(View v) { clockEvents.stop(); }
+    });
     for (int i = 0; i < chs.size(); i++) {
       final int ix = i; final LiveData.Channel ch = chs.get(i);
       LinearLayout cc = new LinearLayout(a); cc.setGravity(Gravity.CENTER_VERTICAL); cc.setPadding(a.dp(4), 0, a.dp(4), 0); cc.setFocusable(true); cc.setClickable(true); lastColors[i] = ChannelHealth.color(a, ch); cc.setBackground(a.focusBg(lastColors[i])); chCells.add(cc);
