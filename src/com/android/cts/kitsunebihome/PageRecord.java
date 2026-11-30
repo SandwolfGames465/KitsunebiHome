@@ -3,49 +3,71 @@ package com.android.cts.kitsunebihome;
 import android.animation.ValueAnimator;
 import android.view.View;
 import android.widget.GridLayout;
+import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Future;
 
-/** One built tab page and the state it owns. Phase 1: single record, MainActivity aliases mirror the active one. */
+/**
+ * One built tab page and ALL state it owns. Builders write only here (via MainActivity.target()).
+ * Offscreen (inactive) records have no effects: no ticks, no focus, no publish, no shared-singleton changes.
+ * Anything that must happen only for the visible page goes through whenActive/activate.
+ */
 final class PageRecord {
   final String id;
   final int generation;
   View view;
   boolean active, destroyed;
+  // owned page state
   HomeFavoritesGrid favGrid;
   GridLayout dockRow1, dockRow2;
   boolean dockOpen;
   ValueAnimator dockAnimator;
+  View dockAvoidance;
+  TextView dataTv;
   GuidePager guidePager;
   FilesPage filesPage;
   Runnable dataTick;
+  boolean wantsTick;
+  final java.util.Set<Integer> widgetIds = new java.util.HashSet<Integer>();
+  long lastBytes, lastT; int interval = 3000;
+  Future<?> pendingSort;
+  private final List<Runnable> activateTasks = new ArrayList<Runnable>();
 
   PageRecord(String id, int generation) { this.id = id; this.generation = generation; }
 
-  /** Copies the activity's page-owned fields into this record. */
-  void capture(MainActivity a) {
-    favGrid = a.favGrid; dockRow1 = a.dockRow1; dockRow2 = a.dockRow2; dockOpen = a.dockOpen;
-    dockAnimator = a.dockAnimator; guidePager = a.guidePager; filesPage = a.filesPage; dataTick = a.dataTick;
-  }
+  boolean alive() { return !destroyed; }
 
-  /** Rebinds the activity aliases to this record's state. */
+  /** Runs now when this record is the visible one, otherwise on activation. Dropped when destroyed. */
+  void whenActive(Runnable r) { if (destroyed) return; if (active) r.run(); else activateTasks.add(r); }
+
   void activate(MainActivity a) {
-    if (destroyed) return;
+    if (destroyed || active) return;
     active = true;
-    a.favGrid = favGrid; a.dockRow1 = dockRow1; a.dockRow2 = dockRow2; a.dockOpen = dockOpen;
-    a.dockAnimator = dockAnimator; a.guidePager = guidePager; a.filesPage = filesPage; a.dataTick = dataTick;
+    if ("livetv".equals(id)) GuideFocus.disarmAny();
+    if (wantsTick) a.startTick(this);
+    List<Runnable> run = new ArrayList<Runnable>(activateTasks); activateTasks.clear();
+    for (Runnable r : run) r.run();
   }
 
-  /** Final teardown of everything this record owns. Idempotent. */
+  /** Visible to hidden: stops only this record's tick. Nothing else is touched. */
+  void deactivate(MainActivity a) {
+    if (!active) return;
+    active = false;
+    a.stopTick(this);
+  }
+
+  /** Final teardown of only what this record owns. Never touches another record. Idempotent. */
   void destroy(MainActivity a) {
     if (destroyed) return;
-    capture(a);
-    active = false; destroyed = true;
+    deactivate(a);
+    destroyed = true;
     if (filesPage != null) filesPage.detach();
     if (dockAnimator != null) dockAnimator.cancel();
-    if (dataTick != null) a.h.removeCallbacks(dataTick);
-    if (a.filesPage == filesPage) a.filesPage = null;
-    if (a.guidePager == guidePager) a.guidePager = null;
-    if (a.dockAnimator == dockAnimator) a.dockAnimator = null;
-    if (a.dataTick == dataTick) a.dataTick = null;
-    favGrid = null; dockRow1 = null; dockRow2 = null; dockAnimator = null; guidePager = null; filesPage = null; dataTick = null;
+    if (pendingSort != null) pendingSort.cancel(true);
+    a.stopTick(this);
+    activateTasks.clear();
+    favGrid = null; dockRow1 = null; dockRow2 = null; dockAnimator = null; dockAvoidance = null; dataTv = null;
+    guidePager = null; filesPage = null; dataTick = null; pendingSort = null;
   }
 }

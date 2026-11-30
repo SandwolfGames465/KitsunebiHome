@@ -165,5 +165,5 @@ assert 'LiveData.loadCache(a)' not in guide
 assert 'if (!LiveData.ready || LiveData.loading)' in guide
 assert guide.index('ChannelOrder.attempt(')<guide.index('body.addView(grid(')
 assert 'if (LiveData.loading || !LiveData.ready)' in guide
-assert 'screen != screenGeneration' in guide and 'generation != renderGeneration[0]' in guide
+assert '!rec.alive()' in guide and 'generation != renderGeneration[0]' in guide
 print('Guide remains hidden through cache/load/sort; obsolete screen/result gates verified')

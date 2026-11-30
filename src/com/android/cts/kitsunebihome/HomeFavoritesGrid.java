@@ -46,6 +46,7 @@ final class HomeFavoritesGrid {
     if (rv.isComputingLayout()) rv.post(update); else update.run();
   }
 
+  PageRecord owner;
   private HomeFavoritesGrid(MainActivity a, int cols) {
     act = a; this.cols = cols; rv = new RecyclerView(a);
     final HomeFavoritesGrid self = this;
@@ -77,7 +78,7 @@ final class HomeFavoritesGrid {
 
   /** Dock row 1 cell closest to the focused favorite's centre, or null. */
   View dockTarget(View item) {
-    ViewGroup row = act.dockRow1;
+    ViewGroup row = owner != null ? owner.dockRow1 : act.dockRow1;
     if (row == null || row.getChildCount() == 0 || item == null) return null;
     int[] loc = new int[2]; item.getLocationOnScreen(loc);
     float x = loc[0] + item.getWidth() / 2f;

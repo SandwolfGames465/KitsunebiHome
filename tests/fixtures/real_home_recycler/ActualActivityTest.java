@@ -62,8 +62,8 @@ public class ActualActivityTest {
  }
  @Test public void pageRecordCancelsDockAnimatorAndReleasesFilesPage(){
    org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);
-   android.animation.ValueAnimator an=android.animation.ValueAnimator.ofFloat(0f,1f);a.dockAnimator=an;a.page.capture(a);
-   final boolean[] ticked={false};a.dataTick=new Runnable(){public void run(){ticked[0]=true;}};a.h.postDelayed(a.dataTick,50);a.page.capture(a);
+   android.animation.ValueAnimator an=android.animation.ValueAnimator.ofFloat(0f,1f);a.dockAnimator=an;a.page.dockAnimator=an;
+   final boolean[] ticked={false};a.dataTick=new Runnable(){public void run(){ticked[0]=true;}};a.page.dataTick=a.dataTick;a.h.postDelayed(a.dataTick,50);
    PageRecord old=a.page;a.select("apps");
    assertTrue(old.destroyed);assertNull(old.dockAnimator);assertNull(a.dockAnimator);assertNull(a.dataTick);
    Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200));assertFalse("old page tick never fires",ticked[0]);
@@ -80,5 +80,44 @@ public class ActualActivityTest {
    final int[] observed={0};androidx.lifecycle.MutableLiveData<Integer> live=new androidx.lifecycle.MutableLiveData<>();
    androidx.lifecycle.Observer<Integer> observer=new androidx.lifecycle.Observer<Integer>(){public void onChanged(Integer n){observed[0]=n;}};
    live.observeForever(observer);live.setValue(42);assertEquals(42,observed[0]);live.removeObserver(observer);
+ }
+
+ @Test public void destroyingInactiveNeighborLeavesActiveRecordAndAliasesIntact(){
+   org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);
+   PageRecord act=a.page;
+   android.animation.ValueAnimator an=android.animation.ValueAnimator.ofFloat(0f,1f);an.setDuration(5000);an.start();a.dockAnimator=an;act.dockAnimator=an;
+   final int[] ticks={0};Runnable tk=new Runnable(){public void run(){ticks[0]++;a.h.postDelayed(this,50);}};a.dataTick=tk;act.dataTick=tk;a.h.postDelayed(tk,50);
+   Object grid=a.favGrid;Object rows=a.dockRow1;
+   PageRecord n=a.buildRecord("files");assertFalse(n.active);assertNotNull(n.filesPage);assertNull("neighbor must not write activity alias",a.filesPage);
+   n.destroy(a);
+   assertTrue(n.destroyed);assertSame(act,a.page);assertTrue(act.active);assertSame(an,a.dockAnimator);assertTrue("active animator survives",an.isStarted());
+   assertSame(tk,a.dataTick);assertSame(grid,a.favGrid);assertSame(rows,a.dockRow1);
+   int before=ticks[0];Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(120));assertTrue("active tick still runs",ticks[0]>before);
+ }
+ @Test public void offscreenBuildHasNoEffectsAndPromotionKeepsRootIdentityAndTicksOnce(){
+   org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);
+   PageRecord act=a.page;Object grid=a.favGrid;
+   a.sp.edit().putBoolean("dataHidden",false).apply();PageRecord n=a.buildRecord("widgets");View root=n.view;
+   assertFalse(n.active);assertNull("no tick while offscreen",n.dataTick);assertNull("owner tick not aliased offscreen",a.dataTick);assertTrue(n.wantsTick);
+   assertSame(act,a.page);assertSame(grid,a.favGrid);
+   a.promote(n);
+   assertSame(n,a.page);assertTrue(n.active);assertFalse(act.active);assertFalse(act.destroyed);assertSame(root,n.view);
+   assertNotNull("tick started once on activation",n.dataTick);assertSame(n.dataTick,a.dataTick);assertNull("old tick stopped",act.dataTick);
+   assertNull(a.favGrid);
+ }
+ @Test public void whenActiveIsDeferredUntilActivationAndDroppedOnDestroy(){
+   org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);
+   final int[] ran={0,0};
+   PageRecord n=a.buildRecord("apps");n.whenActive(new Runnable(){public void run(){ran[0]++;}});assertEquals(0,ran[0]);assertTrue(n.alive());
+   a.promote(n);assertEquals(1,ran[0]);
+   PageRecord d=a.buildRecord("widgets");d.whenActive(new Runnable(){public void run(){ran[1]++;}});d.destroy(a);a.promote(d);assertEquals(0,ran[1]);assertSame(n,a.page);
+ }
+ @Test public void duplicateWidgetIdIsDetectedReadOnlyAndNeverMutatesPrefs(){
+   org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);
+   a.page.widgetIds.add(7);
+   java.util.Map<String,?> before=new java.util.HashMap<String,Object>(a.sp.getAll());
+   PageRecord n=a.buildRecord("apps");PageRecord keep=a.building;a.building=n;
+   try{assertTrue("id hosted by active page is duplicate",a.duplicateWidget(7));assertFalse(a.duplicateWidget(8));assertTrue("same page twice",a.duplicateWidget(8));}finally{a.building=keep;}
+   assertEquals(before,a.sp.getAll());assertTrue(a.page.widgetIds.contains(7));assertFalse(a.page.widgetIds.contains(8));
  }
 }

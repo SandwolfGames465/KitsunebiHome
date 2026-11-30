@@ -25,14 +25,11 @@ class LiveGuide {
   };
   static final int MAX_LOGO_BYTES = 2 * 1024 * 1024;
   static final java.util.concurrent.ExecutorService SORTER = java.util.concurrent.Executors.newSingleThreadExecutor();
-  static java.util.concurrent.Future<?> pendingSort;
-  static int screenGeneration;
   static String filter = "all"; // all, favs, slot0.., g:<group>
 
   static View build(final MainActivity a) {
-    final int screen = ++screenGeneration;
-    GuideFocus.disarmAny();
-    a.guidePager = null;
+    final PageRecord rec = a.owner();
+    setPager(a, rec, null);
     if (filter.startsWith("g:")) filter = "all";
     final LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL);
     final LinearLayout bar = new LinearLayout(a); bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -45,8 +42,8 @@ class LiveGuide {
     final TextView loading = new TextView(a); loading.setTextColor(0xffffffff); loading.setTextSize(18);
     loading.setGravity(Gravity.CENTER); loading.setPadding(a.dp(24), a.dp(24), a.dp(24), a.dp(24));
     final Runnable showLoading = new Runnable() { public void run() {
-      captureFocus(a, body); ++renderGeneration[0]; a.guidePager = null;
-      if (pendingSort != null) pendingSort.cancel(true);
+      captureFocus(a, rec, body); ++renderGeneration[0]; setPager(a, rec, null);
+      if (rec.pendingSort != null) rec.pendingSort.cancel(true);
       bar.setVisibility(View.GONE); status.setVisibility(View.GONE);
       body.removeAllViews(); loading.setText(DebugOverlay.guideLoading(DebugOverlay.enabled(a), LiveData.loadingStage));
       body.addView(loading, new FrameLayout.LayoutParams(-1, -1));
@@ -57,16 +54,16 @@ class LiveGuide {
       LiveData.load(a, new LiveData.Progress() {
         public void progress(final String stage) {
           a.runOnUiThread(new Runnable() { public void run() {
-            if (screen == screenGeneration && !a.isFinishing() && !a.isDestroyed() && "livetv".equals(a.cur)) loading.setText(DebugOverlay.guideLoading(DebugOverlay.enabled(a), stage));
+            if (rec.alive() && !a.isFinishing() && !a.isDestroyed()) loading.setText(DebugOverlay.guideLoading(DebugOverlay.enabled(a), stage));
           }});
         }
         public void done() {
           a.runOnUiThread(new Runnable() { public void run() {
-            if (screen == screenGeneration && !a.isFinishing() && !a.isDestroyed() && "livetv".equals(a.cur)) redraw[0].run();
+            if (rec.alive() && !a.isFinishing() && !a.isDestroyed()) redraw[0].run();
           }});
           final long made = TvPublish.publish(a);
           if (made >= 0) a.runOnUiThread(new Runnable() { public void run() {
-            if (screen == screenGeneration && !a.isFinishing() && !a.isDestroyed()) TvPublish.requestBrowsable(a, made);
+            if (rec.alive() && !a.isFinishing() && !a.isDestroyed()) rec.whenActive(new Runnable() { public void run() { TvPublish.requestBrowsable(a, made); }});
           }});
         }
       });
@@ -78,8 +75,8 @@ class LiveGuide {
       for (int i = 0; i < LiveData.SLOTS; i++) bar.addView(chip(a, "Slot " + (i + 1), "slot" + i, redraw));
       bar.addView(chip(a, "Favorites", "favs", redraw));
       final int generation = ++renderGeneration[0];
-      captureFocus(a, body);
-      a.guidePager = null;
+      captureFocus(a, rec, body);
+      setPager(a, rec, null);
       body.removeAllViews();
       bar.setVisibility(View.GONE); status.setVisibility(View.GONE);
       loading.setText(DebugOverlay.guideLoading(DebugOverlay.enabled(a), "Sorting channels..."));
@@ -87,8 +84,8 @@ class LiveGuide {
       final List<LiveData.Channel> playlist = visible(a);
       final int mode = ChannelOrder.mode(a);
       final Context app = a.getApplicationContext();
-      if (pendingSort != null) pendingSort.cancel(true);
-      pendingSort = SORTER.submit(new Runnable() { public void run() {
+      if (rec.pendingSort != null) rec.pendingSort.cancel(true);
+      rec.pendingSort = SORTER.submit(new Runnable() { public void run() {
         ChannelOrder.Result result;
         try {
           result = ChannelOrder.attempt(mode == 0 ? null : ChannelOrder.bundled(app), playlist, mode);
@@ -98,7 +95,7 @@ class LiveGuide {
         final ChannelOrder.Result sorted = result;
         if (Thread.currentThread().isInterrupted()) return;
         a.runOnUiThread(new Runnable() { public void run() {
-          if (screen != screenGeneration || a.isFinishing() || a.isDestroyed() || generation != renderGeneration[0] || !"livetv".equals(a.cur)) return;
+          if (!rec.alive() || a.isFinishing() || a.isDestroyed() || generation != renderGeneration[0]) return;
           if (!sorted.failure.isEmpty()) {
             android.util.Log.e("KitsunebiGuide", "Guide sort failed: " + sorted.failure);
             // A persisted bad mode must not crash every subsequent opening.
@@ -109,9 +106,9 @@ class LiveGuide {
           if (channels.size() > MAX_ROWS) channels = new ArrayList<LiveData.Channel>(channels.subList(0, MAX_ROWS));
           // Do not reveal even cached/unsorted rows before the full load and sort.
           if (LiveData.loading || !LiveData.ready) { showLoading.run(); return; }
-          captureFocus(a, body);
-          body.removeAllViews(); body.addView(grid(a, redraw, channels));
-          restoreFocus(a, root, body, bar, screen, generation, renderGeneration, channels);
+          captureFocus(a, rec, body);
+          body.removeAllViews(); body.addView(grid(a, rec, redraw, channels));
+          restoreFocus(a, rec, root, body, bar, generation, renderGeneration, channels);
           bar.setVisibility(View.VISIBLE);
           status.setVisibility(DebugOverlay.enabled(a) || channels.isEmpty() ? View.VISIBLE : View.GONE);
         }});
@@ -129,9 +126,13 @@ class LiveGuide {
   }
 
   /** Records whether the live guide body held focus just before it is torn down. Placeholders never overwrite. */
-  static void captureFocus(MainActivity a, FrameLayout body) {
-    GuidePager vs = a.guidePager;
-    if (vs == null || !vs.isAttachedToWindow()) return;
+  static void setPager(MainActivity a, PageRecord rec, GuidePager vs) {
+    rec.guidePager = vs; if (rec.active) a.guidePager = vs;
+  }
+
+  static void captureFocus(MainActivity a, PageRecord rec, FrameLayout body) {
+    GuidePager vs = rec.guidePager;
+    if (!rec.active || vs == null || !vs.isAttachedToWindow()) return;
     int sx = vs.getTag() instanceof HorizontalScrollView ? ((HorizontalScrollView) vs.getTag()).getScrollX() : 0;
     boolean had = body.hasFocus();
     GuideFocus.markBeforeRemoval(had, sx, vs.getScrollY());
@@ -163,15 +164,16 @@ class LiveGuide {
     body.addOnAttachStateChangeListener(al[0]);
   }
 
-  static void restoreFocus(final MainActivity a, final View root, final FrameLayout body, final View bar, final int screen, final int generation, final int[] renderGeneration, final List<LiveData.Channel> channels) {
+  static void restoreFocus(final MainActivity a, final PageRecord rec, final View root, final FrameLayout body, final View bar, final int generation, final int[] renderGeneration, final List<LiveData.Channel> channels) {
     final GuideFocus.Snapshot s = GuideFocus.get();
     if (s == null) return;
     final String[] now = new String[channels.size()];
     for (int i = 0; i < now.length; i++) now[i] = channels.get(i).id;
-    final GuidePager vs = a.guidePager;
+    final GuidePager vs = rec.guidePager;
+    if (!rec.active) { rec.whenActive(new Runnable() { public void run() { restoreFocus(a, rec, root, body, bar, generation, renderGeneration, channels); }}); return; }
     if (vs == null) return;
     vs.post(new Runnable() { public void run() {
-      boolean current = screen == screenGeneration && generation == renderGeneration[0] && a.guidePager == vs && "livetv".equals(a.cur) && !a.isFinishing() && !a.isDestroyed();
+      boolean current = rec.active && rec.alive() && generation == renderGeneration[0] && rec.guidePager == vs && !a.isFinishing() && !a.isDestroyed();
       // Activity-wide focus: the guide root does not contain the ribbon, search or tab buttons.
       View f = a.getCurrentFocus();
       boolean inGrid = f != null && isDescendant(vs, f);
@@ -241,11 +243,11 @@ class LiveGuide {
     return o;
   }
 
-  static View grid(final MainActivity a, final Runnable[] redraw, final List<LiveData.Channel> chs) {
+  static View grid(final MainActivity a, final PageRecord rec, final Runnable[] redraw, final List<LiveData.Channel> chs) {
     final Set<String> fav = LiveData.favs(a);
     final float ppm = a.dp(PPM_DP_X10) / 10f; final int rowH = a.dp(64), chW = a.dp(a.land ? 170 : 130);
     long now = System.currentTimeMillis(); final long t0 = GuideTimeline.floorSlot(now);
-    final GuidePager vs = new GuidePager(a, rowH + 2); a.guidePager = vs; LinearLayout both = new LinearLayout(a); vs.addView(both);
+    final GuidePager vs = new GuidePager(a, rowH + 2); setPager(a, rec, vs); LinearLayout both = new LinearLayout(a); vs.addView(both);
     LinearLayout names = new LinearLayout(a); names.setOrientation(LinearLayout.VERTICAL); both.addView(names, new LinearLayout.LayoutParams(chW, -2));
     final HorizontalScrollView hs = new HorizontalScrollView(a); vs.setTag(hs); both.addView(hs, new LinearLayout.LayoutParams(0, -2, 1));
     LinearLayout rows = new LinearLayout(a); rows.setOrientation(LinearLayout.VERTICAL);

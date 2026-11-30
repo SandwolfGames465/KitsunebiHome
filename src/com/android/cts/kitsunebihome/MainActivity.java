@@ -23,7 +23,7 @@ public class MainActivity extends Activity {
   LinearLayout root, tabRow, content, hint;
   String cur = "home";
   GuidePager guidePager;
-  PageRecord page; int pageGen;
+  PageRecord page, building; int pageGen;
   FilesPage filesPage;
   List<String> tabs = new ArrayList<String>();
   List<ApplicationInfo> allApps = new ArrayList<ApplicationInfo>();
@@ -123,8 +123,64 @@ public class MainActivity extends Activity {
   }
 
   LauncherWallpaper wallpaper;
-  View dockAvoidance;
+  View dockAvoidance; // alias of active record
   ImageView shopButton;
+
+  /** Builds a real page into its own record. Builders write only record-owned state; no effects until activate. */
+  PageRecord buildRecord(String id) {
+    PageRecord rec = new PageRecord(id, ++pageGen);
+    PageRecord prev = building; building = rec;
+    View v;
+    try {
+    if (id.equals("home")) v = homePage();
+    else if (id.equals("apps")) v = appsPage(false);
+    else if (id.equals("games")) v = appsPage(true);
+    else if (id.equals("widgets")) v = widgetsPage();
+    else if (id.equals("recommendations")) v = recoPage();
+    else if (id.equals("livetv")) v = LiveGuide.build(this);
+    else if (id.equals("video") || id.equals("music") || id.equals("audiobooks")) v = MediaPage.build(this, id);
+    else if (id.equals("files")) v = filesPage();
+    else if (id.startsWith("w:")) v = widgetFull(Integer.parseInt(id.substring(2)));
+    else if (id.equals("books")) v = DocumentPage.build(this);
+    else v = stub(id);
+    } finally { building = prev; }
+    rec.view = v;
+    return rec;
+  }
+  /** Rebinds the activity aliases to the ACTIVE record (read-only mirrors for existing input code). */
+  void bind(PageRecord r) {
+    favGrid = r.favGrid; dockRow1 = r.dockRow1; dockRow2 = r.dockRow2; dockOpen = r.dockOpen; dockAnimator = r.dockAnimator;
+    dockAvoidance = r.dockAvoidance; dataTv = r.dataTv; guidePager = r.guidePager; filesPage = r.filesPage; dataTick = r.dataTick;
+  }
+  /** Clears aliases only if they still point at the given record's objects. */
+  void unbind(PageRecord r) {
+    if (favGrid == r.favGrid) favGrid = null; if (dockRow1 == r.dockRow1) dockRow1 = null; if (dockRow2 == r.dockRow2) dockRow2 = null;
+    if (dockAnimator == r.dockAnimator) dockAnimator = null; if (dockAvoidance == r.dockAvoidance) dockAvoidance = null;
+    if (dataTv == r.dataTv) dataTv = null; if (guidePager == r.guidePager) guidePager = null;
+    if (filesPage == r.filesPage) filesPage = null; if (dataTick == r.dataTick) dataTick = null;
+  }
+  View unavailableIfDuplicate(int id) {
+    PageRecord r = owner(); boolean dup = awm != null && widgetsOk && awm.getAppWidgetInfo(id) != null;
+    if (!dup) return null;
+    TextView t = new TextView(this); t.setText("Widget unavailable"); t.setTextColor(0xffffffff); t.setPadding(dp(12), dp(8), dp(12), dp(8)); return t;
+  }
+  /** Makes an already built neighbor the visible page: same root view, no rebuild. Old record stays alive but inactive. */
+  void promote(PageRecord next) {
+    PageRecord old = page;
+    if (old == next || next.destroyed) return;
+    if (old != null) old.deactivate(this);
+    page = next; cur = next.id; refreshTabs();
+    bind(next); next.activate(this);
+  }
+  PageRecord owner() { return building != null ? building : page; }
+  /** Read-only duplicate detection: true when this widget id is already hosted by another alive record or earlier in this page. */
+  boolean duplicateWidget(int id) {
+    PageRecord r = owner();
+    if (page != null && page != r && page.alive() && page.widgetIds.contains(id)) return true;
+    if (r == null) return false;
+    if (r.widgetIds.contains(id)) return true;
+    r.widgetIds.add(id); return false;
+  }
 
   void build() {
     land = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
@@ -240,30 +296,19 @@ public class MainActivity extends Activity {
     int oldFocus = root.getDescendantFocusability();
     if (fromTab) root.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
     try {
-    if (page != null) page.destroy(this);
-    cur = id; dockAvoidance = null; refreshTabs(); content.removeAllViews(); stopTick();
-    PageRecord rec = new PageRecord(id, ++pageGen); page = rec;
-    View v;
-    if (id.equals("home")) v = homePage();
-    else if (id.equals("apps")) v = appsPage(false);
-    else if (id.equals("games")) v = appsPage(true);
-    else if (id.equals("widgets")) v = widgetsPage();
-    else if (id.equals("recommendations")) v = recoPage();
-    else if (id.equals("livetv")) v = LiveGuide.build(this);
-    else if (id.equals("video") || id.equals("music") || id.equals("audiobooks")) v = MediaPage.build(this, id);
-    else if (id.equals("files")) v = filesPage();
-    else if (id.startsWith("w:")) v = widgetFull(Integer.parseInt(id.substring(2)));
-    else if (id.equals("books")) v = DocumentPage.build(this);
-    else v = stub(id);
-    rec.view = v; rec.capture(this); rec.activate(this);
+    PageRecord old = page;
+    if (old != null) { old.destroy(this); unbind(old); }
+    cur = id; refreshTabs(); content.removeAllViews();
+    PageRecord rec = buildRecord(id); page = rec; View v = rec.view;
     content.addView(v, new LinearLayout.LayoutParams(-1, -1));
+    bind(rec); rec.activate(this);
     } finally { if (fromTab) root.setDescendantFocusability(oldFocus); }
     if (fromTab) {
       for (int i = 0; i < tabRow.getChildCount(); i++) { View tv = tabRow.getChildAt(i); if (id.equals(tv.getTag())) { tv.requestFocus(); break; } }
     }
   }
 
-  View filesPage() { filesPage = new FilesPage(this); return filesPage; }
+  View filesPage() { FilesPage f = new FilesPage(this); owner().filesPage = f; return f; }
 
   View recoPage() { return RecoPage.build(this); }
 
@@ -308,12 +353,10 @@ public class MainActivity extends Activity {
     // grid: non-hidden apps
     List<ApplicationInfo> l = new ArrayList<ApplicationInfo>();
     for (String pk : favApps()) { try { l.add(getPackageManager().getApplicationInfo(pk, 0)); } catch (Exception e) {} }
-    favGrid = null;
-    if (l.size() > 0) { favGrid = HomeFavoritesGrid.build(this, l, cols()); p.addView(favGrid.rv, new LinearLayout.LayoutParams(-1, 0, 1f)); }
+    final PageRecord r = owner();
+    if (l.size() > 0) { r.favGrid = HomeFavoritesGrid.build(this, l, cols()); r.favGrid.owner = r; p.addView(r.favGrid.rv, new LinearLayout.LayoutParams(-1, 0, 1f)); }
     else p.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1f));
     // Dock grows upward, revealing row 2 below the always-visible row 1.
-    if (dockAnimator != null) { dockAnimator.cancel(); dockAnimator = null; }
-    dockOpen = false; dockRow1 = null; dockRow2 = null; dockAvoidance = null;
     if (sp.getBoolean("hideDock", false)) return p;
     DockBox d = new DockBox(this); d.setOrientation(LinearLayout.VERTICAL); d.setBackgroundColor(0x11000000);
     final GridLayout g1 = new GridLayout(this); g1.setColumnCount(5); g1.setRowCount(1);
@@ -337,10 +380,10 @@ public class MainActivity extends Activity {
             if (e.getAction() == KeyEvent.ACTION_DOWN) { setDock(true); g2.getChildAt(column).requestFocus(); }
             return true;
           }
-          if (k == KeyEvent.KEYCODE_DPAD_UP && favGrid != null) {
+          if (k == KeyEvent.KEYCODE_DPAD_UP && r.favGrid != null) {
             if (e.getAction() == KeyEvent.ACTION_DOWN) {
               int[] loc = new int[2]; v.getLocationOnScreen(loc);
-              favGrid.enterFromBelow(loc[0] + v.getWidth() / 2f, v);
+              r.favGrid.enterFromBelow(loc[0] + v.getWidth() / 2f, v);
             }
             return true;
           }
@@ -355,8 +398,8 @@ public class MainActivity extends Activity {
         g2.addView(c, lp);
       }
     }
-    dockAvoidance = d;
-    dockRow1 = g1; dockRow2 = g2; g2.setVisibility(View.GONE);
+    r.dockAvoidance = d;
+    r.dockRow1 = g1; r.dockRow2 = g2; g2.setVisibility(View.GONE);
     d.addView(g1, new LinearLayout.LayoutParams(-1, -2));
     d.addView(g2, new LinearLayout.LayoutParams(-1, 0));
     p.addView(d, new LinearLayout.LayoutParams(-1, -2));
@@ -649,10 +692,13 @@ public class MainActivity extends Activity {
   View hostView(int id, final boolean searchSlot) {
     if (!widgetsOk) return null;
     AppWidgetProviderInfo info = awm.getAppWidgetInfo(id); if (info == null) return null;
+    if (duplicateWidget(id)) return null; // read-only: never mutates prefs, never reparents the hosted view
+    final PageRecord rec = owner();
     final AppWidgetHostView v = host.createView(this, id, info); v.setAppWidget(id, info);
     final float dn = getResources().getDisplayMetrics().density;
     int mw = Math.round(info.minWidth / dn), mh = Math.round(info.minHeight / dn);
-    if (!searchSlot) try { v.updateAppWidgetSize(null, mw, mh, Math.max(mw, mw), Math.max(mh, mh)); } catch (Throwable t) {}
+    final int fmw = mw, fmh = mh;
+    if (!searchSlot) rec.whenActive(new Runnable() { public void run() { try { v.updateAppWidgetSize(null, fmw, fmh, Math.max(fmw, fmw), Math.max(fmh, fmh)); } catch (Throwable t) {} }});
     if (searchSlot) {
       v.setPadding(0, 0, 0, 0);
       final AppWidgetHostView hv = v;
@@ -661,7 +707,7 @@ public class MainActivity extends Activity {
           android.os.Bundle o = new android.os.Bundle();
           o.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, a); o.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, b);
           o.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, c); o.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, d);
-          awm.updateAppWidgetOptions(hv.getAppWidgetId(), o);
+          rec.whenActive(new Runnable() { public void run() { awm.updateAppWidgetOptions(hv.getAppWidgetId(), o_()); } private android.os.Bundle o_() { return ob; } final android.os.Bundle ob = o; });
         }
       });
       v.addOnLayoutChangeListener(new View.OnLayoutChangeListener() { public void onLayoutChange(View x, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
@@ -675,7 +721,7 @@ public class MainActivity extends Activity {
     v.addOnLayoutChangeListener(new View.OnLayoutChangeListener() { public void onLayoutChange(View x, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
       if (r - l == or - ol && b - t == ob - ot) return;
       int w = Math.round((r - l) / dn), hh = Math.round((b - t) / dn); if (w <= 0 || hh <= 0) return;
-      try { v.updateAppWidgetSize(null, w, hh, w, hh); } catch (Throwable e) {} }});
+      final int fw = w, fh = hh; rec.whenActive(new Runnable() { public void run() { try { v.updateAppWidgetSize(null, fw, fh, fw, fh); } catch (Throwable e) {} }}); }});
     return v;
   }
   void addChoice() {
@@ -819,7 +865,7 @@ public class MainActivity extends Activity {
     void cancelT() { if (t != null) { removeCallbacks(t); t = null; } }
   }
   View widgetBox(int id, String key, int defDp) {
-    View v = hostView(id); if (v == null) return null;
+    View v = hostView(id); if (v == null) return unavailableIfDuplicate(id);
     LPFrame f = new LPFrame(this); f.addView(v, new FrameLayout.LayoutParams(-1, -1));
     f.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(sp.getInt("wh_" + id, defDp))));
     final int wid = id; final String k = key;
@@ -885,12 +931,14 @@ public class MainActivity extends Activity {
   TextView dataTv;
   static final String[] DMODES = {"Since boot", "Last 1 hour", "Last 24 hours", "Last 7 days", "Last 30 days", "This billing period"};
   View dataWidget() {
-    if (sp.getBoolean("dataHidden", false)) { dataTv = null; return new View(this); }
-    dataTv = new TextView(this); dataTv.setTextSize(land ? 18 : 15); dataTv.setPadding(dp(14), dp(10), dp(14), dp(10));
-    dataTv.setSingleLine(false); dataTv.setMaxLines(3); dataTv.setTextColor(0xffffffff); shadow(dataTv); dataTv.setBackground(rr(0x88000000, 8)); dataTv.setText("Data usage: starting...");
-    dataTv.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { dataMenu(); return true; }});
-    lastBytes = TrafficStats.getTotalRxBytes() + TrafficStats.getTotalTxBytes(); lastT = SystemClock.elapsedRealtime(); interval = 3000;
-    startTick(); return dataTv;
+    final PageRecord r = owner();
+    if (sp.getBoolean("dataHidden", false)) { r.dataTv = null; return new View(this); }
+    final TextView tv = new TextView(this); r.dataTv = tv; tv.setTextSize(land ? 18 : 15); tv.setPadding(dp(14), dp(10), dp(14), dp(10));
+    tv.setSingleLine(false); tv.setMaxLines(3); tv.setTextColor(0xffffffff); shadow(tv); tv.setBackground(rr(0x88000000, 8)); tv.setText("Data usage: starting...");
+    tv.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { dataMenu(); return true; }});
+    r.lastBytes = TrafficStats.getTotalRxBytes() + TrafficStats.getTotalTxBytes(); r.lastT = SystemClock.elapsedRealtime(); r.interval = 3000;
+    r.wantsTick = true; if (r.active) startTick(r);
+    return tv;
   }
   void dataMenu() {
     new OsdDialog.Builder(this).setTitle("Data usage").setItems(new String[]{"Hide", "Period...", "Set billing cycle day..."}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
@@ -964,24 +1012,28 @@ public class MainActivity extends Activity {
       return tot;
     } catch (Throwable t) { return -1; }
   }
-  void startTick() {
-    stopTick();
-    dataTick = new Runnable() { public void run() {
+  void startTick(final PageRecord r) {
+    stopTick(r);
+    if (!r.active || r.destroyed) return;
+    r.dataTick = new Runnable() { public void run() {
+      if (!r.active || r.destroyed) return;
       long now = SystemClock.elapsedRealtime(); long b = TrafficStats.getTotalRxBytes() + TrafficStats.getTotalTxBytes();
-      if (dataTv != null && b >= 0 && lastBytes >= 0) {
-        double rate = (b - lastBytes) * 1000.0 / Math.max(1, now - lastT);
+      if (r.dataTv != null && b >= 0 && r.lastBytes >= 0) {
+        double rate = (b - r.lastBytes) * 1000.0 / Math.max(1, now - r.lastT);
         int mode = Build.VERSION.SDK_INT >= 23 ? sp.getInt("dataMode", 0) : 0;
         long tot = b; String lab = "since boot";
         if (mode > 0) { long pb = periodBytes(mode); if (pb >= 0) { tot = pb; lab = DMODES[mode].toLowerCase(Locale.US) + (mobFail ? " (mobile needs phone permission)" : ""); } else lab = "since boot (grant usage access)"; }
-        dataTv.setText(String.format(Locale.US, "Data %s: %s\nCurrent bandwidth use: %.1f KB/s", lab, fmtBytes(tot), rate / 1024.0));
-        if (rate > 50 * 1024) interval = 3000; else interval = Math.min(120000, interval * 2);
-      } else if (dataTv != null) dataTv.setText("Data usage: not supported on this device");
-      lastBytes = b; lastT = now; h.postDelayed(this, interval);
+        r.dataTv.setText(String.format(Locale.US, "Data %s: %s\nCurrent bandwidth use: %.1f KB/s", lab, fmtBytes(tot), rate / 1024.0));
+        if (rate > 50 * 1024) r.interval = 3000; else r.interval = Math.min(120000, r.interval * 2);
+      } else if (r.dataTv != null) r.dataTv.setText("Data usage: not supported on this device");
+      r.lastBytes = b; r.lastT = now; h.postDelayed(this, r.interval);
     }};
-    h.postDelayed(dataTick, 300);
+    if (r == page) dataTick = r.dataTick;
+    h.postDelayed(r.dataTick, 300);
   }
   static String fmtBytes(long b) { return b >= 1073741824L ? String.format(Locale.US, "%.2f GB", b / 1073741824.0) : String.format(Locale.US, "%.1f MB", b / 1048576.0); }
-  void stopTick() { if (dataTick != null) h.removeCallbacks(dataTick); }
+  void stopTick(PageRecord r) { if (r != null && r.dataTick != null) { h.removeCallbacks(r.dataTick); if (dataTick == r.dataTick) dataTick = null; r.dataTick = null; } }
+  void stopTick() { stopTick(page); }
 
 
   // ---- input / remote ----
