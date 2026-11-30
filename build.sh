@@ -46,7 +46,7 @@ $BT/zipalign -p -f 4 out/u.apk out/a.apk
 [ -f "$KS_FILE" ] || { echo "keystore not found" >&2; exit 1; }
 KEY_PASS=${KEY_PASS:-$KS_PASS}
 export KS_PASS KEY_PASS
-apksigner sign --ks "$KS_FILE" --ks-alias "$KS_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out out/KitsunebiHome.apk out/a.apk
+apksigner sign --ks "$KS_FILE" --ks-key-alias "$KS_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out out/KitsunebiHome.apk out/a.apk
 # Audit the actual signed DEX before any delivery path is updated.
 python3 tests/dex_reference_test.py
 python3 tests/vlc_resources_test.py
