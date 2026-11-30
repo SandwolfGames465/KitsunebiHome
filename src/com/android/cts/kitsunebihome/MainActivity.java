@@ -77,17 +77,20 @@ public class MainActivity extends Activity {
   /** Overlay menus write prefs only. The launcher picks changes up here, from the protected broadcast and on resume. */
   void reloadFromPrefs() {
     if (tabRow == null) return;
+    // The SAW-only player fallback may have written preferences in :player.
+    // Refresh the shared cached instance when returning from that process.
+    sp = getSharedPreferences("k", Context.MODE_MULTI_PROCESS);
     TabState t = TabState.load(this);
     if (t.tabs.equals(tabs) && !prefsDirty()) return;
     tabs.clear(); tabs.addAll(t.tabs); fullTabs = new ArrayList<String>(t.full);
     if (!tabs.contains(cur)) cur = "home";
-    refreshTabs(); select(cur);
+    refreshTabs(); select(cur); if (wallpaper != null) wallpaper.refresh(false); if (statusIp != null) statusIp.refresh();
   }
   private String lastPrefSig = "";
   private boolean prefsDirty() {
-    StringBuilder b = new StringBuilder();
-    for (String k : new String[]{"hideDock","showRecents","dockCols","liveGuideOrder","liveCacheMs","debugOverlay","wallForce","hideGamesFromApps","dataHidden"}) b.append(sp.getAll().get(k)).append('|');
-    String n = b.toString(); boolean d = !n.equals(lastPrefSig); lastPrefSig = n; return d;
+    // All menu preferences matter, including data-widget period/IP, media paths
+    // and new settings. A short allowlist silently dropped those updates.
+    String n = new java.util.TreeMap<String,Object>(sp.getAll()).toString(); boolean d = !n.equals(lastPrefSig); lastPrefSig = n; return d;
   }
 
   /** Explicit external launches from overlay menus that need an Activity (pickers, wallpaper). Only run on user selection. */

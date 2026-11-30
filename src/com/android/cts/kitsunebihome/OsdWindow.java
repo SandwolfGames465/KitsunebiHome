@@ -13,11 +13,15 @@ final class OsdWindow {
   /** A different process (notably :player) cannot see the accessibility singleton.
    * Send a permission-protected request to the already connected service, never start it or an Activity. */
   static void open(final Context c) {
-    if (type(c) != NONE) { GlobalOsd.open(c); return; }
+    if (type(c) != NONE && !PlayerKill.isPlayerProcess(PlayerKill.processName(c), c.getPackageName())) { GlobalOsd.open(c); return; }
     c.sendOrderedBroadcast(new android.content.Intent(OPEN_ACTION).setPackage(c.getPackageName()),
       RemoteControl.PERMISSION, new android.content.BroadcastReceiver() {
         @Override public void onReceive(Context x, android.content.Intent i) {
-          if (getResultCode() != android.app.Activity.RESULT_OK) fail(c, "no connected overlay host");
+          if (getResultCode() != android.app.Activity.RESULT_OK) {
+            // SAW-only installations still work without an accessibility connection.
+            if (type(c) != NONE) GlobalOsd.open(c);
+            else fail(c, "no connected overlay host");
+          }
         }
       }, new android.os.Handler(android.os.Looper.getMainLooper()), android.app.Activity.RESULT_CANCELED, null, null);
   }
