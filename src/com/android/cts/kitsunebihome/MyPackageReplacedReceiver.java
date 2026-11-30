@@ -7,7 +7,7 @@ import android.content.Intent;
 /**
  * Re-applies the optional softmod state after boot or an update. Not exported; only the three protected system
  * broadcasts are honored and no extras are read. The only direct-boot-aware component: it must not touch
- * credential-encrypted storage. At locked boot only device-protected storage may be read (by SoftmodSettings).
+ * credential-encrypted storage while locked. At locked boot only device-protected storage may be read (by SoftmodSettings).
  */
 public class MyPackageReplacedReceiver extends BroadcastReceiver {
   static boolean accepts(String a) {
@@ -20,7 +20,7 @@ public class MyPackageReplacedReceiver extends BroadcastReceiver {
 
     // Loopback key is credential-protected/no-backup. Never touch it at locked boot.
     // Missing WSS must not prevent the opt-in bootstrap from obtaining WSS first.
-    if (!"android.intent.action.LOCKED_BOOT_COMPLETED".equals(i.getAction()) && AdbLoopback.enabled(c)) {
+    if (!"android.intent.action.LOCKED_BOOT_COMPLETED".equals(i.getAction()) && AdbLoopback.enabled(c) && AdbLoopback.unlocked(c)) {
       final PendingResult pending = goAsync();
       if (!AdbLoopback.request(c, pending, new AdbLoopback.Result(){public void done(boolean ok){try{if(!ok)restoreExisting(c);}finally{if(pending!=null)pending.finish();}}}))
         { restoreExisting(c); if(pending!=null)pending.finish(); }

@@ -180,4 +180,13 @@ public class AdbLoopbackTest {
     assertTrue(commands.get(0).endsWith(SecureSettingsAccess.WRITE_SECURE));assertTrue(AdbLoopback.authorized);
   }
 
+  @Test public void replacementWhileUserLockedCannotTouchKeyOrStartBootstrap()throws Exception{
+    AdbLoopback.setEnabled(app,true);
+    shadowOf((UserManager)app.getSystemService(Context.USER_SERVICE)).setUserUnlocked(false);
+    assertFalse(AdbLoopback.request(app,this,null));
+    new MyPackageReplacedReceiver().onReceive(app,new Intent(Intent.ACTION_MY_PACKAGE_REPLACED));
+    assertTrue(commands.isEmpty());assertNull(AdbLoopback.current);
+    try{AdbLoopback.key(app);fail("locked credential storage");}catch(IOException expected){}
+  }
+
 }

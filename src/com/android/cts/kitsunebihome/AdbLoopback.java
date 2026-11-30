@@ -29,6 +29,7 @@ final class AdbLoopback {
   interface Result { void done(boolean ok); }
 
   static boolean supported(){return Build.VERSION.SDK_INT>=26;}
+  static boolean unlocked(Context c){android.os.UserManager u=(android.os.UserManager)c.getSystemService(Context.USER_SERVICE);return u!=null&&u.isUserUnlocked();}
   static boolean enabled(Context c){return supported()&&SoftmodSettings.prefs(c).getBoolean(KEY,false);}
   static synchronized void setEnabled(Context c,boolean on){
     SoftmodSettings.prefs(c).edit().putBoolean(KEY,on&&supported()).commit();
@@ -56,7 +57,7 @@ final class AdbLoopback {
   }
   static synchronized boolean submit(Context input,Object owner,Result result,final boolean bootstrap,final int[] motion){
     final Context c=input.getApplicationContext()!=null?input.getApplicationContext():input;
-    if(!enabled(c)||!PACKAGE.equals(c.getPackageName())||current!=null)return false;
+    if(!enabled(c)||!unlocked(c)||!PACKAGE.equals(c.getPackageName())||current!=null)return false;
     final Job j=new Job(c,owner,result);current=j;
     try{
       j.deadline=deadlines.schedule(new Runnable(){public void run(){
@@ -120,6 +121,7 @@ final class AdbLoopback {
       "input swipe "+p[0]+" "+p[1]+" "+p[2]+" "+p[3]+" 300";
   }
   static File keyDirectory(Context c)throws IOException{
+    if(!unlocked(c)||c.isDeviceProtectedStorage())throw new IOException("credential storage unavailable");
     File dir=new File(c.getNoBackupFilesDir(),"loopback-adb");
     if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("private key directory");
     if(!dir.setReadable(false,false)||!dir.setWritable(false,false)||!dir.setExecutable(false,false)
