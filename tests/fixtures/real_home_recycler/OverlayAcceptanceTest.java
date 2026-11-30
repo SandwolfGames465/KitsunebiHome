@@ -91,6 +91,12 @@ public class OverlayAcceptanceTest {
       if(t.startsWith("Hide Games"))games=t.contains(": ON");
     }
     assertTrue(norm);assertTrue(games);
+    row("Volume normalization");
+    assertFalse(AudioNormalization.enabled(app));
+    assertNull(shadowOf(app).getNextStartedActivity());
+    LauncherControls.open(app,"general");row("Volume normalization");
+    assertTrue(AudioNormalization.enabled(app));
+    LauncherControls.open(app,"general");
     row("Data usage widget");row("Period");top();reset();
     LauncherControls.open(app,"general");row("Data usage widget");row("Billing cycle");top();reset();
     LauncherControls.open(app,"general");row("About");top().getButton(DialogInterface.BUTTON_NEUTRAL).performClick();top();

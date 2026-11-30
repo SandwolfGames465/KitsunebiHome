@@ -20,6 +20,9 @@ import org.robolectric.shadows.*;
 @RunWith(RobolectricTestRunner.class) @Config(sdk=28,manifest=Config.NONE,qualifiers="w360dp-h640dp-port-mdpi")
 @LooperMode(LooperMode.Mode.PAUSED)
 public class TabFrameworkGateRobolectricTest {
+  // Real production overlay menus deliberately fail closed without one of their actual capabilities.
+  @Before public void allowOsdOverlay(){org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);}
+
   static final String SAVED="home,recommendations,music,w:7,apps,widgets,livetv";
   MainActivity a; ActivityController<MainActivity> c;
   void env(boolean reco,boolean widgets,String saved){

@@ -19,6 +19,9 @@ import org.robolectric.shadows.*;
 @RunWith(RobolectricTestRunner.class) @Config(sdk=28,manifest=Config.NONE,qualifiers="w360dp-h640dp-port-mdpi")
 @LooperMode(LooperMode.Mode.PAUSED)
 public class DataWidgetIpRobolectricTest {
+  // Real production overlay menus deliberately fail closed without one of their actual capabilities.
+  @Before public void allowOsdOverlay(){org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);}
+
   MainActivity a; ActivityController<MainActivity> controller;
   ConnectivityManager cm; ShadowConnectivityManager net; Network wifi;
   long now;int calls;String answer="203.0.113.9";ArrayList<Runnable> jobs=new ArrayList<>();

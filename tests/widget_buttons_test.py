@@ -38,6 +38,6 @@ class WidgetButtonsTest {
     subprocess.run(['javac','--release','8','-d',d,*map(str,p.glob('*.java'))],check=True)
     subprocess.run(['java','-cp',d,'com.android.cts.kitsunebihome.WidgetButtonsTest'],check=True)
 controls=(src/'LauncherControls.java').read_text()
-assert 'if (a.widgetsOk)' in controls and 'WidgetButtons.locations(a.tabs).entrySet()' in controls
+assert 'if (ts.widgetsOk)' in controls and 'WidgetButtons.locations(ts.tabs).entrySet()' in controls
 assert '"Hide + Add widget on "' in controls and 'WidgetButtons.key(location.getKey())' in controls
 print('General Settings builds separate per-page hide switches on widget-capable devices')

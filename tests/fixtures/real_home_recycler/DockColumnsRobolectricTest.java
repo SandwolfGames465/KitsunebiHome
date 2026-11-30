@@ -16,6 +16,9 @@ import org.robolectric.shadows.*;
 @RunWith(RobolectricTestRunner.class) @Config(sdk=28,manifest=Config.NONE,qualifiers="w960dp-h540dp-land-xhdpi")
 @LooperMode(LooperMode.Mode.PAUSED)
 public class DockColumnsRobolectricTest {
+  // Real production overlay menus deliberately fail closed without one of their actual capabilities.
+  @Before public void allowOsdOverlay(){org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);}
+
   MainActivity a; ActivityController<MainActivity> c;
   void start(boolean hide,Integer cols){
     Context app=RuntimeEnvironment.getApplication();

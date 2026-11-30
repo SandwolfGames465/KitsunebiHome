@@ -53,6 +53,8 @@ with tempfile.TemporaryDirectory() as d:
     tree=ast.parse((repo/'tests/player_test.py').read_text())
     ctx=next(ast.literal_eval(n.value) for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='context' for t in n.targets))
     (p/'Context.java').write_text(ctx)
+    # Dependency boundary only: this sort harness never formats a program timestamp.
+    (p/'ClockFormat.java').write_text('package com.android.cts.kitsunebihome; class ClockFormat { static java.text.SimpleDateFormat timeFormatter(android.content.Context c){return new java.text.SimpleDateFormat("HH:mm");} }')
     cp='/usr/share/java/com.android.json.jar:'+str(repo/'sdk/android-36/android.jar')
     subprocess.run(['javac','--release','8','-cp',cp,'-d',d,*map(str,p.glob('*.java'))],check=True)
     subprocess.run(['java','-cp',d+':'+cp,'com.android.cts.kitsunebihome.RealSortTest',str(repo/'assets/satellite_order.tsv'),playlist],check=True)

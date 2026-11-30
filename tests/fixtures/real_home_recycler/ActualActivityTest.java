@@ -2,6 +2,9 @@ package com.android.cts.kitsunebihome;
 import android.content.pm.*;import android.os.*;import android.view.*;import android.widget.*;import org.junit.*;import static org.junit.Assert.*;import org.junit.runner.RunWith;import org.robolectric.*;import org.robolectric.annotation.*;
 @RunWith(RobolectricTestRunner.class) @Config(sdk=28,manifest=Config.NONE) @LooperMode(LooperMode.Mode.PAUSED)
 public class ActualActivityTest {
+  // Real production overlay menus deliberately fail closed without one of their actual capabilities.
+  @Before public void allowOsdOverlay(){org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);}
+
  MainActivity a; org.robolectric.android.controller.ActivityController<MainActivity> controller;
  void layout(){a.root.measure(View.MeasureSpec.makeMeasureSpec(1280,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(720,View.MeasureSpec.EXACTLY));a.root.layout(0,0,1280,720);}
  void setup(int n){org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("k",0).edit().putString("homeApps","").putBoolean("hideDock",false).putBoolean("permOnboarded",true).putBoolean("dataHidden",true).putString("tabs","home,books,apps").putBoolean("tabsCustomized",true).apply();controller=Robolectric.buildActivity(MainActivity.class).setup().visible();a=controller.get();String saved="";for(int i=0;i<n;i++){String pk="test.pkg"+i;PackageInfo p=new PackageInfo();p.packageName=pk;p.applicationInfo=new ApplicationInfo();p.applicationInfo.packageName=pk;p.applicationInfo.name=pk;p.applicationInfo.nonLocalizedLabel=pk;Shadows.shadowOf(a.getPackageManager()).installPackage(p);saved+=(i>0?",":"")+pk;}a.sp.edit().putString("homeApps",saved).apply();a.select("home");layout();}
@@ -17,7 +20,7 @@ public class ActualActivityTest {
      a.favMenu(a.getPackageManager().getApplicationInfo("test.pkg"+at,0));
      OsdDialog dialog=(OsdDialog)org.robolectric.shadows.ShadowDialog.getLatestDialog();
      assertTrue(dialog.isShowing());assertTrue(dialog.getListView().getChildCount()>0);
-     dialog.getListView().getChildAt(0).performClick();assertFalse("item click dismisses",dialog.isShowing());layout();
+     dialog.getListView().getChildAt(0).performClick();assertFalse("item click dismisses",dialog.isShowing());Shadows.shadowOf(Looper.getMainLooper()).idle();layout();
      assertEquals(count-1,a.favApps().size());
      a.tabRow.getChildAt(1).requestFocus();a.tabRow.getChildAt(1).performClick();layout();assertEquals("books",a.cur);
      assertTrue(a.tabRow.getChildAt(1).hasFocus());a.tabRow.getChildAt(0).performClick();layout();assertEquals("home",a.cur);
@@ -33,7 +36,7 @@ public class ActualActivityTest {
    TabManagement.show(a);OsdDialog dialog=(OsdDialog)org.robolectric.shadows.ShadowDialog.getLatestDialog();
    android.widget.LinearLayout list=dialog.getListView();int position=-1;
    for(int i=0;i<list.getChildCount();i++)if(((TextView)list.getChildAt(i)).getText().toString().startsWith("Hide dock"))position=i;
-   assertTrue(position>=0);list.getChildAt(position).performClick();assertFalse("item click dismisses",dialog.isShowing());layout();
+   assertTrue(position>=0);list.getChildAt(position).performClick();assertFalse("item click dismisses",dialog.isShowing());Shadows.shadowOf(Looper.getMainLooper()).idle();layout();
  }
  @Test public void hideDockPersistsAndFavoritesGrow(){
    org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(5);

@@ -168,9 +168,8 @@ public class LowApiTest {
     assert b"android/media/audiofx/DynamicsProcessing" not in outer
 
 controls = (src / "LauncherControls.java").read_text()
-assert controls.count('toggle(a, body, "Volume normalization", AudioNormalization.KEY') == 1
-assert "AudioNormalization.KEY.equals(key)" in controls
-assert controls.index('"Volume normalization"') > controls.index("} else {", controls.index("if (!launcherMode)"))
+# Runtime menu toggle/default assertions live in full-production OverlayAcceptanceTest.
+assert controls.count('toggleRow(a, labels, acts, "Volume normalization", AudioNormalization.KEY, true') == 1
 spec = importlib.util.spec_from_file_location("verify_audio", repo / "tools/verify-audio-normalization.py")
 verify = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(verify)

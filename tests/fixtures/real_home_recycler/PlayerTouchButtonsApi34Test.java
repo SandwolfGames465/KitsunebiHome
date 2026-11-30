@@ -15,6 +15,9 @@ import org.robolectric.android.controller.ActivityController;
 @Config(sdk=34,manifest=Config.NONE,packageName="com.android.cts.kitsunebihome")
 @LooperMode(LooperMode.Mode.PAUSED)
 public class PlayerTouchButtonsApi34Test {
+  // Real production overlay menus deliberately fail closed without one of their actual capabilities.
+  @Before public void allowOsdOverlay(){org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);}
+
   public static class TestPlayer extends PlayerActivity { @Override void initVlc() {} }
   Application app; ActivityController<TestPlayer> ctl; TestPlayer a;
   void start(boolean live) {
@@ -48,6 +51,10 @@ public class PlayerTouchButtonsApi34Test {
   @Test public void infoButtonOpensProgramDialog() {
     start(true); kind("touch"); a.banner.infoBtn.performClick();
     assertNotNull(org.robolectric.shadows.ShadowDialog.getLatestDialog());
+    android.app.Dialog info=org.robolectric.shadows.ShadowDialog.getLatestDialog();
+    assertTrue(info.isShowing());
+    assertEquals(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,info.getWindow().getAttributes().type);
+    assertNull(org.robolectric.Shadows.shadowOf(app).getNextStartedActivity());
   }
   @Test public void backButtonUsesHardExitKillRoute() {
     start(true); kind("touch");
