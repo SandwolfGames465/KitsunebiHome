@@ -16,7 +16,12 @@ final class UpdaterSchedule {
         return RebootSchedule.next(now,zone,2,0,127,"");
     }
     static void setEnabled(Context c,boolean enabled)throws Exception {
-        new UpdaterStore(c).setNightlyEnabled(enabled);reschedule(c);
+        setMode(c,enabled?UpdaterAutomaticPolicy.Mode.WIFI_ONLY:UpdaterAutomaticPolicy.Mode.OFF);
+    }
+    static void setMode(Context c,UpdaterAutomaticPolicy.Mode mode)throws Exception {
+        // Persist consent before scheduling. Off cancels queued/running automatic jobs;
+        // runner independently checks fresh consent and network at both APK boundaries.
+        new UpdaterStore(c).setAutomaticMode(mode);reschedule(c);
     }
     static void reschedule(Context c) {
         try{

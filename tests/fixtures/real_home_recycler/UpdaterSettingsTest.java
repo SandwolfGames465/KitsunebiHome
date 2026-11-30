@@ -24,18 +24,20 @@ public class UpdaterSettingsTest {
     static class Fake implements UpdaterSettings.Controller {
         List<UpdaterSettings.AppRow> rows=new ArrayList<>();
         boolean busy,nightly,fail;
+        UpdaterAutomaticPolicy.Mode mode=UpdaterAutomaticPolicy.Mode.OFF;
         int updates,all,adds,approvals,nightlyWrites,backendWrites;
         String backend="app";
         UpdaterSettings.SourceDraft added;
         public UpdaterSettings.Snapshot snapshot(){
             if(fail)throw new IllegalStateException();
-            return new UpdaterSettings.Snapshot(rows,busy?"Unknown install outcome":"Ready",busy,nightly,backend,"Permission not checked");
+            return new UpdaterSettings.Snapshot(rows,busy?"Unknown install outcome":"Ready",busy,mode,backend,"Permission not checked");
         }
         public void update(String p){updates++;}
         public void updateAll(){all++;}
         public void add(UpdaterSettings.SourceDraft s){adds++;added=s;}
         public void setBackend(String b){backend=b;backendWrites++;}
-        public void setNightly(boolean b){nightly=b;nightlyWrites++;}
+        public void setNightly(boolean b){setAutomaticMode(b?UpdaterAutomaticPolicy.Mode.WIFI_ONLY:UpdaterAutomaticPolicy.Mode.OFF);}
+        public void setAutomaticMode(UpdaterAutomaticPolicy.Mode m){mode=m;nightly=m!=UpdaterAutomaticPolicy.Mode.OFF;nightlyWrites++;}
         public void approve(String p){approvals++;}
     }
     @Before public void before(){
@@ -91,7 +93,7 @@ public class UpdaterSettingsTest {
     @Test public void initialPageIsReadOnlyNightlyOffAndEmptyStateVisible(){
         UpdaterSettings.Page page=new UpdaterSettings.Page(app,controller);page.refresh();
         assertEquals(0,controller.adds+controller.updates+controller.all+controller.backendWrites+controller.nightlyWrites);
-        assertTrue(page.nightly.getText().toString().contains("OFF"));
+        assertTrue(page.nightly.getText().toString().contains("Off"));
         assertTrue(((TextView)page.apps.getChildAt(0)).getText().toString().contains("No tracked apps"));
     }
     @Test public void rowStatusRefreshKeepsSameFocusableView(){
@@ -104,7 +106,11 @@ public class UpdaterSettingsTest {
     }
     @Test public void explicitNightlyAndUpdateAllOnlyDispatchWhenClicked(){
         UpdaterSettings.Page page=new UpdaterSettings.Page(app,controller);page.refresh();
-        page.nightly.performClick();assertTrue(controller.nightly);assertEquals(1,controller.nightlyWrites);
+        page.nightly.performClick();assertFalse(controller.nightly);assertEquals(0,controller.nightlyWrites);
+        OsdDialog dialog=OsdDialog.OPEN.get(OsdDialog.OPEN.size()-1);
+        dialog.body.getChildAt(2).performClick();assertFalse(controller.nightly);
+        dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick();
+        assertTrue(controller.nightly);assertEquals(1,controller.nightlyWrites);
         page.updateAll.performClick();assertEquals(1,controller.all);assertEquals(0,controller.updates);
     }
     @Test public void stateReadFailureDisablesMutationsAndCanRecover(){

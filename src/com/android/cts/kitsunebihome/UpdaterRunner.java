@@ -65,6 +65,7 @@ final class UpdaterRunner {
     interface Verified extends Closeable {void recheck()throws Exception;}
     interface Dependencies {
         long now();
+        default UpdaterAutomaticPolicy.Connection network(Context c){return UpdaterAutomaticPolicy.network(c);}
         boolean play(String pkg)throws Exception;
         void recover()throws Exception;
         boolean busy();
@@ -139,6 +140,9 @@ final class UpdaterRunner {
             }
             if(deps.play(entry.packageName)){record(store,entry,"Skipped. Installed by Play",now);return;}
             if(deps.busy()){record(store,entry,"Deferred. Another install or reboot is busy",now);return;}
+            if(!manual&&!automaticAllowed(c,store,entry,deps)){
+                record(store,entry,"Deferred. Automatic updates off or network not allowed",now);return;
+            }
             File download=sources.download(source,directory);
             try(Verified candidate=deps.verify(download,entry,source)){
                 UpdaterStore.State fresh=store.read();
@@ -151,6 +155,9 @@ final class UpdaterRunner {
                 if(deps.play(entry.packageName)){record(store,entry,"Skipped. Installed by Play",now);return;}
                 if(deps.busy()){record(store,entry,"Deferred. Another install or reboot is busy",now);return;}
                 record(store,entry,"Verifying installer result. Completion is not assumed",now);
+                if(!manual&&!automaticAllowed(c,store,entry,deps)){
+                    record(store,entry,"Deferred. Automatic updates off or network not allowed",now);return;
+                }
                 String result=deps.install(candidate,fresh.backend);
                 record(store,entry,result,now);
             }finally{if(download.exists()&&!download.delete())status="Private download cleanup failed";}
@@ -158,6 +165,13 @@ final class UpdaterRunner {
             record(store,entry,deps.busy()?"Unknown or waiting for approval. Installer remains busy":
                 "Check failed. "+safeMessage(failure),now);
         }
+    }
+    private static boolean automaticAllowed(Context c,UpdaterStore store,UpdaterStore.Entry entry,Dependencies deps)throws Exception {
+        if(Thread.currentThread().isInterrupted())return false;
+        UpdaterAutomaticPolicy.Connection connection=deps.network(c);
+        UpdaterStore.State current=store.read();
+        return same(current.entries.get(entry.packageName),entry)
+            &&UpdaterAutomaticPolicy.allowed(c,current,entry.packageName,connection);
     }
     private static String safeMessage(Exception e){String m=e.getMessage();return m==null?e.getClass().getSimpleName():m.substring(0,Math.min(m.length(),180));}
     private static boolean same(UpdaterStore.Entry a,UpdaterStore.Entry b){return a!=null&&a.revision.equals(b.revision);}

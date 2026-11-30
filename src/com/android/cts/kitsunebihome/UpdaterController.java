@@ -75,12 +75,12 @@ final class UpdaterController implements UpdaterSettings.Controller {
                 "adb".equals(state.backend)?"Uses only your existing authorized ADB loopback. No fallback":
                 "Uses only existing confirmed root access. No root request or fallback";
             cached=new UpdaterSettings.Snapshot(rows,message+"\n"+UpdaterRunner.status,
-                checking.get()||UpdaterRunner.running||barrier.busy(),state.nightlyEnabled,state.backend,access);
+                checking.get()||UpdaterRunner.running||barrier.busy(),state.nightlyEnabled?state.automaticUpdateMode:UpdaterAutomaticPolicy.Mode.OFF,state.backend,access);
             refreshedAt=SystemClock.elapsedRealtime();
         }catch(Exception|LinkageError failure){
             UpdaterSettings.Snapshot previous=cached;
             cached=new UpdaterSettings.Snapshot(previous.apps,"Updater state unavailable. No completion assumed",
-                true,previous.nightly,previous.backend,previous.accessStatus);
+                true,previous.automaticMode,previous.backend,previous.accessStatus);
             refreshedAt=SystemClock.elapsedRealtime();
         }
     }
@@ -122,6 +122,9 @@ final class UpdaterController implements UpdaterSettings.Controller {
     }});}
     public void setNightly(final boolean enabled){enqueue(new Action(){public void run()throws Exception{
         UpdaterSchedule.setEnabled(context,enabled);message=enabled?"Nightly updates enabled":"Nightly updates off";
+    }});}
+    public void setAutomaticMode(final UpdaterAutomaticPolicy.Mode mode){enqueue(new Action(){public void run()throws Exception{
+        UpdaterSchedule.setMode(context,mode);message="Automatic updates "+mode.label;
     }});}
     public void approve(String pkg){message="Use Android's existing update approval notification";refresh();}
     private void idle()throws IOException{

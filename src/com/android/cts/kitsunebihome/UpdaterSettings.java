@@ -33,6 +33,9 @@ final class UpdaterSettings {
         void add(SourceDraft source);
         void setBackend(String backend);
         void setNightly(boolean enabled);
+        default void setAutomaticMode(UpdaterAutomaticPolicy.Mode mode) {
+            throw new UnsupportedOperationException("Automatic update modes unavailable");
+        }
         void approve(String packageName);
     }
 
@@ -50,8 +53,14 @@ final class UpdaterSettings {
         final List<AppRow> apps;
         final String status, backend, accessStatus;
         final boolean busy, nightly;
+        final UpdaterAutomaticPolicy.Mode automaticMode;
         Snapshot(List<AppRow> apps, String status, boolean busy, boolean nightly,
                  String backend, String accessStatus) {
+            this(apps,status,busy,nightly?UpdaterAutomaticPolicy.Mode.WIFI_ONLY:UpdaterAutomaticPolicy.Mode.OFF,backend,accessStatus);
+        }
+        Snapshot(List<AppRow> apps,String status,boolean busy,UpdaterAutomaticPolicy.Mode mode,
+                 String backend,String accessStatus) {
+            this.automaticMode=mode; boolean nightly=mode!=UpdaterAutomaticPolicy.Mode.OFF;
             this.apps = Collections.unmodifiableList(new ArrayList<AppRow>(apps));
             this.status = status; this.busy = busy; this.nightly = nightly;
             this.backend = backend; this.accessStatus = accessStatus;
@@ -150,8 +159,12 @@ final class UpdaterSettings {
                 refresh();
             }});
             nightly = action(c, content, "", new Runnable() { public void run() {
-                Snapshot s = controller.snapshot();
-                controller.setNightly(!s.nightly); refresh();
+                childAction(new Runnable() { public void run() {
+                    UpdaterAutomaticDialog.show(c,controller.snapshot().automaticMode,false,
+                        new UpdaterAutomaticDialog.Choice(){public void save(UpdaterAutomaticPolicy.Mode mode){
+                            controller.setAutomaticMode(mode);refresh();
+                        }});
+                }});
             }});
             backend = action(c, content, "", new Runnable() { public void run() {
                 childAction(new Runnable() { public void run() { chooseBackend(c, Page.this, controller); }});
@@ -186,8 +199,8 @@ final class UpdaterSettings {
                 updateAll.setAlpha(latest.busy ? 0.5f : 1f);
                 add.setEnabled(!latest.busy);
                 add.setAlpha(latest.busy ? 0.5f : 1f);
-                nightly.setText("Nightly updates at 2 AM local time  " + (latest.nightly ? "ON" : "OFF")
-                    + "\nOff until enabled. Android installer may need your approval.");
+                nightly.setText("Automatic updates  " + latest.automaticMode.label
+                    + "\nAround 2 AM local. Metered networks follow your selected mode.");
                 backend.setText("Install method  " + backendName(latest.backend) + "\n" + clean(latest.accessStatus));
                 backend.setEnabled(!latest.busy);
                 List<String> keys = new ArrayList<String>();

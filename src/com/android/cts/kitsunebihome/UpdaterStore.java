@@ -46,6 +46,8 @@ final class UpdaterStore {
         final HashMap<String,Long> fdroidTimestamps=new HashMap<>();
         UpdaterSources.GithubBudget budget=new UpdaterSources.GithubBudget();
         boolean nightlyEnabled;
+        boolean automaticUpdatesAcknowledged;
+        UpdaterAutomaticPolicy.Mode automaticUpdateMode=UpdaterAutomaticPolicy.Mode.OFF;
         String backend="app";
     }
     interface Edit {void apply(State state)throws Exception;}
@@ -60,7 +62,17 @@ final class UpdaterStore {
     }});}
     void remove(final String p)throws Exception{edit(new Edit(){public void apply(State s){s.entries.remove(p);}});}
     boolean nightlyEnabled()throws Exception{return read().nightlyEnabled;}
-    void setNightlyEnabled(final boolean v)throws Exception{edit(new Edit(){public void apply(State s){s.nightlyEnabled=v;}});}
+    // Compatibility for an explicit old settings action. Never broaden old true to any-network.
+    void setNightlyEnabled(final boolean v)throws Exception{
+        setAutomaticMode(v?UpdaterAutomaticPolicy.Mode.WIFI_ONLY:UpdaterAutomaticPolicy.Mode.OFF);
+    }
+    void setAutomaticMode(final UpdaterAutomaticPolicy.Mode mode)throws Exception {
+        if(mode==null)throw new IOException("Choose an automatic update mode");
+        edit(new Edit(){public void apply(State s){
+            s.automaticUpdatesAcknowledged=true;s.automaticUpdateMode=mode;
+            s.nightlyEnabled=mode!=UpdaterAutomaticPolicy.Mode.OFF;
+        }});
+    }
     void setRootEnabled(final boolean v)throws Exception{edit(new Edit(){public void apply(State s){s.backend=v?"root":"app";}});}
     void setBackend(final String backend)throws Exception {
         if(!"app".equals(backend)&&!"adb".equals(backend)&&!"root".equals(backend))throw new IOException("Unknown backend");
@@ -98,7 +110,19 @@ final class UpdaterStore {
         }
         JSONObject j=new JSONObject(new String(bytes,"UTF-8"));
         if(j.getInt("schema")!=1)throw new IOException("Unknown updater store");
-        State s=new State();s.nightlyEnabled=j.getBoolean("nightly");s.backend=j.getString("backend");
+        State s=new State();
+        boolean oldNightly=j.getBoolean("nightly");
+        s.automaticUpdatesAcknowledged=j.optBoolean("automaticUpdatesAcknowledged",false);
+        if(j.has("automaticUpdateMode")) {
+            try{s.automaticUpdateMode=UpdaterAutomaticPolicy.Mode.valueOf(j.getString("automaticUpdateMode"));}
+            catch(IllegalArgumentException invalid){throw new IOException("Unknown automatic update mode",invalid);}
+        } else {
+            // Old booleans never represented an explicit network scope. Preserve acknowledged
+            // opt-in conservatively, but an unacknowledged legacy true still needs the setup prompt.
+            s.automaticUpdateMode=oldNightly?UpdaterAutomaticPolicy.Mode.WIFI_ONLY:UpdaterAutomaticPolicy.Mode.OFF;
+        }
+        s.nightlyEnabled=s.automaticUpdatesAcknowledged&&s.automaticUpdateMode!=UpdaterAutomaticPolicy.Mode.OFF;
+        s.backend=j.getString("backend");
         if(!"app".equals(s.backend)&&!"adb".equals(s.backend)&&!"root".equals(s.backend))throw new IOException("Unknown backend");
         s.budget.blockedUntil=positive(j.getLong("blocked"));
         JSONArray attempts=j.getJSONArray("attempts");
@@ -124,6 +148,8 @@ final class UpdaterStore {
     }
     private void save(State s)throws Exception {
         JSONObject j=new JSONObject();j.put("schema",1).put("nightly",s.nightlyEnabled).put("backend",s.backend).put("blocked",s.budget.blockedUntil);
+        j.put("automaticUpdatesAcknowledged",s.automaticUpdatesAcknowledged)
+            .put("automaticUpdateMode",s.automaticUpdateMode.name());
         JSONArray attempts=new JSONArray();for(Long t:s.budget.attempts)attempts.put(t);j.put("attempts",attempts);
         JSONObject stamps=new JSONObject();for(Map.Entry<String,Long> t:s.fdroidTimestamps.entrySet())stamps.put(t.getKey(),t.getValue());j.put("fdroid",stamps);
         JSONArray entries=new JSONArray();
