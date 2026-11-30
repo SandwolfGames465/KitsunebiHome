@@ -25,6 +25,7 @@ class FilesPage extends LinearLayout {
   private boolean detached;
   private AtomicBoolean cancel = new AtomicBoolean();
   private String focusName;
+  private boolean pendingFocus;  // set only by explicit content navigation
 
   FilesPage(MainActivity a) {
     super(a); this.a = a; setOrientation(VERTICAL); setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(8));
@@ -32,7 +33,7 @@ class FilesPage extends LinearLayout {
     addView(status);
     ScrollView sc = new ScrollView(a); list = new LinearLayout(a); list.setOrientation(VERTICAL); sc.addView(list); sc.setFillViewport(true);
     addView(sc, new LayoutParams(-1, 0, 1f));
-    refresh();
+    refresh(false);
   }
   static FilesPage build(MainActivity a) { return new FilesPage(a); }
 
@@ -41,11 +42,11 @@ class FilesPage extends LinearLayout {
     if (dir == null) return false;
     File up = null;
     try { File p = dir.getParentFile(); if (p != null && !FileOps.isRoot(dir, roots(a)) && FileOps.rootOf(p, roots(a)) != null) up = p; } catch (Throwable e) {}
-    focusName = dir.getName(); dir = up; refresh(); return true;
+    focusName = dir.getName(); dir = up; refresh(true); return true;
   }
   void detach() { detached = true; generation++; cancel.set(true); }
   @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); detach(); }
-  @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); if (detached) { detached = false; cancel = new AtomicBoolean(); refresh(); } }
+  @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); if (detached) { detached = false; cancel = new AtomicBoolean(); refresh(false); } }
 
   static List<File> roots(Context c) {
     List<File> out = new ArrayList<File>(); Set<String> seen = new HashSet<String>();
@@ -64,7 +65,11 @@ class FilesPage extends LinearLayout {
   private void put(View v) { LayoutParams lp = new LayoutParams(-1, -2); lp.bottomMargin = a.dp(4); list.addView(v, lp); }
   private void say(String s) { status.setText(s); }
 
-  void refresh() {
+  /** Call from MainActivity.onResume when this page is current, e.g. after returning from a permission screen. */
+  void refresh() { refresh(false); }
+  private boolean hasFocusInside() { View fv = findFocus(); return fv != null; }
+  void refresh(boolean explicit) {
+    final boolean wantFocus = explicit || hasFocusInside();
     final int gen = ++generation; final File d = dir; final String want = focusName; focusName = null;
     say(d == null ? "Storage" : d.getAbsolutePath()); list.removeAllViews();
     if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
@@ -77,10 +82,10 @@ class FilesPage extends LinearLayout {
       if (d != null) { try { es = FileOps.list(d, rs); } catch (Exception e) { err = String.valueOf(e.getMessage()); } }
       final List<FileOps.Entry> fes = es; final String ferr = err;
       a.runOnUiThread(new Runnable() { public void run() {
-        if (gen != generation || detached) return;
+        if (gen != generation || detached || !isAttachedToWindow()) return;
         list.removeAllViews(); View focus = null;
         if (d == null) {
-          for (final File r : rs) { TextView t = row("\uD83D\uDCBE " + label(r), 0xffffffff, 0x88000000); t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { dir = r; refresh(); }}); put(t); if (focus == null) focus = t; }
+          for (final File r : rs) { TextView t = row("\uD83D\uDCBE " + label(r), 0xffffffff, 0x88000000); t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { dir = r; refresh(true); }}); put(t); if (focus == null) focus = t; }
           if (rs.isEmpty()) say("No storage found");
         } else if (ferr != null) {
           say(ferr); TextView t = row("\u2B06 Up", 0xffff9900, 0x88000000); t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { back(); }}); put(t); focus = t;
@@ -96,7 +101,7 @@ class FilesPage extends LinearLayout {
           if (focus == null) focus = list.getChildAt(fes.isEmpty() ? 0 : 1);
           TextView nf = row("+ New folder", 0xffffffff, 0x55000000); nf.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { newFolder(); }}); put(nf);
         }
-        if (focus != null) focus.requestFocus();
+        if (focus != null && (wantFocus || hasFocusInside()) && a.hasWindowFocus() && isAttachedToWindow()) focus.requestFocus();
       }});
     }});
   }
@@ -105,7 +110,7 @@ class FilesPage extends LinearLayout {
   static String size(long b) { if (b < 1024) return b + " B"; double v = b / 1024.0; String[] u = {"KB", "MB", "GB", "TB"}; int i = 0; while (v >= 1024 && i < 3) { v /= 1024; i++; } return String.format(Locale.US, "%.1f %s", v, u[i]); }
 
   private void open(FileOps.Entry e) {
-    if (e.dir) { dir = e.file; refresh(); return; }
+    if (e.dir) { dir = e.file; refresh(true); return; }
     File f = e.file; String mime = FileOps.mimeFor(f.getName());
     try {
       File c = f.getCanonicalFile();
@@ -140,7 +145,7 @@ class FilesPage extends LinearLayout {
     IO.execute(new Runnable() { public void run() {
       String r; try { r = w.run(roots(a), new FileOps.Cancel() { public boolean cancelled() { return c.get(); } }); } catch (Exception e) { r = "Failed: " + e.getMessage(); }
       final String fr = r;
-      a.runOnUiThread(new Runnable() { public void run() { if (gen != generation || detached) return; refresh(); say(fr); }});
+      a.runOnUiThread(new Runnable() { public void run() { if (gen != generation || detached) return; refresh(true); say(fr); }});
     }});
   }
 
@@ -171,20 +176,27 @@ class FilesPage extends LinearLayout {
     final File start = dir; destDialog(e, move, start);
   }
   private void destDialog(final FileOps.Entry e, final boolean move, final File at) {
-    final List<File> rs = roots(a); final List<File> opts = new ArrayList<File>(); final List<String> labels = new ArrayList<String>();
-    if (at == null) { for (File r : rs) { opts.add(r); labels.add("\uD83D\uDCBE " + label(r)); } }
-    else {
-      opts.add(at); labels.add("\u2714 " + (move ? "Move" : "Copy") + " here");
-      File p = at.getParentFile(); boolean root = FileOps.isRoot(at, rs);
-      opts.add(root || p == null ? null : p); labels.add("\u2B06 ..");
-      File[] fs = at.listFiles(); if (fs != null) { Arrays.sort(fs); for (File f : fs) if (f.isDirectory() && !FileOps.isLink(f)) { opts.add(f); labels.add("\uD83D\uDCC1 " + f.getName()); } }
-    }
-    new AlertDialog.Builder(a).setTitle((move ? "Move to: " : "Copy to: ") + (at == null ? "choose storage" : at.getAbsolutePath()))
-      .setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int w) {
-        if (at != null && w == 0) { confirmDest(e, move, at); return; }
-        if (at != null && w == 1) { destDialog(e, move, FileOps.isRoot(at, rs) ? null : opts.get(1)); return; }
-        destDialog(e, move, opts.get(w));
-      }}).setNegativeButton("Cancel", null).show();
+    final int gen = generation;
+    IO.execute(new Runnable() { public void run() {
+      final List<File> rs = roots(a); final List<File> opts = new ArrayList<File>(); final List<String> labels = new ArrayList<String>();
+      if (at == null) { for (File r : rs) { opts.add(r); labels.add("\uD83D\uDCBE " + label(r)); } }
+      else {
+        opts.add(at); labels.add("\u2714 " + (move ? "Move" : "Copy") + " here");
+        File p = at.getParentFile(); boolean root = FileOps.isRoot(at, rs);
+        opts.add(root || p == null ? null : p); labels.add("\u2B06 ..");
+        File[] fs = at.listFiles(); if (fs != null) { Arrays.sort(fs); for (File f : fs) if (f.isDirectory() && !FileOps.isLink(f)) { opts.add(f); labels.add("\uD83D\uDCC1 " + f.getName()); } }
+      }
+      final boolean atRoot = at != null && FileOps.isRoot(at, rs);
+      a.runOnUiThread(new Runnable() { public void run() {
+        if (gen != generation || detached) return;
+        new AlertDialog.Builder(a).setTitle((move ? "Move to: " : "Copy to: ") + (at == null ? "choose storage" : at.getAbsolutePath()))
+          .setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int w) {
+            if (at != null && w == 0) { confirmDest(e, move, at); return; }
+            if (at != null && w == 1) { destDialog(e, move, atRoot ? null : opts.get(1)); return; }
+            destDialog(e, move, opts.get(w));
+          }}).setNegativeButton("Cancel", null).show();
+      }});
+    }});
   }
   private void confirmDest(final FileOps.Entry e, final boolean move, final File to) {
     new AlertDialog.Builder(a).setTitle(move ? "Move?" : "Copy?").setMessage(e.file.getAbsolutePath() + "\n\nto\n" + to.getAbsolutePath() + "\n\nExisting files are never overwritten.")
@@ -196,18 +208,36 @@ class FilesPage extends LinearLayout {
 
   private boolean canLibrary(FileOps.Entry e) {
     if (e.link || !FileOps.safeForLibrary(e.file.getAbsolutePath()) || !FileOps.safeForLibrary(e.file.getName())) return false;
-    return e.dir || FileOps.mimeFor(e.file.getName()).equals("video/*");
+    return e.dir || FileOps.mimeFor(e.file.getName()).equals("video/*");  // folders: music/audiobooks/books, or video via file enumeration
   }
   private void addLibrary(final FileOps.Entry e) {
     final List<String> kinds = new ArrayList<String>(), names = new ArrayList<String>();
-    if (e.dir) { kinds.add("music"); names.add("Music"); kinds.add("audiobooks"); names.add("Audiobooks"); kinds.add("books"); names.add("Books"); }
+    if (e.dir) { kinds.add("music"); names.add("Music"); kinds.add("audiobooks"); names.add("Audiobooks"); kinds.add("books"); names.add("Books"); kinds.add("video"); names.add("Video (videos in this folder, up to 500)"); }
     else { kinds.add("video"); names.add("Video"); }
     new AlertDialog.Builder(a).setTitle("Add to Libraries").setItems(names.toArray(new String[0]), new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int w) {
+      if (e.dir && kinds.get(w).equals("video")) { addVideos(e.file); return; }
       String kind = kinds.get(w), key = "lib_" + kind, value = e.dir ? "file:" + e.file.getAbsolutePath() : Uri.fromFile(e.file).toString();
       String cur = a.sp.getString(key, "");
       for (String line : cur.split("\n")) { int t = line.indexOf('\t'); if (t > 0 && line.substring(0, t).equals(value)) { say("Already in Libraries"); return; } }
       a.sp.edit().putString(key, (cur.length() > 0 ? cur + "\n" : "") + value + "\t" + (e.dir ? e.file.getName() : MediaPage.strip(e.file.getName()))).apply();
       say("Added to " + names.get(w) + " library");
     }}).setNegativeButton("Cancel", null).show();
+  }
+
+  private void addVideos(final File folder) {
+    say("Scanning for videos...");
+    final int gen = generation; final AtomicBoolean c = cancel;
+    IO.execute(new Runnable() { public void run() {
+      final List<File> vs = FileOps.videosIn(folder, 500, 6, new FileOps.Cancel() { public boolean cancelled() { return c.get(); } });
+      a.runOnUiThread(new Runnable() { public void run() {
+        if (gen != generation || detached) return;
+        String cur = a.sp.getString("lib_video", ""); Set<String> have = new HashSet<String>();
+        for (String line : cur.split("\n")) { int t = line.indexOf('\t'); if (t > 0) have.add(line.substring(0, t)); }
+        StringBuilder sb = new StringBuilder(cur); int added = 0;
+        for (File v : vs) { String u = Uri.fromFile(v).toString(); if (!have.add(u)) continue; if (sb.length() > 0) sb.append('\n'); sb.append(u).append('\t').append(MediaPage.strip(v.getName())); added++; }
+        a.sp.edit().putString("lib_video", sb.toString()).apply();
+        say("Added " + added + " video" + (added == 1 ? "" : "s") + (vs.size() >= 500 ? " (limit reached)" : ""));
+      }});
+    }});
   }
 }

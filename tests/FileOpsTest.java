@@ -55,8 +55,13 @@ class FileOpsTest {
    FileOps.delete(new File(root,"lnk"),roots,FileOps.NEVER);ok(new File(outside,"secret").exists());
    // symlink loop inside folder: copy skips link, delete does not follow
    Files.createSymbolicLink(new File(root,"d/loop").toPath(),root.toPath());
-   File sub=new File(root2,"sub");sub.mkdir();FileOps.copy(new File(root,"d"),sub,roots,FileOps.NEVER);ok(!new File(sub,"d/loop").exists()&&new File(sub,"d/b.txt").exists());bad(()->FileOps.move(new File(root,"d"),sub,roots,FileOps.NEVER));FileOps.delete(new File(root,"d"),roots,FileOps.NEVER);ok(!new File(root,"d").exists()&&root.exists()&&new File(root,"a.txt").exists()&&new File(outside,"secret").exists());
+   File sub=new File(root2,"sub");sub.mkdir();bad(()->FileOps.copy(new File(root,"d"),sub,roots,FileOps.NEVER));ok(!new File(sub,"d").exists()&&!hasTmp(sub));bad(()->FileOps.move(new File(root,"d"),sub,roots,FileOps.NEVER));FileOps.delete(new File(root,"d"),roots,FileOps.NEVER);ok(!new File(root,"d").exists()&&root.exists()&&new File(root,"a.txt").exists()&&new File(outside,"secret").exists());
   }
+    w(new File(root,"v/a.mkv"),"v");w(new File(root,"v/s/b.mp4"),"v");w(new File(root,"v/n.txt"),"t");
+  ok(FileOps.videosIn(new File(root,"v"),500,6,FileOps.NEVER).size()==2);ok(FileOps.videosIn(new File(root,"v"),1,6,FileOps.NEVER).size()==1);
+  if(sym){Files.createSymbolicLink(new File(root,"v/s/l").toPath(),root.toPath());ok(FileOps.videosIn(new File(root,"v"),500,6,FileOps.NEVER).size()==2);
+   File t2=new File(root2,"t2");t2.mkdir();bad(()->FileOps.copy(new File(root,"v"),t2,roots,FileOps.NEVER));ok(!new File(t2,"v").exists()&&!hasTmp(t2));
+   bad(()->FileOps.move(new File(root,"v"),t2,roots,FileOps.NEVER));ok(new File(root,"v/a.mkv").exists());}
   System.out.println("OK "+n);
  }
  static boolean hasTmp(File d){for(String s:d.list())if(s.contains(".kbtmp"))return true;return false;}

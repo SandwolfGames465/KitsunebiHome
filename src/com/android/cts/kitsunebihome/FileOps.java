@@ -141,8 +141,9 @@ final class FileOps {
     File dst = plan(src, destDir, roots, false);
     File tmp = new File(dst.getParentFile(), "." + dst.getName() + ".kbtmp" + System.nanoTime());
     try {
-      int[] skipped = new int[1];
-      copyTree(src, tmp, c, skipped);
+      if (!isLink(src) && src.isDirectory() && hasLink(src)) throw new OpException("Folder contains symlinks, not copied");
+      if (isLink(src)) throw new OpException("Symlinks cannot be copied");
+      copyTree(src, tmp, c);
       if (c.cancelled()) throw new OpException("Cancelled");
       if (exists(dst)) throw new OpException("\"" + dst.getName() + "\" already exists there");
       if (!tmp.renameTo(dst)) throw new OpException("Could not finish the copy");
@@ -151,14 +152,14 @@ final class FileOps {
     } catch (RuntimeException e) { try { if (exists(tmp)) deleteTree(tmp, NEVER); } catch (IOException x) {} throw e; }
   }
 
-  private static void copyTree(File s, File d, Cancel c, int[] skipped) throws IOException {
+  private static void copyTree(File s, File d, Cancel c) throws IOException {
     if (c.cancelled()) throw new OpException("Cancelled");
-    if (isLink(s)) { skipped[0]++; return; }  // symlinks are never followed or recreated
+    if (isLink(s)) throw new OpException("Unexpected symlink " + s.getName());  // never followed
     if (s.isDirectory()) {
       if (!d.mkdir()) throw new OpException("Could not create " + d.getName());
       File[] kids = s.listFiles();
       if (kids == null) throw new OpException("Cannot read " + s.getName());
-      for (File k : kids) copyTree(k, new File(d, k.getName()), c, skipped);
+      for (File k : kids) copyTree(k, new File(d, k.getName()), c);
       return;
     }
     InputStream in = null; OutputStream out = null; byte[] buf = new byte[64 * 1024];
@@ -186,6 +187,21 @@ final class FileOps {
     File[] kids = d.listFiles(); if (kids == null) return false;
     for (File k : kids) { if (isLink(k)) return true; if (k.isDirectory() && hasLink(k)) return true; }
     return false;
+  }
+
+  /** Bounded recursive list of video files (no symlinks), for adding a folder to the video library. */
+  static List<File> videosIn(File dir, int maxFiles, int maxDepth, Cancel c) {
+    List<File> out = new ArrayList<File>(); walkVideos(dir, 0, maxDepth, maxFiles, out, c); return out;
+  }
+  private static void walkVideos(File d, int depth, int maxDepth, int max, List<File> out, Cancel c) {
+    if (depth > maxDepth || out.size() >= max || c.cancelled() || isLink(d)) return;
+    File[] fs = d.listFiles(); if (fs == null) return; Arrays.sort(fs);
+    for (File f : fs) {
+      if (out.size() >= max || c.cancelled()) return;
+      if (isLink(f)) continue;
+      if (f.isDirectory()) walkVideos(f, depth + 1, maxDepth, max, out, c);
+      else if (mimeFor(f.getName()).equals("video/*") && safeForLibrary(f.getAbsolutePath())) out.add(f);
+    }
   }
 
   static String mimeFor(String name) {
