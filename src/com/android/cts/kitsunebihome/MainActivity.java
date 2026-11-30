@@ -274,18 +274,17 @@ public class MainActivity extends Activity {
     LinearLayout wl = new LinearLayout(this); wl.setOrientation(LinearLayout.VERTICAL); wl.setPadding(dp(12), 0, dp(12), 0);
     wl.addView(dataWidget());
     View inputs = HostInputs.widget(this, "home"); if (inputs != null) wl.addView(inputs);
-    if (widgetsOk) for (int id : intList("homew")) { View v = widgetBox(id, "homew", 110); if (v != null) wl.addView(v); }
+    if (widgetsOk) for (int id : intList("homew")) { View v = widgetBox(id, "homew", 110); if (v != null) { LinearLayout.LayoutParams wlp = (LinearLayout.LayoutParams) v.getLayoutParams(); wlp.bottomMargin = dp(4); wl.addView(v, wlp); } }
     TextView add = new TextView(this); add.setText("+ Add widget"); add.setTextColor(0xffffffff); shadow(add); add.setPadding(dp(8), dp(6), dp(8), dp(6)); add.setFocusable(true); add.setBackground(focusBg(0));
     add.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { addChoice(); }});
     boolean canAdd = widgetsOk || !HostInputs.detected(this).isEmpty();
     if (canAdd && WidgetButtons.shown(this, "home")) wl.addView(add);
     if (canAdd) { wl.setLongClickable(true); wl.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { addChoice(); return true; }}); }
-    ScrollView ws = new ScrollView(this); ws.setClipChildren(true); ws.addView(wl); ws.setFillViewport(true);
+    ScrollView ws = new ScrollView(this); ws.setClipChildren(true); ws.addView(wl); ws.setFillViewport(false);
     if (canAdd) { ws.setLongClickable(true); ws.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { addChoice(); return true; }}); }
     boolean dataVisible = !sp.getBoolean("dataHidden", false);
     int area = HomeFavoritesPolicy.widgetArea(widgetsOk, dataVisible, inputs != null, widgetsOk ? intList("homew").size() : 0, canAdd && WidgetButtons.shown(this, "home"));
-    if (area == HomeFavoritesPolicy.WEIGHT) p.addView(ws, new LinearLayout.LayoutParams(-1, 0, 0.9f));
-    else if (area == HomeFavoritesPolicy.WRAP) p.addView(ws, new LinearLayout.LayoutParams(-1, -2));
+    if (area == HomeFavoritesPolicy.WRAP) p.addView(ws, new LinearLayout.LayoutParams(-1, -2));
     else if (canAdd) { p.setLongClickable(true); p.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { addChoice(); return true; }}); }
     // recents
     HorizontalScrollView rs = new HorizontalScrollView(this); rs.setHorizontalScrollBarEnabled(false);
@@ -297,8 +296,8 @@ public class MainActivity extends Activity {
     List<ApplicationInfo> l = new ArrayList<ApplicationInfo>();
     for (String pk : favApps()) { try { l.add(getPackageManager().getApplicationInfo(pk, 0)); } catch (Exception e) {} }
     favGrid = null;
-    if (l.size() > 0) { favGrid = HomeFavoritesGrid.build(this, l, cols()); p.addView(favGrid.rv, new LinearLayout.LayoutParams(-1, 0, area == HomeFavoritesPolicy.WEIGHT ? 1.4f : 1f)); }
-    else if (area != HomeFavoritesPolicy.WEIGHT) p.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1f));
+    if (l.size() > 0) { favGrid = HomeFavoritesGrid.build(this, l, cols()); p.addView(favGrid.rv, new LinearLayout.LayoutParams(-1, 0, 1f)); }
+    else p.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1f));
     // Dock grows upward, revealing row 2 below the always-visible row 1.
     if (dockAnimator != null) { dockAnimator.cancel(); dockAnimator = null; }
     dockOpen = false;

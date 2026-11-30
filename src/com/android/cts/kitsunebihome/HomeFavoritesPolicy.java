@@ -2,14 +2,21 @@ package com.android.cts.kitsunebihome;
 
 /** Pure helpers for the Home favorites grid and the Home widget area (no Android types). */
 final class HomeFavoritesPolicy {
-  static final int NONE = 0, WRAP = 1, WEIGHT = 2;
+  static final int NONE = 0, WRAP = 1;
 
   /** How tall the Home widget area is: nothing, exactly its content, or the old weighted share. */
   static int widgetArea(boolean widgetsOk, boolean dataVisible, boolean hasInputs, int homeWidgets, boolean addShown) {
     int android = widgetsOk ? homeWidgets : 0;
     boolean content = dataVisible || hasInputs || android > 0 || addShown;
     if (!content) return NONE;
-    return android > 0 ? WEIGHT : WRAP;
+    return WRAP;
+  }
+
+  /** Widget zone height: sum of the placed items' real heights plus a gap between each pair; 0 when empty. */
+  static int zoneHeight(int[] heights, int gap) {
+    int sum = 0, n = 0;
+    for (int h : heights) { if (h <= 0) continue; sum += h; n++; }
+    return n == 0 ? 0 : sum + gap * (n - 1);
   }
 
   /** Column of a grid with cols columns under horizontal centre x of a width-wide strip. */

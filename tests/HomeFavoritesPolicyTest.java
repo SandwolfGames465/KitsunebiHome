@@ -2,7 +2,7 @@ package com.android.cts.kitsunebihome;
 class HomeFavoritesPolicyTest {
  static int n;static void ok(boolean b){n++;if(!b)throw new AssertionError("check "+n);}
  public static void main(String[] x){
-  int N=HomeFavoritesPolicy.NONE,W=HomeFavoritesPolicy.WRAP,H=HomeFavoritesPolicy.WEIGHT;
+  int N=HomeFavoritesPolicy.NONE,W=HomeFavoritesPolicy.WRAP,H=HomeFavoritesPolicy.WRAP;
   ok(HomeFavoritesPolicy.widgetArea(false,true,false,0,false)==W);
   ok(HomeFavoritesPolicy.widgetArea(false,true,false,5,true)==W);
   ok(HomeFavoritesPolicy.widgetArea(false,false,false,0,false)==N);
@@ -24,5 +24,11 @@ class HomeFavoritesPolicyTest {
   ok(FocusPolicy.move(2,12,5,FocusPolicy.UP)==FocusPolicy.EXIT_UP);
   ok(FocusPolicy.move(0,12,5,FocusPolicy.LEFT)==FocusPolicy.STAY);
   ok(FocusPolicy.move(2,12,5,FocusPolicy.DOWN)==7);
+  ok(HomeFavoritesPolicy.zoneHeight(new int[]{},4)==0);
+  ok(HomeFavoritesPolicy.zoneHeight(new int[]{60},4)==60);
+  ok(HomeFavoritesPolicy.zoneHeight(new int[]{60,0,0},4)==60);
+  ok(HomeFavoritesPolicy.zoneHeight(new int[]{60,220},4)==284);
+  ok(HomeFavoritesPolicy.zoneHeight(new int[]{60,220,330},4)==618);
+  ok(HomeFavoritesPolicy.zoneHeight(new int[]{60,48,220,330,40},4)==714);
   System.out.println("home favorites policy: "+n+" checks passed");
  }}
