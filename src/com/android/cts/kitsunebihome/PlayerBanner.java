@@ -129,13 +129,23 @@ class PlayerBanner {
     StringBuilder desc = new StringBuilder();
     if (sat) {
       TextView t = new TextView(activity); t.setText(SAT_LABEL); t.setTextColor(Color.WHITE);
-      t.setTextSize(wide ? 12 : 11); t.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
-      t.setSingleLine(); t.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+      t.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+      t.setSingleLine(); t.setIncludeFontPadding(false); t.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+      t.getPaint().setTextSize(satTextPx(dp(wide ? 118 : 108) - dp(10)));
+      t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, t.getPaint().getTextSize());
       chip.addView(t, row(-2)); desc.append(SAT_LABEL);
     }
     if (vr != 0 && addFlag(chip, vr, !sat)) desc.append(desc.length() > 0 ? ", " : "").append(video);
     if (ar != 0 && addFlag(chip, ar, chip.getChildCount() == 0)) desc.append(desc.length() > 0 ? ", " : "").append(audio);
     chip.setContentDescription(desc.toString());
+  }
+  /** Largest size up to 20dp (glyphs ~14dp, comparable to flags) that fits the reserved slot width. */
+  float satTextPx(int maxWidthPx) {
+    android.graphics.Paint p = new android.graphics.Paint(); p.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+    float size = dp(BADGE_DP); p.setTextSize(size);
+    float w = p.measureText(SAT_LABEL);
+    if (w > maxWidthPx) size = Math.max(dp(12), size * maxWidthPx / w);
+    return size;
   }
   LinearLayout.LayoutParams row(int w) {
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, dp(BADGE_DP)); lp.gravity = Gravity.RIGHT; return lp;

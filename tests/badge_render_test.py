@@ -12,7 +12,16 @@ import android.app.Activity; import android.view.*; import android.widget.*; imp
 import org.junit.runner.RunWith; import org.robolectric.*; import org.robolectric.annotation.*;
 @RunWith(RobolectricTestRunner.class) @Config(sdk=28,manifest=Config.NONE) @LooperMode(LooperMode.Mode.PAUSED)
 public class BadgeRenderTest {
- static class TB extends PlayerBanner{ TB(Activity a,FrameLayout r){super(a,r);} @Override android.graphics.drawable.Drawable loadFlag(int id){ int w=(id&1)==0?90:36; android.graphics.Bitmap bm=android.graphics.Bitmap.createBitmap(w,30,android.graphics.Bitmap.Config.ARGB_8888); bm.eraseColor(0xffffffff); return new android.graphics.drawable.BitmapDrawable(activity.getResources(),bm);} }
+ static class TB extends PlayerBanner{ TB(Activity a,FrameLayout r){super(a,r);}
+  @Override android.graphics.drawable.Drawable loadFlag(int id){
+   try{ for(java.lang.reflect.Field f:R.drawable.class.getFields()){ if(f.getInt(null)!=id)continue; String n=f.getName(); String repo=System.getProperty("repo.dir");
+     if(n.startsWith("audio_flag_")){ android.graphics.Bitmap bm=android.graphics.BitmapFactory.decodeFile(repo+"/res/drawable-nodpi/"+n+".png"); if(bm==null) throw new RuntimeException(n); return new android.graphics.drawable.BitmapDrawable(activity.getResources(),bm); }
+     String x=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(repo+"/res/drawable/"+n+".xml")));
+     java.util.regex.Matcher w=java.util.regex.Pattern.compile("android:width=\"(\\d+)dp").matcher(x), hh=java.util.regex.Pattern.compile("android:height=\"(\\d+)dp").matcher(x);
+     if(!w.find()||!hh.find()) throw new RuntimeException(n);
+     android.graphics.Bitmap bm=android.graphics.Bitmap.createBitmap(Integer.parseInt(w.group(1))*10,Integer.parseInt(hh.group(1))*10,android.graphics.Bitmap.Config.ARGB_8888); bm.eraseColor(0xffffffff);
+     return new android.graphics.drawable.BitmapDrawable(activity.getResources(),bm); }
+   }catch(Exception e){throw new RuntimeException(e);} throw new RuntimeException("no id "+id); } }
  PlayerBanner b; Activity a;
  void setup(){a=Robolectric.buildActivity(Activity.class).setup().get();FrameLayout r=new FrameLayout(a);a.setContentView(r);b=new TB(a,r);}
  void layout(){for(LinearLayout c:new LinearLayout[]{b.format,b.floatingFormat}){c.measure(View.MeasureSpec.UNSPECIFIED,View.MeasureSpec.UNSPECIFIED);c.layout(0,0,c.getMeasuredWidth(),c.getMeasuredHeight());}}
@@ -46,7 +55,7 @@ with tempfile.TemporaryDirectory(prefix='badge-render-') as tmp:
     jars=list((repo/'libs/androidx').glob('x/*/classes.jar'))+list((repo/'libs/androidx/jar').glob('*.jar'))+[repo/'libs/classes.jar']
     n0=len(jars)
     dep=lambda i,p:'<dependency><groupId>local</groupId><artifactId>jar%d</artifactId><version>1</version><scope>system</scope><systemPath>%s</systemPath></dependency>'%(i,p)
-    pom=(fixture/'pom.xml').read_text().replace('</dependencies>',''.join(dep(i,p) for i,p in enumerate(jars))+'</dependencies>').replace('<version>3.2.5</version>','<version>3.2.5</version><configuration><argLine>-Dbadge.out=%s</argLine></configuration>'%out)
+    pom=(fixture/'pom.xml').read_text().replace('</dependencies>',''.join(dep(i,p) for i,p in enumerate(jars))+'</dependencies>').replace('<version>3.2.5</version>','<version>3.2.5</version><configuration><argLine>-Dbadge.out=%s -Drepo.dir=%s</argLine></configuration>'%(out,repo))
     for aar in (Path.home()/'.m2/repository/androidx/test').rglob('*.aar'):
         with zipfile.ZipFile(aar) as z:
             if 'classes.jar' in z.namelist():
