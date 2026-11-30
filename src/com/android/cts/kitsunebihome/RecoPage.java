@@ -20,7 +20,7 @@ final class RecoPage {
     final List<Card> legacy = new ArrayList<Card>();
     List<RecoListener.Item> snap; synchronized (RecoListener.items) { snap = new ArrayList<RecoListener.Item>(RecoListener.items); }
     for (final RecoListener.Item it : snap) {
-      Card c = new Card(); c.title = it.title; c.text = it.text; c.pkg = it.packageName;
+      Card c = new Card(); c.title = it.title; c.pkg = it.packageName; c.text = RecoPolicy.secondary(null, appLabel(a.getPackageManager(), it.packageName), it.text);
       c.click = new Runnable() { public void run() { try { if (it.pi != null) it.pi.send(); } catch (Exception e) {} }};
       legacy.add(c);
     }
@@ -46,30 +46,56 @@ final class RecoPage {
     return scroll(a, l);
   }
 
-  static List<Card> readTv(MainActivity a, ContentResolver cr) {
+  static String appLabel(PackageManager pm, String pkg) {
+    if (pkg == null) return null;
+    try { CharSequence l = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)); if (l != null && l.toString().trim().length() > 0) return l.toString(); } catch (PackageManager.NameNotFoundException ignored) {} catch (RuntimeException ignored) {}
+    return pkg;
+  }
+
+  /** One bounded query per load: channel _id to display_name. Empty when unavailable. */
+  static Map<Long, String> channelNames(ContentResolver cr) {
+    Map<Long, String> m = new HashMap<Long, String>(); Cursor c = null;
+    try {
+      c = cr.query(android.media.tv.TvContract.Channels.CONTENT_URI, new String[]{"_id", "display_name"}, null, null, null);
+      int n = 0;
+      while (c != null && c.moveToNext() && n++ < 500) { String nm = c.getString(1); if (nm != null && nm.trim().length() > 0) m.put(c.getLong(0), nm); }
+    } catch (RuntimeException ignored) {} finally { if (c != null) c.close(); }
+    return m;
+  }
+
+  static List<Card> readTv(MainActivity a, ContentResolver cr) { return readTv(a, cr, a.getPackageManager()); }
+
+  static List<Card> readTv(final MainActivity a, ContentResolver cr, PackageManager pm) {
     List<Card> out = new ArrayList<Card>();
     Uri[] us = {android.media.tv.TvContract.WatchNextPrograms.CONTENT_URI, android.media.tv.TvContract.PreviewPrograms.CONTENT_URI};
-    String[] lab = {"Watch Next: ", "Preview: "};
     String[][] projs = {
       {"_id", "title", "intent_uri", "poster_art_uri", "thumbnail_uri", "package_name"},
+      {"_id", "title", "intent_uri", "poster_art_uri", "thumbnail_uri", "package_name", "channel_id"},
       {"_id", "title", "intent_uri"}};
+    Map<Long, String> channels = null; Map<String, String> labels = new HashMap<String, String>();
     for (int k = 0; k < us.length; k++) {
       Cursor c = null;
       try {
-        try { c = cr.query(us[k], projs[0], null, null, null); } catch (Throwable x) { c = null; }
-        boolean rich = c != null;
-        if (c == null) c = cr.query(us[k], projs[1], null, null, null);
+        boolean rich = true, hasCh = false;
+        if (k == 1) { try { c = cr.query(us[k], projs[1], null, null, null); hasCh = c != null; } catch (RuntimeException x) { c = null; } }
+        if (c == null) { try { c = cr.query(us[k], projs[0], null, null, null); } catch (RuntimeException x) { c = null; } }
+        if (c == null) { rich = false; c = cr.query(us[k], projs[2], null, null, null); }
+        if (hasCh && channels == null) channels = channelNames(cr);
         int n = 0;
         while (c != null && c.moveToNext() && n++ < 40) {
           final Card d = new Card(); String ti = c.getString(1); final String iu = c.getString(2);
-          d.title = lab[k] + (ti == null ? "(untitled)" : ti); d.text = "";
-          if (rich) { d.art.addAll(RecoPolicy.candidates(c.getString(3), c.getString(4))); d.pkg = c.getString(5); }
+          d.title = (ti == null || ti.trim().length() == 0) ? "(untitled)" : ti;
+          String ch = null;
+          if (rich) { d.art.addAll(RecoPolicy.candidates(c.getString(3), c.getString(4))); d.pkg = c.getString(5); if (hasCh && !c.isNull(6)) ch = channels.get(c.getLong(6)); }
           if (d.pkg == null && iu != null) { try { Intent in = Intent.parseUri(iu, Intent.URI_INTENT_SCHEME); if (in.getComponent() != null) d.pkg = in.getComponent().getPackageName(); else d.pkg = in.getPackage(); } catch (Exception ignored) {} }
+          String al = null;
+          if (d.pkg != null) { if (!labels.containsKey(d.pkg)) labels.put(d.pkg, appLabel(pm, d.pkg)); al = labels.get(d.pkg); }
+          d.text = RecoPolicy.secondary(ch, al, null);
           final MainActivity act = a;
           d.click = new Runnable() { public void run() { try { if (iu != null) act.startActivity(Intent.parseUri(iu, Intent.URI_INTENT_SCHEME)); } catch (Exception x) {} }};
           out.add(d);
         }
-      } catch (Throwable x) { /* provider or permission missing: skip */ }
+      } catch (RuntimeException x) { /* provider or permission missing: skip */ }
       finally { if (c != null) c.close(); }
     }
     return out;
