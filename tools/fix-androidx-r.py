@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rebind each precompiled AAR's original resource ABI to linked resource IDs."""
+"""Bind dependency resources and sort styleables by final linked attribute IDs."""
 import argparse
 from collections import defaultdict
 from pathlib import Path
@@ -85,13 +85,17 @@ def render(pkg, text, linked):
             attr_id = linked.get(('attr', attr), 0)
             if not attr_id or attr_id >> 24 == 1:
                 raise ValueError(f'Unresolved custom attribute {attr}')
-        bound[owner][value] = attr_id
-        groups[kind].append(f'public static final int {name} = {value};')
+        bound[owner][value] = (attr_id, name)
     for name, values in bound.items():
         if any(v is None for v in values):
             raise ValueError(f'Unmapped styleable slots in {name}')
-        groups['styleable'].append('public static final int[] ' + name + ' = {' + ', '.join(f'0x{v:08x}' for v in values) + '};')
-    lines = ['// Generated from dependency R.txt. Preserve precompiled styleable indices.', f'package {pkg};', 'public final class R {']
+        values = sorted(values)
+        if len({attr_id for attr_id, _ in values}) != len(values):
+            raise ValueError(f'Duplicate attribute IDs in {name}')
+        for index, (_, field) in enumerate(values):
+            groups['styleable'].append(f'public static int {field} = {index};')
+        groups['styleable'].append('public static final int[] ' + name + ' = {' + ', '.join(f'0x{v:08x}' for v, _ in values) + '};')
+    lines = ['// Generated from dependency symbols. Styleables sorted by final attribute ID.', f'package {pkg};', 'public final class R {']
     for kind in sorted(groups):
         lines.append(f'  public static final class {kind} {{')
         lines.extend('    ' + field for field in groups[kind])
