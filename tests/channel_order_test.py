@@ -78,5 +78,5 @@ guide=(s/'LiveGuide.java').read_text()
 assert 'SORTER.submit(new Runnable()' in guide
 assert guide.index('ChannelOrder.attempt(')<guide.index('channels.size() > MAX_ROWS')
 assert 'generation != renderGeneration[0]' in guide
-assert 'Using playlist order.' in guide
+assert 'Using default channel order.' in guide
 print("Persisted settings, worker sort, stale-result gate and safe playlist fallback verified")
