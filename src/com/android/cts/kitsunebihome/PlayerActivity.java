@@ -161,7 +161,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (!ready || !active || mp == null || destroyed) { pendingTune = true; return; }
     final int token = ++generation; retrying = true;
     streamFormat = new StreamFormat(); h.removeCallbacks(hideFormat); hideFormat.run();
-    if (banner != null) banner.setFormat(streamFormat.video(), "Audio ...");
+    if (banner != null) banner.setFormat(streamFormat.video(), "");
     if (live) liveBuffer.restarting();
     h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck);
     try {
@@ -268,10 +268,10 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       case MediaPlayer.Event.Playing:
         setStatus("Playing" + (software ? " (software decoder)" : ""), false); showInfo();
         h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck); h.postDelayed(frameCheck, 12000);
-        inspectVideoTrack(); break;
+        inspectVideoTrack(); updateFormatBadge(); break;
       case MediaPlayer.Event.Paused: if (userPaused) setStatus("Paused", false); break;
       case MediaPlayer.Event.Vout: case MediaPlayer.Event.ESSelected: case MediaPlayer.Event.ESAdded:
-        inspectVideoTrack(); break;
+        inspectVideoTrack(); updateFormatBadge(); break;
       case MediaPlayer.Event.EncounteredError: fail("VLC could not play this stream"); break;
       case MediaPlayer.Event.EndReached:
         if (live) { setStatus("Error: live stream ended. Press Play to retry.", true); showInfo(); }
@@ -315,25 +315,31 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
   void updateFormatBadge() {
     if (banner == null) return;
-    String audio = "Audio ...";
+    String audio = "";
     IMedia media = null;
     try {
       if (mp != null && !destroyed) {
         int selected = mp.getAudioTrack();
         media = mp.getMedia();
-        if (media != null) {
+        if (media != null && selected >= 0) {
+          IMedia.AudioTrack only = null; int count = 0;
           for (int i = 0; i < media.getTrackCount(); i++) {
             IMedia.Track track = media.getTrack(i);
-            if (track instanceof IMedia.AudioTrack && track.id == selected) {
-              IMedia.AudioTrack a = (IMedia.AudioTrack) track;
-              audio = StreamFormat.audio(a.fourcc, a.codec, a.channels); break;
+            if (track instanceof IMedia.AudioTrack) {
+              only = (IMedia.AudioTrack) track; count++;
+              if (track.id == selected) { audio = audioLabel(only); count = 0; break; }
             }
           }
+          if (count == 1) audio = audioLabel(only);
         }
       }
     } catch (RuntimeException e) { Log.w(TAG, "Audio format metadata unavailable", e); }
     finally { if (media != null) media.release(); }
     banner.setFormat(streamFormat.video(), audio);
+  }
+  static String audioLabel(IMedia.AudioTrack a) {
+    String label = StreamFormat.audio(a.fourcc, a.codec, a.channels);
+    return label.isEmpty() ? StreamFormat.audio(a.originalCodec, a.channels) : label;
   }
   void setAspect(int width, int height, int sarNum, int sarDen, boolean rotated) {
     if (width <= 0 || height <= 0) return;

@@ -74,7 +74,7 @@ final class PlayerBanner {
     return t;
   }
   void setFormat(String video, String audio) {
-    String label = video + "\n" + audio;
+    String label = audio.isEmpty() ? video : video + "\n" + audio;
     format.setText(label); floatingFormat.setText(label);
   }
   void removeFrom(FrameLayout root) {

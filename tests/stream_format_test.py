@@ -29,18 +29,21 @@ public final class StreamFormatTest {
     ok(f.resolution(1024,600)); ok(f.video().equals("[HQ]"));
     ok(f.resolution(1280,799)); ok(f.video().equals("[HQ]"));
     ok(f.resolution(1280,800)); ok(f.video().equals("[HDTV]"));
-    ok(StreamFormat.audio("mp4a",2).equals("AAC 2.0"));
+    ok(StreamFormat.audio("mp4a",2).equals("AAC Stereo"));
     int aac = 'm' | ('p' << 8) | ('4' << 16) | ('a' << 24);
     int ac3 = 'a' | ('5' << 8) | ('2' << 16) | (' ' << 24);
-    ok(StreamFormat.audio(aac,"MPEG AAC Audio",2).equals("AAC 2.0"));
+    ok(StreamFormat.audio(aac,"MPEG AAC Audio",2).equals("AAC Stereo"));
     ok(StreamFormat.audio(ac3,"A/52",6).equals("AC3 5.1"));
-    ok(StreamFormat.audio(0,"mp4a",2).equals("AAC 2.0"));
+    ok(StreamFormat.audio(0,"mp4a",2).equals("AAC Stereo"));
     ok(StreamFormat.audio(" a52 ",6).equals("AC3 5.1"));
     ok(StreamFormat.audio("ac-3",6).equals("AC3 5.1"));
-    ok(StreamFormat.audio("ec-3",8).equals("EAC3 7.1"));
-    ok(StreamFormat.audio("OpUs",1).equals("OPUS 1.0"));
-    ok(StreamFormat.audio("mpga",2).equals("MPEG 2.0"));
-    ok(StreamFormat.audio(null,0).equals("Audio ?"));
+    ok(StreamFormat.audio("ec-3",8).equals("DD+ 7.1"));
+    ok(StreamFormat.audio("OpUs",1).equals("Opus Mono"));
+    ok(StreamFormat.audio("mpga",2).equals("MP2 Stereo"));
+    ok(StreamFormat.audio(null,0).isEmpty());
+    ok(StreamFormat.audio("mp3",2).equals("MP3 Stereo"));
+    ok(StreamFormat.audio("eac3",6).equals("DD+ 5.1"));
+    ok(StreamFormat.audio("undf",2).isEmpty());
     ok(StreamFormat.audio("flac",12).equals("FLAC 12 ch"));
     ok(!new StreamFormat().resolution(1920,1080)); // Channel/retry reset.
     System.out.println(checks + " stream-format JVM checks passed");

@@ -20,28 +20,32 @@ final class StreamFormat {
       if (c < 32 || c > 126) return audio(fallback, channels);
       code.append(c);
     }
-    return audio(code.toString(), channels);
+    String label = audio(code.toString(), channels);
+    return label.isEmpty() ? audio(fallback, channels) : label;
   }
   static String audio(String codec, int channels) {
     String c = codec == null ? "" : codec.trim().toLowerCase(Locale.ROOT);
     if (c.equals("mp4a") || c.equals("aac")) c = "AAC";
     else if (c.equals("a52") || c.equals("ac-3") || c.equals("ac3")) c = "AC3";
-    else if (c.equals("eac3") || c.equals("ec-3") || c.equals("e-ac-3")) c = "EAC3";
-    else if (c.equals("mpga")) c = "MPEG";
-    else if (c.isEmpty()) c = "Audio";
-    else c = c.toUpperCase(Locale.ROOT);
+    else if (c.equals("eac3") || c.equals("ec-3") || c.equals("e-ac-3")) c = "DD+";
+    else if (c.equals("mpga") || c.equals("mp2")) c = "MP2";
+    else if (c.equals("mp3")) c = "MP3";
+    else if (c.equals("opus")) c = "Opus";
+    else if (c.equals("flac")) c = "FLAC";
+    else if (c.equals("vorb")) c = "Vorbis";
+    else return "";
     String layout;
     switch (channels) {
-      case 1: layout = "1.0"; break;
-      case 2: layout = "2.0"; break;
+      case 1: layout = "Mono"; break;
+      case 2: layout = "Stereo"; break;
       case 3: layout = "3.0"; break;
       case 4: layout = "4.0"; break;
       case 5: layout = "5.0"; break;
       case 6: layout = "5.1"; break;
       case 7: layout = "6.1"; break;
       case 8: layout = "7.1"; break;
-      default: layout = channels > 0 ? channels + " ch" : "?"; break;
+      default: layout = channels > 0 ? channels + " ch" : ""; break;
     }
-    return c + " " + layout;
+    return layout.isEmpty() ? c : c + " " + layout;
   }
 }
