@@ -19,7 +19,12 @@ final class PlayerBanner {
   final ProgressBar progress;
   final Activity activity;
   final boolean wide;
-  String logoUrl = "";
+  String logoUrl = "", lastVideo = "[...]", lastAudio = "";
+  boolean live;
+  static final String SAT_LABEL = "SAT over IP";
+  /** Pure policy: the SAT over IP mark shows on Live TV only. */
+  static boolean showSat(boolean live) { return live; }
+  void setLive(boolean value) { if (live != value) { live = value; setFormat(lastVideo, lastAudio); } }
   PlayerBanner(Activity a, FrameLayout root) {
     activity = a; wide = a.getResources().getConfiguration().screenWidthDp >= 600;
     view = new LinearLayout(a); view.setOrientation(LinearLayout.VERTICAL);
@@ -74,11 +79,16 @@ final class PlayerBanner {
     return t;
   }
   void setFormat(String video, String audio) {
+    lastVideo = video; lastAudio = audio;
     setFormat(format, video, audio);
     setFormat(floatingFormat, video, audio);
   }
   void setFormat(TextView chip, String video, String audio) {
-    String plain = audio.isEmpty() ? video : video + "\n" + audio;
+    String formats = audio.isEmpty() ? video : video + "\n" + audio;
+    boolean sat = showSat(live);
+    String prefix = sat ? SAT_LABEL + "\n" : "";
+    int base = prefix.length();
+    String plain = prefix + formats;
     int space = audio.indexOf(' ');
     String codec = space < 0 ? audio : audio.substring(0, space);
     int resource;
@@ -100,8 +110,12 @@ final class PlayerBanner {
       case "[HQ]": videoResource = R.drawable.video_flag_hq; break;
       case "[HDTV]": videoResource = R.drawable.video_flag_hdtv; break;
     }
-    applyFlag(label, videoResource, 0, video.length(), dp(wide ? 18 : 16), dp(58));
-    applyFlag(label, resource, video.length() + 1, video.length() + 1 + codec.length(),
+    if (sat) {
+      label.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), 0, 3, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      label.setSpan(new android.text.style.RelativeSizeSpan(0.75f), 4, SAT_LABEL.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+    applyFlag(label, videoResource, base, base + video.length(), dp(wide ? 18 : 16), dp(58));
+    applyFlag(label, resource, base + video.length() + 1, base + video.length() + 1 + codec.length(),
         dp(wide ? 14 : 12), dp(49));
     chip.setText(label);
   }
@@ -127,6 +141,7 @@ final class PlayerBanner {
   }
   int dp(int v) { return Math.round(v * activity.getResources().getDisplayMetrics().density); }
   void update(LiveData.Channel ch, String channelNumber, String title, String fallback, boolean live) {
+    setLive(live);
     number.setText(live ? channelNumber : "");
     name.setText(live ? title : "KitsunebiHome");
     long now = System.currentTimeMillis(); SimpleDateFormat fmt = new SimpleDateFormat("h:mm a", Locale.getDefault());

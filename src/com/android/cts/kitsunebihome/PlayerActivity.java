@@ -221,7 +221,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (!ready || !active || mp == null || destroyed) { pendingTune = true; return; }
     final int token = ++generation; retrying = true;
     streamFormat = new StreamFormat(); h.removeCallbacks(hideFormat); hideFormat.run();
-    if (banner != null) banner.setFormat(streamFormat.video(), "");
+    if (banner != null) { banner.setLive(live); banner.setFormat(streamFormat.video(), ""); }
     if (live) liveBuffer.restarting();
     h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck);
     try {
@@ -391,7 +391,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     banner.floatingFormat.setVisibility(visible ? View.VISIBLE : View.GONE);
   }
   void updateFormatBadge() {
-    if (banner != null) banner.setFormat(streamFormat.video(), streamFormat.audioLabel);
+    if (banner != null) { banner.setLive(live); banner.setFormat(streamFormat.video(), streamFormat.audioLabel); }
   }
   void inspectAudioTrack() {
     if (banner == null) return;
