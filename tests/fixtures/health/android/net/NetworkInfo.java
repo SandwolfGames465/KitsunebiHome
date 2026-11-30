@@ -1,0 +1,1 @@
+package android.net; public class NetworkInfo { public boolean up=true; public boolean isConnected(){return up;} }

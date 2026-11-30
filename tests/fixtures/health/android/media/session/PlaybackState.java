@@ -1,0 +1,1 @@
+package android.media.session; public class PlaybackState { public static final int STATE_PAUSED=2,STATE_PLAYING=3,STATE_BUFFERING=6,STATE_CONNECTING=8; int s; public PlaybackState(int s){this.s=s;} public int getState(){return s;} }

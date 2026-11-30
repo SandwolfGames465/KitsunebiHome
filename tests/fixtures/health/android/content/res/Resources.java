@@ -1,0 +1,1 @@
+package android.content.res; public class Resources { public final Configuration cfg=new Configuration(); public Configuration getConfiguration(){return cfg;} }

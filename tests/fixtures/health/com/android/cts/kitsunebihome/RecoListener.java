@@ -1,0 +1,1 @@
+package com.android.cts.kitsunebihome; public class RecoListener {}

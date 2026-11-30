@@ -1,0 +1,1 @@
+package android.os; public class BatteryManager { public static final String EXTRA_PLUGGED="plugged",EXTRA_STATUS="status",EXTRA_PRESENT="present"; }

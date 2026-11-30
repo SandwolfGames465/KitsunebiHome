@@ -1,0 +1,1 @@
+package android.os; public class Process { public static int pid=100,uid=10; public static int myPid(){return pid;} public static int myUid(){return uid;} }

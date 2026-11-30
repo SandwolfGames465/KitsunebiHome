@@ -1,0 +1,1 @@
+package android.media; public class AudioManager { public boolean music; public boolean isMusicActive(){return music;} }

@@ -1,0 +1,1 @@
+package android.media.session; public class MediaController { public PlaybackState st; public MediaController(PlaybackState s){st=s;} public PlaybackState getPlaybackState(){return st;} }

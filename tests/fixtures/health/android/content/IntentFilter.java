@@ -1,0 +1,2 @@
+package android.content; import java.util.*;
+public class IntentFilter { final Set<String> a=new HashSet<String>(); public IntentFilter(String s){a.add(s);} public void addAction(String s){a.add(s);} public boolean hasAction(String s){return a.contains(s);} }
