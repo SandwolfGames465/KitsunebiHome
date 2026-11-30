@@ -103,6 +103,16 @@ public class MainActivity extends Activity {
 
   public GradientDrawable rr(int c, int r) { GradientDrawable g = new GradientDrawable(); g.setColor(c); g.setCornerRadius(dp(r)); return g; }
 
+  /** Search-only pill: 24dp stock fill, orange focus outline. Local, not the global focusBg. */
+  Drawable searchPill(int base) {
+    StateListDrawable s = new StateListDrawable();
+    GradientDrawable f = rr(0x33ff9900, 24); f.setStroke(dp(3), ORANGE);
+    s.addState(new int[]{android.R.attr.state_focused}, new LayerDrawable(new Drawable[]{rr(base, 24), f}));
+    s.addState(new int[]{android.R.attr.state_pressed}, new LayerDrawable(new Drawable[]{rr(base, 24), rr(0x22000000, 24)}));
+    s.addState(new int[]{}, rr(base, 24));
+    return s;
+  }
+
   public Drawable focusBg(int base) {
     StateListDrawable s = new StateListDrawable();
     GradientDrawable f = rr(0x33ff9900, 8); f.setStroke(dp(3), ORANGE);
@@ -126,16 +136,16 @@ public class MainActivity extends Activity {
     TextView search = new TextView(this);
     search.setText("  Search Device, Web...");
     search.setTextColor(0xffffffff); shadow(search); search.setTextSize(16);
-    search.setGravity(Gravity.CENTER_VERTICAL);
-    search.setBackground(focusBg(0x66000000)); search.setFocusable(true); search.setFocusableInTouchMode(false); search.setClickable(true);
+    search.setGravity(Gravity.CENTER_VERTICAL); search.setPadding(dp(14), 0, dp(14), 0);
+    search.setBackground(searchPill(0x66000000)); search.setFocusable(true); search.setFocusableInTouchMode(false); search.setClickable(true);
     search.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { openSearch(); }});
     LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, dp(land ? 56 : 44));
     sl.setMargins(dp(16), dp(10), dp(16), dp(6));
     LinearLayout sr = new LinearLayout(this); sr.setGravity(Gravity.CENTER_VERTICAL);
-    sl = new LinearLayout.LayoutParams(0, dp(48), 1); sl.setMargins(0, 0, dp(4), 0); sr.addView(searchSlot(search), sl);
+    sl = new LinearLayout.LayoutParams(0, dp(48), 1); sl.gravity = Gravity.CENTER_VERTICAL; sl.setMargins(0, 0, dp(4), 0); sr.addView(searchSlot(search), sl);
     shopButton = LauncherControls.shopButton(this); sr.addView(shopButton);
     sr.addView(LauncherControls.menuButton(this));
-    LinearLayout.LayoutParams srl = new LinearLayout.LayoutParams(-1, -2); srl.setMargins(dp(16), dp(10), dp(8), dp(6)); root.addView(sr, srl);
+    LinearLayout.LayoutParams srl = new LinearLayout.LayoutParams(-1, -2); srl.setMargins(dp(12), dp(10), dp(8), dp(6)); root.addView(sr, srl);
     // tab row
     LinearLayout tr = new LinearLayout(this); tr.setOrientation(LinearLayout.HORIZONTAL);
     tr.setGravity(Gravity.CENTER_VERTICAL);
@@ -585,23 +595,23 @@ public class MainActivity extends Activity {
     final AppWidgetHostView v = host.createView(this, id, info); v.setAppWidget(id, info);
     final float dn = getResources().getDisplayMetrics().density;
     int mw = Math.round(info.minWidth / dn), mh = Math.round(info.minHeight / dn);
-    try { v.updateAppWidgetSize(null, mw, mh, Math.max(mw, mw), Math.max(mh, mh)); } catch (Throwable t) {}
+    if (!searchSlot) try { v.updateAppWidgetSize(null, mw, mh, Math.max(mw, mw), Math.max(mh, mh)); } catch (Throwable t) {}
     if (searchSlot) {
       v.setPadding(0, 0, 0, 0);
-      final int[] last = {-1, -1};
-      v.addOnLayoutChangeListener(new View.OnLayoutChangeListener() { public void onLayoutChange(View x, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
-        if (isFinishing() || !x.isAttachedToWindow()) return;
-        if (x.getPaddingLeft() != 0 || x.getPaddingTop() != 0 || x.getPaddingRight() != 0 || x.getPaddingBottom() != 0) x.setPadding(0, 0, 0, 0);
-        int w = Math.round((r - l) / dn), hh = Math.round((b - t) / dn); if (w <= 0 || hh <= 0) return;
-        if (w == last[0] && hh == last[1]) return;
-        last[0] = w; last[1] = hh;
-        try {
+      final AppWidgetHostView hv = v;
+      final SearchWidgetSizer sizer = new SearchWidgetSizer(new SearchWidgetSizer.Sink() {
+        public void options(int a, int b, int c, int d) {
           android.os.Bundle o = new android.os.Bundle();
-          o.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, w); o.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, w);
-          o.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, hh); o.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, hh);
-          awm.updateAppWidgetOptions(((AppWidgetHostView) x).getAppWidgetId(), o);
-          ((AppWidgetHostView) x).updateAppWidgetSize(o, w, hh, w, hh);
-        } catch (Throwable e) {} }});
+          o.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, a); o.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, b);
+          o.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, c); o.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, d);
+          awm.updateAppWidgetOptions(hv.getAppWidgetId(), o);
+        }
+      });
+      v.addOnLayoutChangeListener(new View.OnLayoutChangeListener() { public void onLayoutChange(View x, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+        if (isFinishing()) return;
+        if (x.getPaddingLeft() != 0 || x.getPaddingTop() != 0 || x.getPaddingRight() != 0 || x.getPaddingBottom() != 0) x.setPadding(0, 0, 0, 0);
+        sizer.apply(r - l, b - t, dn, x.isAttachedToWindow());
+      }});
       return v;
     }
     v.addOnLayoutChangeListener(new View.OnLayoutChangeListener() { public void onLayoutChange(View x, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
@@ -709,7 +719,7 @@ public class MainActivity extends Activity {
     View v = null; int id = sp.getInt("searchWidget", -1);
     if (id >= 0 && widgetsOk) v = hostView(id, true);
     if (v != null) {
-      f.setBackground(rr(0x66000000, 24));
+      f.setBackground(searchPill(0x66000000));
       f.setClipToOutline(true);
       f.setOutlineProvider(new android.view.ViewOutlineProvider() { public void getOutline(View x, android.graphics.Outline o) { o.setRoundRect(0, 0, x.getWidth(), x.getHeight(), dp(24)); }});
       f.setMinimumHeight(dp(48));
