@@ -73,6 +73,25 @@ public class ImmersiveBarsRobolectricTest {
       touch();assertEquals(base,flags());
     }
   }
+  WindowInsets insets(int top,int bottom){
+    if(Build.VERSION.SDK_INT>=30)return new WindowInsets.Builder().setInsets(WindowInsets.Type.statusBars(),android.graphics.Insets.of(0,top,0,0)).setInsets(WindowInsets.Type.navigationBars(),android.graphics.Insets.of(0,0,0,bottom)).build();
+    return new WindowInsets(new android.graphics.Rect(0,top,0,bottom));
+  }
+  @Test public void hiddenBarsSendNoInsetAndStripTouchesBottomThenNormalInsetsReturn(){
+    for(int i=0;i<3;i++){
+      if(controller!=null){controller.pause().stop().destroy();controller=null;}
+      start("touch");
+      a.root.dispatchApplyWindowInsets(insets(48,96));layout();assertEquals(48,a.root.getPaddingTop());assertEquals(96,a.root.getPaddingBottom());
+      RuntimeEnvironment.getApplication().getSharedPreferences("last_input",0).edit().putString(LastInput.PREF,"generic").commit();a.updateHint();
+      assertTrue(hidden());
+      if(Build.VERSION.SDK_INT<30)assertEquals(ImmersiveBars.FLAGS,flags()&ImmersiveBars.FLAGS);
+      a.root.dispatchApplyWindowInsets(insets(0,0));layout();
+      assertEquals(0,a.root.getPaddingTop());assertEquals(0,a.root.getPaddingBottom());
+      ViewGroup strip=(ViewGroup)a.hint.getParent();assertEquals(a.root.getHeight(),strip.getBottom());assertEquals(0,a.root.getHeight()-strip.getBottom());
+      touch();a.root.dispatchApplyWindowInsets(insets(48,96));layout();
+      assertEquals(48,a.root.getPaddingTop());assertEquals(96,a.root.getPaddingBottom());assertTrue(a.root.getFitsSystemWindows());
+    }
+  }
   @Test public void touchStartNeverHidesBars(){
     start("touch");assertEquals(View.GONE,a.hint.getVisibility());assertFalse(a.immersive.applied);assertFalse(hidden());
     a.immersive.reapply();a.onWindowFocusChanged(true);controller.pause().resume();assertFalse(a.immersive.applied);
