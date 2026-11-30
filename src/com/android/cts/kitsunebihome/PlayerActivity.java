@@ -29,6 +29,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   boolean live, active, destroyed, ready, pendingTune = true, software, userPaused, fixedTV, retrying, error;
   int videoWidth, videoHeight; double videoRatio;
   LiveBufferPolicy liveBuffer;
+  final AcquisitionProgress acq = new AcquisitionProgress();
   StreamFormat streamFormat = new StreamFormat();
   String digits = "", playbackStatus = "Tuning...", playlistWarning = "", lastFailure = "", diagnosticText = "";
   boolean hasDisplayedFrame, countdownStarted;
@@ -80,6 +81,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   void autoRetune() {
     if (destroyed || !active) return;
     software = false; pendingTune = true; hasDisplayedFrame = false; countdownStarted = false;
+    acq.reset(SystemClock.elapsedRealtime(), SystemClock.elapsedRealtime());
     setStatus(PlayerRetry.bufferingText(true, 0, 0, false), false); showInfo();
     final int token = generation;
     h.post(new Runnable() { public void run() { if (active && !destroyed && token == generation && pendingTune) startMedia(); }});
@@ -222,7 +224,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     final int token = ++generation; retrying = true;
     streamFormat = new StreamFormat(); h.removeCallbacks(hideFormat); hideFormat.run();
     if (banner != null) { banner.setLive(live); banner.setFormat(streamFormat.video(), ""); }
-    if (live) liveBuffer.restarting();
+    if (live) { liveBuffer.restarting(); acq.reset(SystemClock.elapsedRealtime(), SystemClock.elapsedRealtime()); }
     h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck);
     try {
       mp.setEventListener(null); mp.stop(); closeDescriptor(); PlayerLog.clear();
@@ -323,6 +325,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       case MediaPlayer.Event.Buffering:
         int percent = Math.max(0,Math.min(100,Math.round(e.getBuffering())));
         if (live && !userPaused && liveBuffer.buffering(percent,SystemClock.elapsedRealtime())) { bumpLiveCache(); break; }
+        if (live) { checkFrame(); percent = acq.update(SystemClock.elapsedRealtime(), percent, hasDisplayedFrame && !userPaused && mp.isPlaying()); }
         setStatus(PlayerRetry.bufferingText(live, percent, liveBuffer == null ? 0 : liveBuffer.cacheMs, software), false);
         if (percent >= 100 && mp.isPlaying()) setStatus("Playing" + (software ? " (software decoder)" : ""), false);
         break;
