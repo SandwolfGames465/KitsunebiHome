@@ -375,7 +375,26 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     } catch (RuntimeException | LinkageError ex) { setStatus("Error: VLC initialization failed (" + ex.getClass().getSimpleName() + "). Press Play to retry.", true); }
   }
 
+  private android.content.BroadcastReceiver controlReceiver;
+  private void registerControl() {
+    if (controlReceiver != null || destroyed) return;
+    controlReceiver = new android.content.BroadcastReceiver() {
+      @Override public void onReceive(android.content.Context c, android.content.Intent i) {
+        if (current != PlayerActivity.this || !active || destroyed) return;
+        RemoteControl.handle(i, new RemoteControl.Target() {
+          public boolean live() { return live; }
+          public void run(String a) { RemoteActions.run(PlayerActivity.this, a); }
+        });
+      }
+    };
+    RemoteControl.register(this, controlReceiver, h, live);
+  }
+  private void unregisterControl() {
+    if (controlReceiver == null) return;
+    RemoteControl.unregister(this, controlReceiver); controlReceiver = null;
+  }
   @Override protected void onStart() {
+    registerControl();
     super.onStart(); active = true;
     if (cornerClock != null) cornerClock.refresh();
     if (netMonitor != null) netMonitor.start();
@@ -872,6 +891,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     super.onUserLeaveHint();
   }
   @Override protected void onStop() {
+    unregisterControl();
     if (current == this && !isChangingConfigurations()) { hardExit(); return; }
     if (netMonitor != null) netMonitor.dispose();
     active = false; h.removeCallbacksAndMessages(null); hideFormat.run(); digits = ""; backAt = 0;
@@ -880,6 +900,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     super.onStop();
   }
   @Override protected void onDestroy() {
+    unregisterControl();
     if (current == this) { hardExit(); }
     if (cornerClock != null) cornerClock.detach();
     destroyed = true; active = false; generation++; h.removeCallbacksAndMessages(null);

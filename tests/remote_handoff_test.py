@@ -45,6 +45,7 @@ with tempfile.TemporaryDirectory() as td:
     d=Path(td)
     for rel,content in sources.items():
         f=d/rel;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(content)
+    (d/pkg/"RemoteControl.java").write_text("package com.android.cts.kitsunebihome; final class RemoteControl { static boolean allowed(String a){return false;} static boolean playerAvailable(android.content.Context c,String a){return false;} static boolean send(android.content.Context c,String a){return false;} }")
     for name in ["RemoteActions.java","PlayerKill.java"]:
         (d/pkg/name).write_text((repo/"src"/pkg/name).read_text())
     files=[str(f) for f in d.rglob("*.java")]

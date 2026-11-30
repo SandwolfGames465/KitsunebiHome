@@ -17,6 +17,8 @@ public class RemoteMap {
   static final String[] ACTIONS = {"options", "system", "home", "mouse", "settings", "guide", "inputs", "channel_up", "channel_down", "info", "play_pause", "rewind", "fast_forward"};
   static final String[] ACTION_LABELS = {"Focused item options (hold / Start)", "Leave to system / normal player behavior", "Home", "Mouse mode", "Launcher controls OSD", "Live TV", "Video Inputs panel", "Channel up (Live TV only)", "Channel down (Live TV only)", "Program info", "Play / pause", "Rewind", "Fast forward"};
   static JSONObject cache;
+  /** Drops the cached copy so the next read reloads the small file. Used per key event, so writes from another process are never stale. */
+  static synchronized void invalidate() { cache = null; }
 
   static synchronized JSONObject root(Context c) {
     if (cache != null) return cache;
@@ -116,6 +118,7 @@ public class RemoteMap {
   }
   /** UNKNOWN codes match only the learned scan code and input device. */
   static String actionFor(Context c, KeyEvent event) {
+    invalidate();
     for (String n : NAMES) if (enabled(c, n)) {
       if (bindingMatches(c, n, event)) { String a = action(c, n); return a.equals("system") ? null : a; }
     }

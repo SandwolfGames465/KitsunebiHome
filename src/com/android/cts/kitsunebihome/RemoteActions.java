@@ -16,10 +16,11 @@ final class RemoteActions {
     MainActivity a = MainActivity.foreground;
     return a != null && a.hasWindowFocus() ? a : null;
   }
-  static boolean canHandle(String action) {
+  static boolean canHandle(Context c, String action) {
     if (action == null || action.equals("system")) return false;
     if (action.equals("options")) return optionsActivity() != null;
     PlayerActivity p = player();
+    if (p == null && RemoteControl.allowed(action) && RemoteControl.playerAvailable(c, action)) return true;
     if ((action.equals("channel_up") || action.equals("channel_down") || action.equals("rewind") || action.equals("fast_forward"))
         && p == null && GuidePager.current() != null) return true;
     if (action.equals("channel_up") || action.equals("channel_down")) return p != null && p.live;
@@ -47,11 +48,12 @@ final class RemoteActions {
         p.showInfo(); return;
       }
     }
+    if (p == null && RemoteControl.allowed(action) && RemoteControl.send(c, action)) return;
     GuidePager guide = GuidePager.current();
     if (guide != null && (action.equals("channel_up") || action.equals("channel_down") || action.equals("rewind") || action.equals("fast_forward"))) {
       guide.page(action.equals("channel_up") || action.equals("rewind") ? -1 : 1); return;
     }
-    if (!canHandle(action)) return;
+    if (!canHandle(c, action)) return;
     Intent i = new Intent(c, MainActivity.class);
     if (action.equals("guide")) i.putExtra("openTab", "livetv");
     else if (action.equals("inputs")) i.putExtra("showInputs", true);
@@ -63,7 +65,7 @@ final class RemoteActions {
   }
   static boolean dispatch(Context c, KeyEvent event) {
     String action = RemoteMap.actionFor(c,event);
-    if (!canHandle(action)) return false;
+    if (!canHandle(c, action)) return false;
     if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) run(c,action);
     return true;
   }

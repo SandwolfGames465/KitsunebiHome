@@ -19,10 +19,12 @@ public class HomeKeyService extends AccessibilityService {
   WindowManager wm; View cursor; WindowManager.LayoutParams clp;
   boolean mouse; float cx, cy; int sw, sh; long holdStart; int holdKey;
 
+  static volatile boolean connected;
+  @Override protected void onServiceConnected() { super.onServiceConnected(); connected = true; }
   @Override public void onAccessibilityEvent(AccessibilityEvent e) {}
   @Override public void onInterrupt() {}
-  @Override public boolean onUnbind(Intent i) { exitMouse(); return super.onUnbind(i); }
-  @Override public void onDestroy() { exitMouse(); super.onDestroy(); }
+  @Override public boolean onUnbind(Intent i) { connected = false; exitMouse(); return super.onUnbind(i); }
+  @Override public void onDestroy() { connected = false; exitMouse(); super.onDestroy(); }
 
   void open(String tab) {
     try {
@@ -55,7 +57,7 @@ public class HomeKeyService extends AccessibilityService {
     boolean cursorKey = k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN ||
       k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT ||
       k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER;
-    if (!(mouse && cursorKey) && RemoteActions.canHandle(a)) {
+    if (!(mouse && cursorKey) && RemoteActions.canHandle(this, a)) {
       if (up && !e.isCanceled()) try { RemoteActions.run(this, a); } catch (RuntimeException t) {}
       return true;
     }
@@ -122,10 +124,19 @@ public class HomeKeyService extends AccessibilityService {
     } catch (Throwable t) {}
   }
 
+  /** Parses each colon-separated entry as a component, so short and long forms compare equal. */
+  static boolean listed(String setting, ComponentName me) {
+    if (setting == null || me == null) return false;
+    for (String entry : setting.split(":")) {
+      ComponentName cn = ComponentName.unflattenFromString(entry.trim());
+      if (me.equals(cn)) return true;
+    }
+    return false;
+  }
   static boolean enabled(Context c) {
+    if (connected) return true;
     try {
-      String s = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-      return s != null && s.contains(new ComponentName(c, HomeKeyService.class).flattenToString());
+      return listed(Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES), new ComponentName(c, HomeKeyService.class));
     } catch (Throwable t) { return false; }
   }
 }

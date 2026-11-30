@@ -16,6 +16,9 @@
 <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
 <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>
 <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
+<uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES"/>
+<permission android:name="com.android.cts.kitsunebihome.permission.REMOTE_CONTROL" android:protectionLevel="signature"/>
+<uses-permission android:name="com.android.cts.kitsunebihome.permission.REMOTE_CONTROL"/>
 <uses-feature android:name="android.software.leanback" android:required="false"/>
 <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
 <application android:extractNativeLibs="false" android:label="KitsunebiHome" android:theme="@style/T" android:supportsRtl="true" android:usesCleartextTraffic="true">
