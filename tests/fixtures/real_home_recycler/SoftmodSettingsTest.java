@@ -27,6 +27,61 @@ public class SoftmodSettingsTest {
   static int idx(String token){ for(int i=0;i<SoftmodSettings.ICONS.length;i++) if(SoftmodSettings.ICONS[i][1].equals(token)) return i; throw new AssertionError(token); }
   String list(){ return f.m.get("secure/icon_blacklist"); }
 
+  @Test public void samsungCarrierGateAndPermissionMakeNoWrites(){
+    assertTrue(SoftmodSettings.samsung("SAMSUNG"));
+    assertFalse(SoftmodSettings.samsung(null));
+    assertFalse(SoftmodSettings.setCarrier(app,f,true,"google",true));
+    assertFalse(SoftmodSettings.setCarrier(app,f,false,"samsung",true));
+    assertEquals(0,f.writes);
+    assertFalse(SoftmodSettings.prefs(app).contains(SoftmodSettings.K_CARRIER_ADDED));
+  }
+  @Test public void carrierHidesAllThreeActualSlotsAndRestoresOnlyOwnAdditions(){
+    String original="vendor_x,slimindicator_lock_carrier,wifi";
+    f.m.put("secure/icon_blacklist",original);
+    assertTrue(SoftmodSettings.setCarrier(app,f,true,"samsung",true));
+    assertEquals(original+",slimindicator_home_carrier,slimindicator_panel_carrier",list());
+    assertTrue(SoftmodSettings.setCarrier(app,f,true,"samsung",true)); // does not recapture masked state
+    assertEquals(5,SoftmodSettings.tokens(list()).size());
+    f.m.put("secure/icon_blacklist",list()+",other_tool");
+    assertTrue(SoftmodSettings.setCarrier(app,f,true,"samsung",false));
+    assertEquals(original+",other_tool",list());
+    assertFalse(SoftmodSettings.prefs(app).contains(SoftmodSettings.K_CARRIER_ADDED));
+    assertEquals(1,f.m.size()); // no guessed Secure/System keys or logo-setting writes
+  }
+  @Test public void carrierBootReappliesOnlySamsungAndNeverAfterRestore(){
+    f.m.put("secure/icon_blacklist","wifi");
+    assertTrue(SoftmodSettings.setCarrier(app,f,true,"samsung",true));
+    f.m.put("secure/icon_blacklist","vendor_after_boot");
+    SoftmodSettings.applySaved(app,f,true,28,"google");
+    assertEquals("vendor_after_boot",list());
+    SoftmodSettings.applySaved(app,f,true,28,"samsung");
+    for(String token:SoftmodSettings.CARRIER_TOKENS) assertTrue(SoftmodSettings.tokens(list()).contains(token));
+    assertTrue(list().startsWith("vendor_after_boot,"));
+    int n=f.writes;
+    SoftmodSettings.applySaved(app,f,true,28,"samsung"); assertEquals(n,f.writes);
+    assertTrue(SoftmodSettings.setCarrier(app,f,true,"samsung",false));
+    assertEquals("vendor_after_boot",list());
+    SoftmodSettings.applySaved(app,f,true,28,"samsung");
+    assertEquals("vendor_after_boot",list());
+  }
+  @Test public void carrierFailureNeverEnablesBootPolicy(){
+    f.m.put("secure/icon_blacklist","wifi");f.refuse=true;
+    assertFalse(SoftmodSettings.setCarrier(app,f,true,"samsung",true));
+    assertFalse(SoftmodSettings.prefs(app).getBoolean(SoftmodSettings.K_CARRIER_HIDE,false));
+    f.refuse=false; int n=f.writes;
+    SoftmodSettings.applySaved(app,f,true,28,"samsung"); assertEquals(n,f.writes);
+    f.throwRead=true;
+    assertFalse(SoftmodSettings.setCarrier(app,f,true,"samsung",true));
+    assertEquals(n,f.writes);
+  }
+  @Test public void carrierBootPermissionAndNoSavedPolicyWriteNothing(){
+    f.m.put("secure/icon_blacklist","wifi");
+    SoftmodSettings.applySaved(app,f,true,28,"samsung");assertEquals(0,f.writes);
+    assertTrue(SoftmodSettings.setCarrier(app,f,true,"samsung",true));
+    f.m.put("secure/icon_blacklist","wifi");int n=f.writes;
+    SoftmodSettings.applySaved(app,f,false,28,"samsung");assertEquals(n,f.writes);
+  }
+
   @Test public void hideKeepsUnknownTokensAndOrder(){
     f.m.put("secure/icon_blacklist","vendor_x,wifi,other_tool");
     assertTrue(SoftmodSettings.setIcon(app,f,true,idx("bluetooth"),true));

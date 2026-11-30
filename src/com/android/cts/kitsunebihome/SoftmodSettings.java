@@ -23,6 +23,10 @@ final class SoftmodSettings {
   static final String K_OWN_HIDE = "iconOwnHide", K_OWN_SHOW = "iconOwnShow";
   static final String K_ADB_KEEP = "adbKeep", K_ADB_USB = "adbUsbDesired", K_ADB_WIFI = "adbWifiDesired";
   static final String ICON_LIST = "icon_blacklist";
+  static final String K_CARRIER_HIDE = "carrierHide", K_CARRIER_ADDED = "carrierAdded";
+  // Samsung's actual SlimIndicator consumers, not invented status-bar icon slots.
+  static final String[] CARRIER_TOKENS = {"slimindicator_home_carrier", "slimindicator_lock_carrier", "slimindicator_panel_carrier"};
+  static boolean samsung(String manufacturer) { return "samsung".equalsIgnoreCase(manufacturer); }
 
   /** label, canonical token, extra known aliases (used only when actually present in the current list). */
   static final String[][] ICONS = {
@@ -127,6 +131,48 @@ final class SoftmodSettings {
     } catch (RuntimeException e) { return false; }
   }
 
+  // ---------- Samsung carrier labels ----------
+
+  static String carrierList(String current, boolean hide, Set<String> added) {
+    List<String> t = tokens(current);
+    for (String token : CARRIER_TOKENS) {
+      if (hide && !t.contains(token)) t.add(token);
+      if (!hide && added.contains(token)) while (t.remove(token)) { }
+    }
+    return join(t);
+  }
+
+  /** Restore removes only tokens we added, not tokens already owned by QuickStar/other tools.
+   * Device UI support is NOT established by Settings read-back. No system key is changed. */
+  static boolean setCarrier(Context c, Store s, boolean permitted, String manufacturer, boolean hide) {
+    if (!permitted || !samsung(manufacturer)) return false;
+    SharedPreferences p = prefs(c);
+    String before = null; boolean wrote = false;
+    try {
+      before = s.get("secure", ICON_LIST);
+      Set<String> added = set(p, K_CARRIER_ADDED);
+      if (hide && !p.contains(K_CARRIER_ADDED)) {
+        List<String> existing = tokens(before);
+        for (String token : CARRIER_TOKENS) if (!existing.contains(token)) added.add(token);
+        // Save the restore mask before the Settings write. A failed attempt never enables boot policy.
+        if (!p.edit().putString(K_CARRIER_ADDED, join(new ArrayList<String>(added))).commit()) return false;
+      }
+      String next = carrierList(before, hide, added);
+      wrote = s.put("secure", ICON_LIST, next);
+      if (!wrote || !next.equals(s.get("secure", ICON_LIST))) {
+        if (wrote) s.put("secure", ICON_LIST, before);
+        return false;
+      }
+      SharedPreferences.Editor e = p.edit().putBoolean(K_CARRIER_HIDE, hide);
+      if (!hide) e.remove(K_CARRIER_ADDED);
+      if (e.commit()) return true;
+      s.put("secure", ICON_LIST, before);
+    } catch (RuntimeException e) {
+      if (wrote) try { s.put("secure", ICON_LIST, before); } catch (RuntimeException ignored) { }
+    }
+    return false;
+  }
+
   // ---------- clock seconds and battery percent ----------
 
   /** Returns 1, 0, or -1 when unreadable. */
@@ -176,12 +222,20 @@ final class SoftmodSettings {
   }
 
   static void applySaved(Context c, Store s, boolean permitted, int sdk) {
+    applySaved(c, s, permitted, sdk, Build.MANUFACTURER);
+  }
+  static void applySaved(Context c, Store s, boolean permitted, int sdk, String manufacturer) {
     if (!permitted) return;
     try {
       SharedPreferences p = prefs(c);
       if (p.contains(K_OWN_HIDE) || p.contains(K_OWN_SHOW)) {
         String cur = s.get("secure", ICON_LIST);
         String next = merged(cur, set(p, K_OWN_HIDE), set(p, K_OWN_SHOW));
+        if (!next.equals(cur == null ? "" : cur)) s.put("secure", ICON_LIST, next);
+      }
+      if (samsung(manufacturer) && p.getBoolean(K_CARRIER_HIDE, false)) {
+        String cur = s.get("secure", ICON_LIST);
+        String next = carrierList(cur, true, set(p, K_CARRIER_ADDED));
         if (!next.equals(cur == null ? "" : cur)) s.put("secure", ICON_LIST, next);
       }
       if (p.getBoolean(K_ADB_KEEP, false)) {
@@ -276,6 +330,19 @@ final class SoftmodSettings {
       }});
     }
     note(a, b, "Your choices are saved and reapplied after boot in case the system resets the list. Other entries in the list are left alone.");
+
+    if (samsung(Build.MANUFACTURER)) {
+      heading(a, b, "SAMSUNG CARRIER LABELS");
+      final Switch carrier = check(a, b, "Hide carrier label", prefs(a).getBoolean(K_CARRIER_HIDE, false));
+      carrier.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton v, boolean on) {
+        if (!ok(a, d)) return;
+        if (!setCarrier(a, s, true, Build.MANUFACTURER, on)) {
+          v.setOnCheckedChangeListener(null); v.setChecked(!on); v.setOnCheckedChangeListener(this);
+          Toast.makeText(a, "Not applied", Toast.LENGTH_SHORT).show();
+        }
+      }});
+      note(a, b, "Home, lock screen and panel on supported Samsung One UI. Requires QuickStar enabled and connected. Saved settings do not prove the labels are hidden. Turning off restores only our added entries.");
+    }
 
     heading(a, b, "STATUS BAR EXTRAS");
     addInt(a, d, s, b, "Show seconds on clock", "secure", "clock_seconds");
