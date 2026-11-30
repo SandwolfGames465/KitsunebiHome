@@ -29,6 +29,73 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   boolean live, active, destroyed, ready, pendingTune = true, software, userPaused, fixedTV, retrying, error;
   int videoWidth, videoHeight; double videoRatio;
   LiveBufferPolicy liveBuffer;
+  LiveBufferStore bufStore; LiveBufferBuildUp buildUp; TuneInHold hold;
+  boolean holdActive; long tuneStart, lastSave; float lastRate = 1f; long playBytes0 = -1, playTime0;
+  LiveNetworkMonitor netMonitor; NetworkLossOverlay netOverlay; boolean netDown;
+  static final long TUNE_DEADLINE_MS = 15000;
+  int initialCache() { return Math.min((int) TUNE_DEADLINE_MS, liveBuffer.cacheMs); }
+  void resetBufferState() {
+    long now = SystemClock.elapsedRealtime();
+    tuneStart = now; holdActive = false; hold = null; buildUp = null; lastRate = 1f; playBytes0 = -1; lastSave = now;
+  }
+  /** Sample VLC byte counters, or -1 when unavailable. Widened unsigned. */
+  long readStat(boolean demux) {
+    if (mp == null || destroyed || mp.isReleased()) return -1;
+    IMedia media = null;
+    try {
+      media = mp.getMedia(); IMedia.Stats s = media == null ? null : media.getStats();
+      return s == null ? -1 : LiveBufferBuildUp.unsigned(demux ? s.demuxReadBytes : s.readBytes);
+    } catch (RuntimeException e) { return -1; } finally { if (media != null) media.release(); }
+  }
+  float videoFps() {
+    IMedia media = null;
+    try {
+      media = mp.getMedia();
+      for (int i = 0; media != null && i < media.getTrackCount(); i++) {
+        IMedia.Track t = media.getTrack(i);
+        if (t instanceof IMedia.VideoTrack) { IMedia.VideoTrack v = (IMedia.VideoTrack) t; if (v.frameRateDen > 0) return (float) v.frameRateNum / v.frameRateDen; }
+      }
+    } catch (RuntimeException e) { } finally { if (media != null) media.release(); }
+    return 0f;
+  }
+  double streamBps() {
+    LiveBufferStore.Entry e = bufStore == null || channels == null ? null : bufStore.channel(channels[index].slot, channels[index].id, channels[index].tvgId);
+    return e == null ? 0 : e.streamBps;
+  }
+  void beginHold() {
+    if (!live || holdActive || hold != null || mp == null) return;
+    int target = liveBuffer.cacheMs; if (target <= initialCache() + 1000) return;
+    hold = new TuneInHold(SystemClock.elapsedRealtime(), target, streamBps());
+    holdActive = true; try { mp.pause(); } catch (RuntimeException e) { holdActive = false; }
+  }
+  void endHold(long now) {
+    if (!holdActive) return;
+    holdActive = false;
+    if (hold != null && hold.throughput(now) > 0 && channels != null) bufStore.saveServer(channels[index].url, hold.throughput(now));
+    try { if (mp != null && !userPaused && ready) mp.play(); } catch (RuntimeException e) { }
+  }
+  /** One-second live buffer tick. */
+  void bufferTick() {
+    if (!live || mp == null || destroyed || pendingTune || error || netDown) return;
+    long now = SystemClock.elapsedRealtime();
+    if (holdActive) {
+      hold.sample(now, Math.max(0, readStat(false)));
+      if (hold.release(now) || now - tuneStart >= TUNE_DEADLINE_MS) endHold(now);
+      return;
+    }
+    checkFrame();
+    if (!hasDisplayedFrame) return;
+    if (buildUp == null) { buildUp = new LiveBufferBuildUp(videoFps(), initialCache(), liveBuffer.cacheMs); }
+    long bytes = readStat(true);
+    if (playBytes0 < 0 && bytes >= 0) { playBytes0 = bytes; playTime0 = mp.getTime(); }
+    float want = buildUp.tick(now, mp.getTime(), mp.getRate(), Math.max(0, bytes), mp.isPlaying() && !userPaused);
+    if (want != lastRate) { try { mp.setRate(want); lastRate = want; } catch (RuntimeException e) { } }
+    if (now - lastSave >= 30000 && playBytes0 >= 0 && bytes > playBytes0 && mp.getTime() - playTime0 > 10000) {
+      lastSave = now;
+      bufStore.saveChannel(channels[index].slot, channels[index].id, channels[index].tvgId, liveBuffer.bumped ? liveBuffer.cacheMs : 0,
+          (bytes - playBytes0) * 1000.0 / (mp.getTime() - playTime0));
+    }
+  }
   final AcquisitionProgress acq = new AcquisitionProgress();
   StreamFormat streamFormat = new StreamFormat();
   String digits = "", playbackStatus = "Tuning...", playlistWarning = "", lastFailure = "", diagnosticText = "";
@@ -63,6 +130,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   /** All live end/failure routing goes through LiveFailurePolicy. */
   void liveEvent(int event, String reason) {
     checkFrame();
+    if (netDown) return;
     int action = failures.decide(event, live, pendingTune, error, userPaused);
     Log.w(TAG, "Live event " + event + " reason=" + reason + " action=" + action);
     if (action == LiveFailurePolicy.IGNORE) return;
@@ -77,6 +145,13 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     terminalReason = reason; Log.e(TAG, "Terminal failure. " + reason);
     h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck);
     setStatus("Error: " + reason, true); showInfo();
+  }
+  void onNetwork(NetworkLossPolicy.Action a) {
+    if (destroyed || netOverlay == null) return;
+    boolean wasDown = netDown; netDown = a.state != NetworkLossPolicy.ONLINE;
+    netOverlay.render(a);
+    if (netDown && !wasDown) { holdActive = false; if (buildUp != null) buildUp.reset(SystemClock.elapsedRealtime()); try { if (mp != null) { mp.setRate(1f); lastRate = 1f; } } catch (RuntimeException e) { } }
+    if (a.retune && active) { failures.reset(); liveBuffer.restarting(); pendingTune = true; hasDisplayedFrame = false; countdownStarted = false; acq.reset(SystemClock.elapsedRealtime(), SystemClock.elapsedRealtime()); startMedia(); }
   }
   void autoRetune() {
     if (destroyed || !active) return;
@@ -95,6 +170,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   final Runnable tick = new Runnable() { public void run() {
     if (!active || destroyed) return;
     if (banner.view.getVisibility() == View.VISIBLE) updateBanner(); else updateFormatBadge();
+    bufferTick();
     h.postDelayed(this, 1000);
   }};
   static final long FORMAT_POLL_MS = 5000;
@@ -159,10 +235,15 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       index = Math.max(0, Math.min(state.getInt("channel_index", index), uris.length - 1));
       previous = state.getInt("previous_index", -1);
     }
-    liveBuffer = new LiveBufferPolicy(LivePlaybackSettings.cache(this));
+    liveBuffer = new LiveBufferPolicy(LivePlaybackSettings.cache(this)); bufStore = new LiveBufferStore(this);
     root = new FrameLayout(this); root.setBackgroundColor(0xff000000); root.setFitsSystemWindows(true);
     video = new SurfaceView(this); root.addView(video, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
     if (live) cornerClock = new LiveClock(this, root);
+    if (live) {
+      netOverlay = new NetworkLossOverlay(this); root.addView(netOverlay.getView(), new FrameLayout.LayoutParams(-1, -1));
+      netOverlay.setOnRetry(new Runnable() { public void run() { if (netMonitor != null) netMonitor.retry(); }});
+      netMonitor = new LiveNetworkMonitor(this, h, new LiveNetworkMonitor.Listener() { public void onState(NetworkLossPolicy.Action a) { onNetwork(a); } });
+    }
     banner = new PlayerBanner(this, root); root.setOnClickListener(new View.OnClickListener() {
       public void onClick(View v) { if (live) showInfo(); else toggle(); }
     });
@@ -195,6 +276,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (cornerClock != null) cornerClock.refresh();
     if (mp == null) return;
     attachOutput(); inspectVideoTrack(); h.removeCallbacks(tick); h.post(tick);
+    if (netMonitor != null) netMonitor.start();
     h.removeCallbacks(formatPoll); h.postDelayed(formatPoll, FORMAT_POLL_MS);
   }
   void attachOutput() {
@@ -224,7 +306,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     final int token = ++generation; retrying = true;
     streamFormat = new StreamFormat(); h.removeCallbacks(hideFormat); hideFormat.run();
     if (banner != null) { banner.setLive(live); banner.setFormat(streamFormat.video(), ""); }
-    if (live) { liveBuffer.restarting(); acq.reset(SystemClock.elapsedRealtime(), SystemClock.elapsedRealtime()); }
+    if (live) { resetBufferState(); liveBuffer.restarting(); acq.reset(SystemClock.elapsedRealtime(), SystemClock.elapsedRealtime()); }
     h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck);
     try {
       mp.setEventListener(null); mp.stop(); closeDescriptor(); PlayerLog.clear();
@@ -250,7 +332,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
           if (!live || !option.getKey().equals("network-caching"))
             media.addOption(":" + option.getKey() + (option.getValue().isEmpty() ? "" : "=" + option.getValue()));
         // User-selected Live TV cache wins over any playlist default.
-        if (live) media.addOption(":network-caching=" + liveBuffer.cacheMs);
+        if (live) media.addOption(":network-caching=" + initialCache());
         else if (!request.options.containsKey("network-caching")) media.addOption(":network-caching=1500");
         mp.setMedia(media);
       } finally { media.release(); }
@@ -271,7 +353,10 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     h.removeCallbacks(commitDigits); h.removeCallbacks(leave); backAt = 0; digits = "";
     if (target != index) { previous = index; index = target; }
     software = false; userPaused = false; error = false; hasDisplayedFrame = false; countdownStarted = false; terminalReason = ""; failures.reset();
-    if (live) liveBuffer = new LiveBufferPolicy(LivePlaybackSettings.cache(this));
+    if (live) {
+      LiveBufferStore.Entry known = bufStore.channel(channels[index].slot, channels[index].id, channels[index].tvgId);
+      liveBuffer = new LiveBufferPolicy(LivePlaybackSettings.cache(this), known == null ? 0 : known.targetMs);
+    }
     lastFailure = ""; playlistWarning = ""; diagnosticText = "";
     videoWidth = videoHeight = 0; videoRatio = 0; pendingTune = true;
     setStatus("Tuning...", false); showInfo();
@@ -324,15 +409,18 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       case MediaPlayer.Event.Opening: setStatus("Tuning..." + (software ? " (software decoder)" : ""), false); break;
       case MediaPlayer.Event.Buffering:
         int percent = Math.max(0,Math.min(100,Math.round(e.getBuffering())));
-        if (live && !userPaused && liveBuffer.buffering(percent,SystemClock.elapsedRealtime())) { bumpLiveCache(); break; }
-        if (live) { checkFrame(); percent = acq.update(SystemClock.elapsedRealtime(), percent, hasDisplayedFrame && !userPaused && mp.isPlaying()); }
+        if (live && !userPaused && !holdActive && !netDown && hasDisplayedFrame && liveBuffer.buffering(percent,SystemClock.elapsedRealtime())) {
+          bufStore.saveChannel(channels[index].slot, channels[index].id, channels[index].tvgId, liveBuffer.cacheMs, 0);
+          buildUp = new LiveBufferBuildUp(videoFps(), initialCache(), liveBuffer.cacheMs);
+        }
+        if (live) { checkFrame(); percent = acq.update(SystemClock.elapsedRealtime(), percent, hasDisplayedFrame && !holdActive && !userPaused && mp.isPlaying()); }
         setStatus(PlayerRetry.bufferingText(live, percent, liveBuffer == null ? 0 : liveBuffer.cacheMs, software), false);
         if (percent >= 100 && mp.isPlaying()) setStatus("Playing" + (software ? " (software decoder)" : ""), false);
         break;
       case MediaPlayer.Event.Playing:
         setStatus("Playing" + (software ? " (software decoder)" : ""), false); if (!(live && countdownStarted)) showInfo();
         h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck); h.postDelayed(frameCheck, 12000);
-        inspectVideoTrack(); inspectAudioTrack(); break;
+        inspectVideoTrack(); inspectAudioTrack(); if (live && !hasDisplayedFrame) beginHold(); break;
       case MediaPlayer.Event.Paused: if (userPaused) setStatus("Paused", false); break;
       case MediaPlayer.Event.Vout: case MediaPlayer.Event.ESSelected: case MediaPlayer.Event.ESAdded:
         inspectVideoTrack(); inspectAudioTrack(); break;
@@ -642,6 +730,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
   @Override protected void onStop() {
     if (current == this && !isChangingConfigurations()) { hardExit(); return; }
+    if (netMonitor != null) netMonitor.dispose();
     active = false; h.removeCallbacksAndMessages(null); hideFormat.run(); digits = ""; backAt = 0;
     ready = false;
     if (!fixedTV && getRequestedOrientation() != initialOrientation) setRequestedOrientation(initialOrientation);
