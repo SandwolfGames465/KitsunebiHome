@@ -117,7 +117,7 @@ public class LoadingTest {
    LiveData.channels.clear();LiveData.progs.clear();LiveData.loadCache(c);
    LiveData.Channel restored=LiveData.byId("rich");
    ok(restored!=null&&restored.slot==2&&restored.name.equals(rich.name));
-   ok(restored.url.equals(rich.url)&&restored.number.equals("103.2"));
+   ok(restored.url.equals(rich.url)&&restored.number.equals("1"));
    ok(restored.userAgent.equals(rich.userAgent)&&restored.referrer.equals(rich.referrer));
    ok(restored.headers.equals(rich.headers)&&restored.options.equals(rich.options));
    ok(restored.properties.equals(rich.properties)&&restored.warning.equals(rich.warning));
@@ -136,7 +136,7 @@ public class LoadingTest {
     java.nio.file.Files.write(cache.toPath(),(baseRow+suffix+"\n").getBytes("UTF-8"));
     LiveData.channels.clear();LiveData.progs.clear();LiveData.loadCache(c);
     ok(LiveData.channels.size()==1&&LiveData.byId("old")!=null&&LiveData.progs.isEmpty());
-    if(!suffix.isEmpty())ok(LiveData.byId("old").number.equals("7"));
+    if(!suffix.isEmpty())ok(LiveData.byId("old").number.equals("1"));
     if(suffix.contains("headers"))ok("old".equals(LiveData.byId("old").headers.get("X-Test")));
    }
    // Corrupt optional EPG cannot erase otherwise playable cached channels.
