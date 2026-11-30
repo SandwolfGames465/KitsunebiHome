@@ -245,21 +245,24 @@ class LiveGuide {
   static View grid(final MainActivity a, final Runnable[] redraw, final List<LiveData.Channel> chs) {
     final Set<String> fav = LiveData.favs(a);
     final float ppm = a.dp(PPM_DP_X10) / 10f; final int rowH = a.dp(64), chW = a.dp(a.land ? 170 : 130);
-    long now = System.currentTimeMillis(); final long t0 = now - (now % (30 * 60000L));
+    long now = System.currentTimeMillis(); final long t0 = GuideTimeline.floorSlot(now);
     final GuidePager vs = new GuidePager(a, rowH + 2); a.guidePager = vs; LinearLayout both = new LinearLayout(a); vs.addView(both);
     LinearLayout names = new LinearLayout(a); names.setOrientation(LinearLayout.VERTICAL); both.addView(names, new LinearLayout.LayoutParams(chW, -2));
     final HorizontalScrollView hs = new HorizontalScrollView(a); vs.setTag(hs); both.addView(hs, new LinearLayout.LayoutParams(0, -2, 1));
-    LinearLayout rows = new LinearLayout(a); rows.setOrientation(LinearLayout.VERTICAL); hs.addView(rows);
+    LinearLayout rows = new LinearLayout(a); rows.setOrientation(LinearLayout.VERTICAL);
+    final FrameLayout gridFrame = new FrameLayout(a); gridFrame.addView(rows, new FrameLayout.LayoutParams(-2, -2)); hs.addView(gridFrame, new FrameLayout.LayoutParams(-2, -2));
+    final List<LinearLayout> chCells = new ArrayList<LinearLayout>();
+    final int[] lastColors = new int[chs.size()];
     // header
     TextView corner = new TextView(a); corner.setTextColor(0xffffffff); corner.setText("Channels"); corner.setGravity(Gravity.CENTER_VERTICAL); corner.setPadding(a.dp(8), 0, 0, 0); names.addView(corner, new LinearLayout.LayoutParams(-1, a.dp(32)));
     LinearLayout th = new LinearLayout(a); SimpleDateFormat f = new SimpleDateFormat("h:mm a", Locale.US);
-    for (int i = 0; i < HOURS * 2; i++) { TextView t = new TextView(a); t.setTextColor(0xff222222); t.setText(f.format(new Date(t0 + i * 30 * 60000L))); t.setPadding(a.dp(6), 0, 0, 0); t.setGravity(Gravity.CENTER_VERTICAL); t.setBackgroundColor(i % 2 == 0 ? 0xffeeeeee : 0xffe2e2e2); th.addView(t, new LinearLayout.LayoutParams(Math.round(30 * ppm), a.dp(32))); }
+    for (int i = 0; i < HOURS * 2; i++) { TextView t = new TextView(a); t.setTextColor(0xff222222); t.setText(f.format(new Date(t0 + i * 30 * 60000L))); t.setPadding(a.dp(6), 0, 0, 0); t.setGravity(Gravity.CENTER_VERTICAL); t.setBackgroundColor(i % 2 == 0 ? 0xffeeeeee : 0xffe2e2e2); th.addView(t, new LinearLayout.LayoutParams(GuideTimeline.slotWidth(ppm), a.dp(32))); }
     rows.addView(th);
     final String[] uris = new String[chs.size()], titles = new String[chs.size()], subs = new String[chs.size()], ids = new String[chs.size()];
     for (int i = 0; i < chs.size(); i++) { ids[i] = chs.get(i).id; uris[i] = chs.get(i).url; titles[i] = chs.get(i).name; subs[i] = LiveData.nowNextText(chs.get(i).id); }
     for (int i = 0; i < chs.size(); i++) {
       final int ix = i; final LiveData.Channel ch = chs.get(i);
-      LinearLayout cc = new LinearLayout(a); cc.setGravity(Gravity.CENTER_VERTICAL); cc.setPadding(a.dp(4), 0, a.dp(4), 0); cc.setFocusable(true); cc.setClickable(true); cc.setBackground(a.focusBg(0xff0B2A5B));
+      LinearLayout cc = new LinearLayout(a); cc.setGravity(Gravity.CENTER_VERTICAL); cc.setPadding(a.dp(4), 0, a.dp(4), 0); cc.setFocusable(true); cc.setClickable(true); lastColors[i] = healthColor(a, ch); cc.setBackground(a.focusBg(lastColors[i])); chCells.add(cc);
       ImageView iv = new ImageView(a); cc.addView(iv, new LinearLayout.LayoutParams(a.dp(36), a.dp(36))); loadLogo(a, ch.logo, iv);
       TextView nm = new TextView(a); nm.setText((fav.contains(ch.id) ? "\u2605 " : "") + ch.name); nm.setTextColor(0xffffffff); nm.setMaxLines(2); nm.setEllipsize(TextUtils.TruncateAt.END); nm.setTextSize(a.land ? 15 : 12); nm.setPadding(a.dp(4), 0, 0, 0); cc.addView(nm);
       View.OnClickListener play = new View.OnClickListener() { public void onClick(View v) { Intent in = new Intent(a, PlayerActivity.class); in.putExtra("uris", uris); in.putExtra("channel_ids", ids); in.putExtra("titles", titles); in.putExtra("subs", subs); in.putExtra("index", ix); in.putExtra("live", true); a.startActivity(in); }};
@@ -283,7 +286,25 @@ class LiveGuide {
       vs.programmeRows.add(row);
       row.setGravity(Gravity.CENTER_VERTICAL); rows.addView(row, new LinearLayout.LayoutParams(-2, rowH + 2));
     }
+    final int hdr = a.dp(32), lineW = Math.max(2, a.dp(2));
+    final Runnable minute = new Runnable() { public void run() {
+      for (int i = 0; i < chCells.size(); i++) {
+        int c = healthColor(a, chs.get(i));
+        if (c != lastColors[i]) { lastColors[i] = c; chCells.get(i).setBackground(a.focusBg(c)); }
+      }
+    }};
+    GuideNowLine line = new GuideNowLine(a, t0, ppm, HOURS, lineW, minute);
+    FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(lineW, -1); llp.topMargin = hdr;
+    gridFrame.addView(line, llp);
     return vs;
+  }
+
+  /** Persisted reliability tint via ChannelHealth when present, else the base blue. */
+  static int healthColor(Context c, LiveData.Channel ch) {
+    try {
+      Class<?> k = Class.forName("com.android.cts.kitsunebihome.ChannelHealth");
+      return (Integer) k.getMethod("color", Context.class, LiveData.Channel.class).invoke(null, c, ch);
+    } catch (Throwable absent) { return 0xff0B2A5B; }
   }
 
   static View cell(MainActivity a, String title, float w, int h, View.OnClickListener c, View.OnLongClickListener l, boolean now) {
