@@ -106,16 +106,34 @@ public class PlayerTouchButtonsRobolectricTest {
     LiveData.channels.clear(); LiveData.progs.clear();
     java.util.List<LiveData.Channel> whole = new java.util.ArrayList<LiveData.Channel>();
     String[] ids = {"q", "a", "z", "m", "c"};
-    for (int k = 0; k < ids.length; k++) whole.add(chan(ids[k], "http://example.invalid/" + ids[k], "", k));
+    // Cache rows belong to configured playlists, not one invented slot per channel.
+    for (int slot = 0; slot < LiveData.SLOTS; slot++)
+      LiveData.setSlot(app, slot, "http://example.invalid/playlist" + slot + ".m3u", "");
+    for (int k = 0; k < ids.length; k++) {
+      int slot = k % LiveData.SLOTS;
+      LiveData.Channel ch = chan(ids[k], "http://example.invalid/" + ids[k], "", slot);
+      ch.playlistSource = LiveData.sourceKey(LiveData.m3u(app, slot));
+      ch.guideConfiguration = LiveData.sourceKey(LiveData.epg(app, slot));
+      whole.add(ch);
+    }
     LiveData.assignNumbers(app, whole);
     LiveData.channels.addAll(whole);
     java.util.Map<String, String> want = new java.util.HashMap<String, String>();
     for (LiveData.Channel c : whole) want.put(c.id, c.number);
     LiveData.saveCache(app);
+    assertTrue("real cache snapshot written", new java.io.File(app.getFilesDir(), "live_cache.tsv").length() > 0);
     LiveData.channels.clear(); LiveData.progs.clear(); LiveData.ready = false; LiveData.loading = false;
     LiveData.loadCache(app);
     assertEquals(5, LiveData.channels.size());
-    for (LiveData.Channel c : LiveData.channels) assertEquals(want.get(c.id), c.number);
+    java.util.Set<String> restoredIds = new java.util.HashSet<String>();
+    for (LiveData.Channel c : LiveData.channels) {
+      restoredIds.add(c.id);
+      assertEquals(want.get(c.id), c.number);
+      assertTrue("restored row has a real configured slot", c.slot >= 0 && c.slot < LiveData.SLOTS);
+      assertEquals(LiveData.sourceKey(LiveData.m3u(app, c.slot)), c.playlistSource);
+      assertEquals(LiveData.sourceKey(LiveData.epg(app, c.slot)), c.guideConfiguration);
+    }
+    assertEquals("whole playlist survived the cache boundary", want.keySet(), restoredIds);
     String excluded = want.get("m");
     Intent i = new Intent(app, TestPlayer.class).putExtra("live", true).putExtra("uris", new String[] {"http://example.invalid/z", "http://example.invalid/a"}).putExtra("titles", new String[] {"Ch z", "Ch a"}).putExtra("channel_ids", new String[] {"z", "a"}).putExtra("index", 0);
     ctl = Robolectric.buildActivity(TestPlayer.class, i).create().start().resume().visible(); a = ctl.get();

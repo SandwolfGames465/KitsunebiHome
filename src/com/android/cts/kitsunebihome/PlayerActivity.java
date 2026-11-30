@@ -23,6 +23,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   final Handler h = new Handler(Looper.getMainLooper());
   LibVLC vlc; MediaPlayer mp; ParcelFileDescriptor pfd;
   FrameLayout root; SurfaceView video; PlayerSurfaces surfaces; PlayerBanner banner;
+  PlayerTransport transport;
   LiveClock cornerClock;
   FrameLayout top; boolean ccKeyHeld; CaptionController captions; PlayerMenu menu; View blackout; boolean blank, touchSwallow;
   final RemoteLearning.KeyTail blankTail = new RemoteLearning.KeyTail();
@@ -223,6 +224,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     int action = PlayerRetry.bannerAction(error, live, hasDisplayedFrame, pendingTune, playbackStatus, countdownStarted);
     if (action == PlayerRetry.BANNER_HOLD) { if (active) h.postDelayed(this, 500); return; }
     if (action == PlayerRetry.BANNER_START_COUNTDOWN) { countdownStarted = true; h.postDelayed(this, 4000); return; }
+    if (transport != null) transport.hide();
     banner.view.setVisibility(View.GONE);
     syncFormatPopup();
   }};
@@ -290,6 +292,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (!active || destroyed) return;
     if (banner.view.getVisibility() == View.VISIBLE) updateBanner(); else updateFormatBadge();
     bufferTick();
+    if (transport != null && transport.view.getVisibility() == View.VISIBLE) transport.refresh();
     h.postDelayed(this, 1000);
   }};
   static final long FORMAT_POLL_MS = 5000;
@@ -365,6 +368,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       netOverlay.setOnRetry(new Runnable() { public void run() { if (netMonitor != null) netMonitor.retry(); }});
       netMonitor = new LiveNetworkMonitor(this, h, new LiveNetworkMonitor.Listener() { public void onState(NetworkLossPolicy.Action a) { onNetwork(a); } });
     }
+    if (!live) createTransport();
     captions = new CaptionController(CaptionSettings.store(this));
     captions.attach(capsPort());
     banner = new PlayerBanner(this, root); wireBannerButtons(); root.setOnClickListener(new View.OnClickListener() {
@@ -980,6 +984,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (banner == null) return;
     if (mp != null && !pendingTune) inspectAudioTrack();
     if (blank && blackout != null) blackout.bringToFront();
+    if (transport != null) transport.show();
     updateBanner(); banner.floatingFormat.setVisibility(View.GONE); banner.view.setVisibility(View.VISIBLE); h.removeCallbacks(hide);
     if (live) scheduleLiveBannerHide();
     else if (!error) h.postDelayed(hide, 4000);
@@ -988,6 +993,20 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   void syncTouchButtons() {
     if (banner == null) return;
     banner.setTouchButtons(live && "touch".equals(LastInput.kind(this)));
+  }
+  void createTransport() {
+    transport = new PlayerTransport(this, root, new PlayerTransport.Port() {
+      boolean usable() { return mp != null && !destroyed && !mp.isReleased() && !pendingTune && !error; }
+      public long position() { return usable() ? mp.getTime() : 0; }
+      public long duration() { return usable() ? mp.getLength() : 0; }
+      public boolean playing() { return usable() && mp.isPlaying(); }
+      public boolean seekable() { return usable() && mp.isSeekable(); }
+      public void seek(long ms) { if (seekable()) mp.setTime(ms); }
+      public void toggle() { PlayerActivity.this.toggle(); }
+      public void stop() { hardExit(); }
+      public void previous() { go(-1); }
+      public void next() { go(1); }
+    });
   }
   void wireBannerButtons() {
     banner.backBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { hardExit(); }});
@@ -1042,6 +1061,14 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       }
       return true;
     }
+    if (!live && transport != null && event.getAction() == KeyEvent.ACTION_DOWN) {
+      if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN && !transport.view.hasFocus()) {
+        showManualInfo(); transport.play.requestFocus(); return true;
+      }
+      if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP && transport.view.hasFocus()) {
+        transport.view.findFocus().clearFocus(); return true;
+      }
+    }
     if (RemoteActions.dispatch(this,event)) return true;
     return super.dispatchKeyEvent(event);
   }
@@ -1090,7 +1117,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       case KeyEvent.KEYCODE_MEDIA_PLAY: if (event.getRepeatCount() != 0) return true; if (error) { retryFailed(); } else if (mp != null) { { userPaused = false; if (ready) mp.play(); showManualInfo(); }} return true;
       case KeyEvent.KEYCODE_MEDIA_PAUSE: if (mp != null) { userPaused = true; mp.pause(); showManualInfo(); } return true;
       case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
-        if (!live && mp != null) mp.setTime(mp.getTime() + 10000); showManualInfo(); return true;
+        if (!live && mp != null) mp.setTime(PlayerTransport.clamp(mp.getTime() + 10000, mp.getLength())); showManualInfo(); return true;
       case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_MEDIA_REWIND:
         if (!live && mp != null) mp.setTime(Math.max(0, mp.getTime() - 10000)); showManualInfo(); return true;
       case KeyEvent.KEYCODE_CHANNEL_UP: case KeyEvent.KEYCODE_PAGE_UP: case KeyEvent.KEYCODE_MEDIA_NEXT: go(1); return true;
