@@ -138,6 +138,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     try {
       ArrayList<String> options = new ArrayList<String>();
       options.add("--network-caching=" + (live ? liveBuffer.cacheMs : 1500)); options.add("--audio-time-stretch");
+      AudioNormalization.addOptions(this, options);
       vlc = new LibVLC(this, options); vlc.setUserAgent("KitsunebiHome", "KitsunebiHome/0.2");
       PlayerLog.attach(vlc.getInstance());
       mp = new MediaPlayer(vlc); mp.getVLCVout().addCallback(this);
