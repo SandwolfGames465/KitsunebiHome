@@ -15,14 +15,13 @@ import org.robolectric.annotation.*;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.shadows.*;
 
-@RunWith(RobolectricTestRunner.class) @Config(sdk=28,manifest=Config.NONE,qualifiers="w360dp-h640dp-port-mdpi")
+@RunWith(RobolectricTestRunner.class) @Config(sdk=28,manifest=Config.NONE,qualifiers="sw360dp-w360dp-h640dp-port-mdpi")
 @LooperMode(LooperMode.Mode.PAUSED)
 public class IconGridColumnsRobolectricTest {
-  static int rv;
   MainActivity a; ActivityController<MainActivity> c;
   void start(boolean withApps){
     Context app=RuntimeEnvironment.getApplication();
-    app.getSharedPreferences("k",0).edit().clear().putBoolean("permOnboarded",true).putBoolean("hideDock",true).putString("homeApps",withApps?"x.app0,x.app1,x.app2":"").commit();
+    app.getSharedPreferences("k",0).edit().clear().putBoolean("permOnboarded",true).putBoolean("hideDock",false).putString("homeApps",withApps?"x.app0,x.app1,x.app2":"").commit();
     if(withApps){
       ShadowPackageManager sp=Shadows.shadowOf(app.getPackageManager());
       for(int i=0;i<20;i++){
@@ -39,26 +38,106 @@ public class IconGridColumnsRobolectricTest {
   /** Returns the column counts of every icon grid found in the view tree. */
   static void cols(View v,java.util.List<Integer> out){
     if(v instanceof GridView)try{java.lang.reflect.Field f=GridView.class.getDeclaredField("mRequestedNumColumns");f.setAccessible(true);out.add(f.getInt(v));}catch(Exception e){throw new AssertionError(e);}
-    if(v instanceof RecyclerView){rv++;RecyclerView.LayoutManager m=((RecyclerView)v).getLayoutManager();if(m instanceof GridLayoutManager)out.add(((GridLayoutManager)m).getSpanCount());}
+    if(v instanceof RecyclerView){RecyclerView.LayoutManager m=((RecyclerView)v).getLayoutManager();if(m instanceof GridLayoutManager)out.add(((GridLayoutManager)m).getSpanCount());}
     if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)cols(g.getChildAt(i),out);}
   }
-  java.util.List<Integer> page(View v){java.util.List<Integer> o=new java.util.ArrayList<Integer>();cols(v,o);return o;}
-  void check(int want,boolean withApps){
-    start(withApps);assertEquals(want,a.cols());
-    java.util.List<Integer> h=page(a.homePage()),p=page(a.appsPage(false)),g=page(a.appsPage(true));
-    if(withApps)assertFalse(h.isEmpty());assertFalse(p.isEmpty());assertFalse(g.isEmpty());
-    if(withApps){assertTrue(rv>=2);}
-    for(int n:h)assertEquals(want,n);for(int n:p)assertEquals(want,n);for(int n:g)assertEquals(want,n);
+  void currentGrid(int want,boolean required){
+    java.util.List<Integer> found=new java.util.ArrayList<Integer>();cols(a.page.view,found);
+    if(required)assertFalse(a.cur+" grid missing",found.isEmpty());
+    for(int n:found)assertEquals(a.cur+" columns",want,n);
   }
-  @Test public void portraitFiveEmpty(){check(5,false);}
-  @Test public void portraitFiveWithApps(){check(5,true);}
-  @Test @Config(qualifiers="w960dp-h540dp-land-xhdpi") public void landscapeEightEmpty(){check(8,false);}
-  @Test @Config(qualifiers="w960dp-h540dp-land-xhdpi") public void landscapeEightWithApps(){check(8,true);}
-  @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") public void wideTabletStillEight(){check(8,true);}
-  @Test public void dpadMovesByColumnCountPortrait(){
-    assertEquals(5,FocusPolicy.move(0,20,5,FocusPolicy.DOWN));assertEquals(0,FocusPolicy.move(5,20,5,FocusPolicy.UP));assertEquals(1,FocusPolicy.move(0,20,5,FocusPolicy.RIGHT));
+  void dock(int want){
+    assertEquals(want,a.dockCols());assertNotNull(a.dockRow1);assertNotNull(a.dockRow2);
+    assertEquals(want,a.dockRow1.getColumnCount());assertEquals(want,a.dockRow2.getColumnCount());
+    assertEquals(want,a.dockRow1.getChildCount());assertEquals(want,a.dockRow2.getChildCount());
   }
-  @Test public void dpadMovesByColumnCountLandscape(){
-    assertEquals(8,FocusPolicy.move(0,20,8,FocusPolicy.DOWN));assertEquals(0,FocusPolicy.move(8,20,8,FocusPolicy.UP));
+  void pages(int want,boolean withApps){
+    assertEquals(want,a.homeAppsCols());
+    a.select("home");currentGrid(want,withApps);
+    if(withApps)assertNotNull(a.favGrid);
+    dock(a.sp.getInt("dockCols",5));
+    a.select("apps");currentGrid(want,true);
+    if(withApps)assertTrue(((ViewGroup)a.page.view).getChildAt(((ViewGroup)a.page.view).getChildCount()-1) instanceof RecyclerView);
+    // Games retains its preexisting 5/8 layout, even on the new 4/7 class.
+    a.select("games");currentGrid(a.land?8:5,true);assertEquals(a.land?8:5,a.cols());
+    a.select("home");dock(a.sp.getInt("dockCols",5));
+  }
+  void check(int want,boolean withApps){start(withApps);pages(want,withApps);}
+  void change(String qualifiers){
+    View oldRoot=a.root;
+    RuntimeEnvironment.setQualifiers(qualifiers);
+    // Config.NONE has no manifest configChanges. Call the real callback after resources change.
+    a.onConfigurationChanged(new android.content.res.Configuration(a.getResources().getConfiguration()));
+    assertNotSame("configuration callback rebuilds",oldRoot,a.root);
+  }
+  @Test @Config(qualifiers="sw319dp-w319dp-h640dp-port-mdpi") public void below320PortraitKeepsFive(){check(5,true);}
+  @Test @Config(qualifiers="sw319dp-w960dp-h319dp-land-mdpi") public void below320LandscapeKeepsEight(){check(8,true);}
+  @Test @Config(qualifiers="sw320dp-w320dp-h640dp-port-mdpi") public void at320PortraitFour(){check(4,true);}
+  @Test @Config(qualifiers="sw320dp-w960dp-h320dp-land-mdpi") public void at320LandscapeSeven(){check(7,true);}
+  @Test @Config(qualifiers="sw383dp-w383dp-h640dp-port-mdpi") public void at383PortraitFour(){check(4,true);}
+  @Test @Config(qualifiers="sw383dp-w960dp-h383dp-land-mdpi") public void at383LandscapeSeven(){check(7,true);}
+  @Test @Config(qualifiers="sw384dp-w384dp-h640dp-port-mdpi") public void at384PortraitFive(){check(5,true);}
+  @Test @Config(qualifiers="sw384dp-w960dp-h384dp-land-mdpi") public void at384LandscapeEight(){check(8,true);}
+  @Test public void emptyPortraitAppsFallbackFour(){check(4,false);}
+  @Test @Config(qualifiers="sw320dp-w960dp-h320dp-land-mdpi") public void emptyLandscapeAppsFallbackSeven(){check(7,false);}
+  @Test @Config(qualifiers="sw384dp-w384dp-h640dp-port-mdpi") public void emptyWideClassPortraitFive(){check(5,false);}
+  @Test @Config(qualifiers="sw384dp-w960dp-h384dp-land-mdpi") public void emptyWideClassLandscapeEight(){check(8,false);}
+  @Test @Config(qualifiers="sw800dp-w1280dp-h800dp-land-mdpi") public void wideTabletStillEight(){check(8,true);}
+  @Test @Config(qualifiers="sw320dp-w320dp-h640dp-port-mdpi") public void rotateSmallClassBothWays(){
+    start(true);pages(4,true);
+    change("sw320dp-w960dp-h320dp-land-mdpi");pages(7,true);
+    change("sw320dp-w320dp-h960dp-port-mdpi");pages(4,true);
+  }
+  @Test @Config(qualifiers="sw384dp-w960dp-h384dp-land-mdpi") public void rotateLargeClassBothWays(){
+    start(true);pages(8,true);
+    change("sw384dp-w384dp-h960dp-port-mdpi");pages(5,true);
+    change("sw384dp-w960dp-h384dp-land-mdpi");pages(8,true);
+  }
+  @Test @Config(qualifiers="sw320dp-w960dp-h320dp-land-mdpi") public void wideWindowDoesNotPromoteSmallestWidthClass(){
+    start(true);pages(7,true);
+    change("sw320dp-w1280dp-h800dp-land-mdpi");pages(7,true);
+    assertEquals(1280,a.getResources().getConfiguration().screenWidthDp);
+    assertEquals(320,a.getResources().getConfiguration().smallestScreenWidthDp);
+  }
+  @Test @Config(qualifiers="sw383dp-w960dp-h383dp-land-mdpi") public void landscapeResizeRecomputesClassBothWays(){
+    start(true);pages(7,true);
+    change("sw384dp-w960dp-h384dp-land-mdpi");pages(8,true);
+    change("sw383dp-w960dp-h383dp-land-mdpi");pages(7,true);
+    change("sw319dp-w960dp-h319dp-land-mdpi");pages(8,true);
+    change("sw320dp-w960dp-h320dp-land-mdpi");pages(7,true);
+  }
+  @Test @Config(qualifiers="sw383dp-w383dp-h900dp-port-mdpi") public void portraitResizeRecomputesClassBothWays(){
+    start(true);pages(4,true);
+    change("sw384dp-w384dp-h900dp-port-mdpi");pages(5,true);
+    change("sw383dp-w383dp-h900dp-port-mdpi");pages(4,true);
+    change("sw319dp-w319dp-h900dp-port-mdpi");pages(5,true);
+    change("sw320dp-w320dp-h900dp-port-mdpi");pages(4,true);
+  }
+  @Test public void everyDockSettingSurvivesRotationAndResize(){
+    start(true);
+    for(int n=3;n<=8;n++){
+      a.sp.edit().putInt("dockCols",n).commit();
+      change("sw320dp-w320dp-h960dp-port-mdpi");pages(4,true);dock(n);
+      change("sw320dp-w960dp-h320dp-land-mdpi");pages(7,true);dock(n);
+      change("sw384dp-w960dp-h384dp-land-mdpi");pages(8,true);dock(n);
+      change("sw384dp-w384dp-h960dp-port-mdpi");pages(5,true);dock(n);
+      assertEquals(n,a.sp.getInt("dockCols",0));
+    }
+  }
+  @Test public void hiddenDockRemainsHiddenAfterRotation(){
+    start(true);a.sp.edit().putBoolean("hideDock",true).putInt("dockCols",6).commit();
+    change("sw320dp-w960dp-h320dp-land-mdpi");assertEquals(7,a.homeAppsCols());
+    assertNull(a.dockRow1);assertNull(a.dockRow2);
+    change("sw384dp-w384dp-h960dp-port-mdpi");assertEquals(5,a.homeAppsCols());
+    assertNull(a.dockRow1);assertNull(a.dockRow2);assertEquals(6,a.dockCols());
+  }
+  @Test public void dpadMovesByResponsiveColumnCount(){
+    start(true);
+    for(String q:new String[]{"sw320dp-w320dp-h960dp-port-mdpi","sw320dp-w960dp-h320dp-land-mdpi","sw384dp-w384dp-h960dp-port-mdpi","sw384dp-w960dp-h384dp-land-mdpi"}){
+      change(q);int n=a.homeAppsCols();
+      assertEquals(n,FocusPolicy.move(0,20,n,FocusPolicy.DOWN));
+      assertEquals(0,FocusPolicy.move(n,20,n,FocusPolicy.UP));
+      assertEquals(1,FocusPolicy.move(0,20,n,FocusPolicy.RIGHT));
+    }
   }
 }

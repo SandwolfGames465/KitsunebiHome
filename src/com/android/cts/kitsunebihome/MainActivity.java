@@ -437,6 +437,13 @@ public class MainActivity extends Activity {
     return land ? 8 : 5;
   }
 
+  /** Home and Apps use the portrait-width class, not the current wide window width. */
+  int homeAppsCols() {
+    int sw = getResources().getConfiguration().smallestScreenWidthDp;
+    if (sw < 320) return cols();
+    return land ? (sw < 384 ? 7 : 8) : (sw < 384 ? 4 : 5);
+  }
+
   View homePage() {
     loadApps();
     LinearLayout p = new LinearLayout(this); p.setOrientation(LinearLayout.VERTICAL);
@@ -467,7 +474,7 @@ public class MainActivity extends Activity {
     List<ApplicationInfo> l = new ArrayList<ApplicationInfo>();
     for (String pk : favApps()) { if (hidden.contains(pk)) continue; try { l.add(getPackageManager().getApplicationInfo(pk, 0)); } catch (Exception e) {} }
     final PageRecord r = owner();
-    if (l.size() > 0) { r.favGrid = HomeFavoritesGrid.build(this, l, cols()); r.favGrid.owner = r; p.addView(r.favGrid.rv, new LinearLayout.LayoutParams(-1, 0, 1f)); }
+    if (l.size() > 0) { r.favGrid = HomeFavoritesGrid.build(this, l, homeAppsCols()); r.favGrid.owner = r; p.addView(r.favGrid.rv, new LinearLayout.LayoutParams(-1, 0, 1f)); }
     else p.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1f));
     // Dock grows upward, revealing row 2 below the always-visible row 1.
     if (sp.getBoolean("hideDock", false)) return p;
@@ -735,8 +742,9 @@ public class MainActivity extends Activity {
   String openFolder = null;
 
   View grid(List<ApplicationInfo> l) { return grid(l, false); }
-  View grid(List<ApplicationInfo> l, final boolean home) {
-    GridView g = new GridView(this); g.setNumColumns(cols()); g.setSelector(new ColorDrawable(0)); g.setPadding(dp(8), dp(4), dp(8), dp(4));
+  View grid(List<ApplicationInfo> l, final boolean home) { return grid(l, home, cols()); }
+  View grid(List<ApplicationInfo> l, final boolean home, int columns) {
+    GridView g = new GridView(this); g.setNumColumns(columns); g.setSelector(new ColorDrawable(0)); g.setPadding(dp(8), dp(4), dp(8), dp(4));
     final List<ApplicationInfo> ll = l;
     g.setAdapter(new BaseAdapter() {
       public int getCount() { return ll.size(); }
@@ -774,7 +782,7 @@ public class MainActivity extends Activity {
       else if (openFolder != null) { if (folderApps(openFolder).contains(a.packageName) && (!isGame(a) || !sp.getBoolean("hideGamesFromApps", true))) l.add(a); }
       else if ((!isGame(a) || !sp.getBoolean("hideGamesFromApps", true)) && !inFolder.contains(a.packageName)) l.add(a);
     }
-    p.addView(!games && !l.isEmpty() ? AppsGrid.build(this, l, cols()) : grid(l), new LinearLayout.LayoutParams(-1, 0, 1));
+    p.addView(!games && !l.isEmpty() ? AppsGrid.build(this, l, homeAppsCols()) : games ? grid(l) : grid(l, false, homeAppsCols()), new LinearLayout.LayoutParams(-1, 0, 1));
     return p;
   }
 
