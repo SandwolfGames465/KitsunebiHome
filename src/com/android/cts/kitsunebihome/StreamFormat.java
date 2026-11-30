@@ -30,8 +30,8 @@ final class StreamFormat {
     width = w; height = h;
     return changed;
   }
-  static int tier(int height) { return height <= 0 ? 0 : height >= 800 ? 3 : height >= 600 ? 2 : 1; }
-  String video() { return new String[] {"", "[SD]", "[HQ]", "[HDTV]"}[tier(height)]; }
+  static int tier(int height) { return height <= 0 ? 0 : height >= 800 ? 4 : height >= 600 ? 3 : height >= 420 ? 2 : 1; }
+  String video() { return new String[] {"", "[LQ]", "[SD]", "[HQ]", "[HDTV]"}[tier(height)]; }
   static String audio(int fourcc, String fallback, int channels) {
     // VLC FourCC packs its first ASCII character in the low byte.
     StringBuilder code = new StringBuilder(4);

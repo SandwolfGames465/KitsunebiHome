@@ -73,6 +73,39 @@ public class BadgeRenderTest {
   }
   assertEquals(0,PlayerBanner.audioResource("mystery"));assertEquals(0,PlayerBanner.audioResource(""));
  }
+ @Test public void lqActualVectorMatchesHdtvBoxAndCapHeight() throws Exception {
+  setup(); TB loader=new TB(a,new FrameLayout(a));
+  android.graphics.drawable.Drawable lq=loader.loadFlag(R.drawable.video_flag_lq),hdtv=loader.loadFlag(R.drawable.video_flag_hdtv);
+  assertTrue(lq instanceof android.graphics.drawable.VectorDrawable);
+  assertEquals(hdtv.getIntrinsicWidth(),lq.getIntrinsicWidth());assertEquals(hdtv.getIntrinsicHeight(),lq.getIntrinsicHeight());
+  android.graphics.Bitmap bm=render(lq),ref=render(hdtv);
+  int[] cap=ink(bm,30,30,540,180);assertArrayEquals(new int[]{175,40,394,169},cap);
+  for(int y=0;y<210;y++)for(int x=0;x<570;x++)if(x<30||x>=540||y<30||y>=180)assertEquals(ref.getPixel(x,y),bm.getPixel(x,y));
+  assertArrayEquals(ink(ref,0,0,570,210),ink(bm,0,0,570,210));save(bm,"reference-lq");
+ }
+ void lqStacks() throws Exception {
+  setup(); b.setLive(true); b.setFormat("[LQ]","AAC Stereo");layout();
+  for(LinearLayout c:new LinearLayout[]{b.format,b.floatingFormat}){
+   assertEquals(3,c.getChildCount());assertTrue(c.getChildAt(0) instanceof TextView);
+   assertEquals("SAT over IP",((TextView)c.getChildAt(0)).getText().toString());
+   ImageView audio=(ImageView)c.getChildAt(1),video=(ImageView)c.getChildAt(2);
+   assertSame("audio remains second",audio,c.getChildAt(1));assertTrue(video.getDrawable() instanceof android.graphics.drawable.VectorDrawable);
+   assertEquals(audio.getWidth(),video.getWidth());assertEquals(audio.getHeight(),video.getHeight());
+   assertEquals(Math.round(20*b.scale*dens()),video.getHeight());
+   android.graphics.Bitmap bm=android.graphics.Bitmap.createBitmap(video.getWidth(),video.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
+   video.draw(new android.graphics.Canvas(bm));save(bm,"stack-"+Math.round(b.scale*100)+"-LQ"+(c==b.format?"-banner":"-solo"));
+   android.graphics.Bitmap ac=android.graphics.Bitmap.createBitmap(audio.getWidth(),audio.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);audio.draw(new android.graphics.Canvas(ac));
+   assertArrayEquals(ink(ac,0,0,ac.getWidth(),ac.getHeight()),ink(bm,0,0,bm.getWidth(),bm.getHeight()));
+   android.graphics.Bitmap expected=android.graphics.Bitmap.createBitmap(video.getWidth(),video.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
+   android.graphics.drawable.Drawable exact=((TB)b).loadFlag(R.drawable.video_flag_lq);exact.setBounds(0,0,video.getWidth(),video.getHeight());exact.draw(new android.graphics.Canvas(expected));
+   assertArrayEquals("LQ actual resource pixels",ink(expected,0,0,expected.getWidth(),expected.getHeight()),ink(bm,0,0,bm.getWidth(),bm.getHeight()));
+  }
+  assertEquals(View.GONE,b.floatingFormat.getVisibility());
+  b.floatingFormat.setVisibility(View.VISIBLE);b.setFormat("[LQ]","AAC Stereo");assertEquals(View.VISIBLE,b.floatingFormat.getVisibility());
+  b.setFormat("","AAC Stereo");layout();assertEquals(2,b.format.getChildCount());assertEquals(2,b.floatingFormat.getChildCount());
+ }
+ @Test @Config(qualifiers="w960dp-h540dp-xhdpi") public void lqReferenceBannerAndSolo() throws Exception{lqStacks();}
+ @Test @Config(qualifiers="w569dp-h320dp-hdpi") public void lqCompactBannerAndSolo() throws Exception{lqStacks();}
  void codecStacks() throws Exception{
   setup();b.setLive(true);
   for(String codec:CODECS){

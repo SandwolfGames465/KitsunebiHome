@@ -40,7 +40,7 @@ final class FormatMetadata {
     return label.isEmpty() ? StreamFormat.audio(a.originalCodec, a.channels) : label;
   }
 
-  /** Applies a layout callback. Zero or negative dimensions mean the video is gone and clear it. Returns true on an SD/HQ/HDTV tier change. */
+  /** Applies a layout callback. Zero or negative dimensions mean the video is gone and clear it. Returns true on an LQ/SD/HQ/HDTV tier change. */
   static boolean applyLayout(StreamFormat f, int width, int height, int visibleWidth, int visibleHeight) {
     int[] size = layoutSize(width, height, visibleWidth, visibleHeight);
     if (size[0] <= 0 || size[1] <= 0) { f.resolution(0, 0); return false; }

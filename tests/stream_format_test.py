@@ -14,6 +14,14 @@ public final class StreamFormatTest {
   public static void main(String[] args) {
     StreamFormat f = new StreamFormat();
     ok(f.video().isEmpty());
+    int[] heights={0,1,419,420,599,600,799,800,1080,2160};
+    String[] labels={"","[LQ]","[LQ]","[SD]","[SD]","[HQ]","[HQ]","[HDTV]","[HDTV]","[HDTV]"};
+    for(int i=0;i<heights.length;i++){
+      StreamFormat boundary=new StreamFormat(); boundary.resolution(640,heights[i]); ok(boundary.video().equals(labels[i]));
+    }
+    StreamFormat low=new StreamFormat();ok(!low.resolution(640,419));ok(low.resolution(640,420));
+    ok(low.resolution(640,419));ok(!low.resolution(0,0));ok(low.video().isEmpty());
+
     ok(!f.resolution(0,0));
     ok(!f.resolution(640,480)); // Initial tune is not a mid-play change.
     ok(f.video().equals("[SD]"));
@@ -109,3 +117,9 @@ assert "DebugOverlay.enabled(this)" in callback and "DebugOverlay.enabled(this)"
 assert "if (mp != null && !pendingTune) inspectAudioTrack();" in player.split("void showInfo()",1)[1][:200]
 assert "removeCallbacksAndMessages(null)" in player.split("void onStop()",1)[1]
 print("Five-second playing-only metadata poll, immediate layout detection and stop cleanup verified")
+
+# Only decoded Vout calls write resolution; cached metadata remains diagnostic only.
+inspect = player.split("  void inspectVideoTrack() {",1)[1].split("  @Override public void onNewVideoLayout",1)[0]
+assert "recordResolution(" not in inspect and "streamFormat.resolution(" not in inspect
+assert player.count("recordResolution(size[0], size[1]);")==1
+assert 'case "[LQ]": return R.drawable.video_flag_lq;' in banner

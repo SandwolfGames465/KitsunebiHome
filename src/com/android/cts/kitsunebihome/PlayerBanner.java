@@ -93,6 +93,7 @@ class PlayerBanner {
   }
   static int videoResource(String video) {
     switch (video == null ? "" : video) {
+      case "[LQ]": return R.drawable.video_flag_lq;
       case "[SD]": return R.drawable.video_flag_sd;
       case "[HQ]": return R.drawable.video_flag_hq;
       case "[HDTV]": return R.drawable.video_flag_hdtv;

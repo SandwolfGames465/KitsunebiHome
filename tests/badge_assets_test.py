@@ -23,3 +23,10 @@ for name,index,glyph in [('ac3',0,1),('eac3',0,1),('dts',0,1),('dts',1,2),('vorb
 assert E.tostring(E.parse('res/drawable/audio_flag_ac3.xml').getroot())==E.tostring(E.parse('res/drawable/audio_flag_eac3.xml').getroot())
 assert not list(Path('res/drawable-nodpi').glob('audio_flag_*.png'))
 print('10 custom audio vectors match HDTV box/stroke/cap baseline and X-only fit')
+
+lq=E.parse('res/drawable/video_flag_lq.xml').getroot()
+assert lq.attrib==ref.attrib and lq[0].attrib==ref[0].attrib
+assert all(e.get(ns+'translateY')=='4' for e in list(lq)[1:])
+assert all(ns+'scaleY' not in e.attrib and ns+'scaleX' not in e.attrib for e in lq.iter())
+assert lq[1][0].get(ns+'pathData')=='M0,0H3V10H10V13H0Z'
+print('LQ vector matches HDTV 57x21 outline, block font and unscaled Y=4 caps')
