@@ -25,7 +25,7 @@ final class AppsGrid {
         if (t == FocusPolicy.NONE || t == FocusPolicy.EXIT_UP || t == FocusPolicy.EXIT_DOWN) { pending.clear(); return null; }
         if (t == FocusPolicy.STAY) return focused;
         View v = findViewByPosition(t);
-        if (v != null) { pending.clear(); return v; }
+        if (v != null) { pending.clear(); return IconGrid.focusTarget(v); }
         pending.set(t); scrollToPosition(t);
         return focused;
       }
@@ -35,7 +35,7 @@ final class AppsGrid {
         if (!rv.hasFocus()) { pending.clear(); return; }
         if (pending.pos >= 0) {
           View v = findViewByPosition(pending.pos);
-          if (pending.resolve(v != null)) { pending.clear(); v.requestFocus(); }
+          if (pending.resolve(v != null)) { pending.clear(); IconGrid.focusCell(v); }
         }
       }
     };
@@ -45,33 +45,7 @@ final class AppsGrid {
     });
     rv.setLayoutManager(lm); rv.setItemAnimator(null); rv.setClipToPadding(false);
     rv.setPadding(a.dp(8), a.dp(4), a.dp(8), a.dp(4));
-    final Map<String, Long> ids = new HashMap<String, Long>();
-    for (ApplicationInfo ai : apps) if (!ids.containsKey(ai.packageName)) ids.put(ai.packageName, (long) ids.size() + 1);
-    final class VH extends RecyclerView.ViewHolder {
-      ApplicationInfo app; final ImageView icon; final TextView label;
-      VH(View c) { super(c); LinearLayout l = (LinearLayout) c; icon = (ImageView) l.getChildAt(0); label = (TextView) l.getChildAt(1); }
-    }
-    RecyclerView.Adapter<VH> ad = new RecyclerView.Adapter<VH>() {
-      public int getItemCount() { return apps.size(); }
-      public long getItemId(int i) { return ids.get(apps.get(i).packageName); }
-      public VH onCreateViewHolder(ViewGroup p, int t) {
-        View c = a.cell(apps.get(0), 0, false);
-        c.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-        final VH h = new VH(c);
-        c.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { if (h.app != null) a.launch(h.app.packageName); }});
-        c.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { if (h.app != null) a.itemMenu(h.app); return true; }});
-        return h;
-      }
-      public void onBindViewHolder(VH h, int i) {
-        ApplicationInfo ai = apps.get(i);
-        if (h.app == ai) return;
-        h.app = ai;
-        h.icon.setImageDrawable(ai.loadIcon(a.getPackageManager()));
-        h.label.setText(ai.loadLabel(a.getPackageManager()));
-      }
-    };
-    ad.setHasStableIds(true);
-    rv.setAdapter(ad);
+    new IconGrid(a, a.owner(), a.openFolder == null ? IconLayout.APPS : IconLayout.folderKey(a.openFolder), cols, rv, lm);
     return rv;
   }
 }

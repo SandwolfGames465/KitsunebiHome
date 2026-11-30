@@ -39,3 +39,26 @@ if [ ! -f "$extracted/classes.jar" ]; then
   unzip -q "$aar" -d "$extracted"
 fi
 printf '%s  %s\n' "$classes_sha" "$extracted/classes.jar" | sha256sum -c -
+
+# DynamicAnimation Java API 1.1.0, API 21+, compiled against API 34.
+# Append to tools/bootstrap-androidx-runtime.sh, after its mktemp/trap setup.
+# Do not add the KTX artifact or a second copy of collection/core.
+version=1.1.0
+sha=9062cc6637136a49ad17f8603c72519052ff9a569e617fc1b6db7086304da88f
+classes_sha=3a34abb1671045ea05bc6f7703c6a3ef183a64bb4da58fbde75378c87072ecf1
+aar=libs/androidx/aar/dynamicanimation-$version.aar
+extracted=libs/androidx/x/dynamicanimation-$version
+if [ ! -f "$aar" ]; then
+  curl --fail --location --retry 2 --output "$work/dynamicanimation.aar" "https://dl.google.com/dl/android/maven2/androidx/dynamicanimation/dynamicanimation/$version/dynamicanimation-$version.aar"
+  printf '%s  %s\n' "$sha" "$work/dynamicanimation.aar" | sha256sum -c -
+  mkdir -p libs/androidx/aar
+  mv "$work/dynamicanimation.aar" "$aar"
+fi
+printf '%s  %s\n' "$sha" "$aar" | sha256sum -c -
+if [ ! -f "$extracted/classes.jar" ]; then
+  mkdir -p "$extracted"
+  unzip -q "$aar" -d "$extracted"
+fi
+printf '%s  %s\n' "$classes_sha" "$extracted/classes.jar" | sha256sum -c -
+printf '%s  %s\n' '3c110075b0e655adf5902d71e4b8f003d9b20b67e30ffc224b87e125709b2a15' "$extracted/AndroidManifest.xml" | sha256sum -c -
+# The AAR has no resources but fix-androidx-r.py still needs its real manifest/R.txt.

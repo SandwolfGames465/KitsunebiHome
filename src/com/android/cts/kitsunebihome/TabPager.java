@@ -20,6 +20,14 @@ final class TabPager extends FrameLayout {
   private boolean rejected, animCommit, edgeAnim;
   private PageRecord inc;
   private ValueAnimator anim;
+  private Runnable iconFlipDone;
+  boolean flipForIcon(int direction, Runnable done) {
+    if (busy() || a.neighbor(direction) == null || getWidth() <= 0) return false;
+    iconFlipDone = done;
+    update(-direction * Math.max(slop * 2, 1));
+    if (inc == null) { iconFlipDone = null; return false; }
+    settle(true); return true;
+  }
   private VelocityTracker vt;
   TabPager(MainActivity a) {
     super(a); this.a = a;
@@ -32,6 +40,7 @@ final class TabPager extends FrameLayout {
 
   @Override public boolean onInterceptTouchEvent(MotionEvent e) {
     int m = e.getActionMasked();
+    if (a.iconDrag != null && a.iconDrag.busy()) return false;
     if (m == MotionEvent.ACTION_DOWN) { restart(); start(e); return false; }
     if (m == MotionEvent.ACTION_MOVE && !dragging && tracking) {
       int i = e.findPointerIndex(pid); if (i < 0) return false;
@@ -154,6 +163,7 @@ final class TabPager extends FrameLayout {
     if (old != null) { old.destroy(a); a.unbind(old); }
     a.incoming = null;
     a.tabProgress(0, 0f);
+    Runnable done = iconFlipDone; iconFlipDone = null; if (done != null) done.run();
   }
 
   /** Completes any running animation toward its final state without leaving two pages. */
@@ -166,6 +176,7 @@ final class TabPager extends FrameLayout {
   }
   /** Discards any drag or incoming page without committing (tab tap, rotation, destroy). */
   void abort() {
+    iconFlipDone = null;
     if (anim != null) { ValueAnimator an = anim; anim = null; edgeAnim = false; an.cancel(); }
     View cv = activeView(); if (cv != null) cv.setTranslationX(0);
     dragging = false; tracking = false; recycle();

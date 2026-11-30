@@ -1,0 +1,76 @@
+package com.android.cts.kitsunebihome;
+
+import android.view.*;
+import android.widget.*;
+import androidx.recyclerview.widget.*;
+import java.util.*;
+
+final class IconGrid extends IconSurface {
+  final RecyclerView rv;
+  final GridLayoutManager lm;
+  final Map<String,Long> ids=new HashMap<String,Long>();
+  final RecyclerView.Adapter<Holder> adapter;
+  HomeFavoritesGrid home;
+  static final class Holder extends RecyclerView.ViewHolder {
+    String id;
+    Holder(FrameLayout v){super(v);}
+  }
+  IconGrid(MainActivity a,PageRecord owner,String container,int cols,RecyclerView rv,GridLayoutManager lm){
+    super(a,owner,container,cols);this.rv=rv;this.lm=lm;
+    rv.setItemAnimator(null);rv.setClipToPadding(false);
+    adapter=new RecyclerView.Adapter<Holder>(){
+      public int getItemCount(){return visible.size();}
+      public long getItemId(int position){String id=visible.get(position).id;Long v=ids.get(id);if(v==null){v=(long)ids.size()+1;ids.put(id,v);}return v;}
+      public Holder onCreateViewHolder(ViewGroup parent,int type){
+        FrameLayout box=new FrameLayout(a);box.setLayoutParams(new RecyclerView.LayoutParams(-1,-2));return new Holder(box);
+      }
+      public void onBindViewHolder(Holder h,int position){
+        IconLayout.Item item=visible.get(position);
+        if(!item.id.equals(h.id)){
+          springs.reset(h.itemView);((FrameLayout)h.itemView).removeAllViews();
+          ((FrameLayout)h.itemView).addView(create(item,model().indexOf(item)),new FrameLayout.LayoutParams(-1,-2));
+          h.id=item.id;
+        }
+        bind(h.itemView,item,model().indexOf(item));
+        h.itemView.setAlpha(a.icons().isSource(item.id)?0:1);
+        h.itemView.setFocusable(false);h.itemView.setClickable(false);h.itemView.setLongClickable(false);
+      }
+      public void onViewRecycled(Holder h){
+        springs.reset(h.itemView);h.itemView.setTag(null);h.id=null;((FrameLayout)h.itemView).removeAllViews();
+      }
+    };
+    adapter.setHasStableIds(true);rv.setAdapter(adapter);
+    reload();
+  }
+  static View focusTarget(View v){
+    if(v instanceof ViewGroup&&((ViewGroup)v).getChildCount()>0)return ((ViewGroup)v).getChildAt(0);
+    return v;
+  }
+  static boolean focusCell(View v){return focusTarget(v).requestFocus();}
+  ViewGroup root(){return rv;}
+  View view(String id){
+    for(int n=0;n<rv.getChildCount();n++){View c=rv.getChildAt(n);Object b=c.getTag();if(b instanceof Binding&&((Binding)b).item!=null&&id.equals(((Binding)b).item.id))return c;}
+    return null;
+  }
+  void reload(){
+    if(destroyed)return;
+    if(rv.isComputingLayout()){final int token=refresh;rv.post(()->{if(!destroyed&&token==refresh)reload();});return;}
+    Map<String,android.graphics.RectF> old=capture();
+    List<IconLayout.Item> next=new ArrayList<IconLayout.Item>();
+    for(IconLayout.Item i:model())if(eligible(i))next.add(i);
+    List<String> before=new ArrayList<String>(),after=new ArrayList<String>();
+    for(IconLayout.Item i:visible)before.add(i.id);for(IconLayout.Item i:next)after.add(i.id);
+    visible.clear();visible.addAll(next);
+    if(home!=null){
+      home.apps.clear();
+      for(IconLayout.Item i:visible)try{home.apps.add(a.getPackageManager().getApplicationInfo(i.key,0));}catch(Exception e){home.apps.add(a.getApplicationInfo());}
+    }
+    // A crossing only changes slot order. Do not rebind or decode unaffected app icons.
+    if(before.size()==after.size()&&new HashSet<String>(before).equals(new HashSet<String>(after))){
+      for(int n=0;n<after.size();n++)if(!after.get(n).equals(before.get(n))){int from=before.indexOf(after.get(n));String moved=before.remove(from);before.add(n,moved);adapter.notifyItemMoved(from,n);}
+      for(IconLayout.Item i:visible){View v=view(i.id);if(v!=null)v.setAlpha(a.icons().isSource(i.id)?0:1);}
+    }else adapter.notifyDataSetChanged();
+    animateAfter(old);
+  }
+  @Override void destroy(){super.destroy();rv.setAdapter(null);}
+}

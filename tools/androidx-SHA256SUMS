@@ -54,3 +54,8 @@ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  libs/androidx/
 14b6a8416f2ff4bfe6138b4a23ee39bc369fcdde088c6275c0d1944176201924  libs/androidx/jar/dadb-2.0.0.jar
 fe6fe91378f9bfa7b08c3864828ce418005cf28acca12e8847eb65c565c37500  libs/androidx/jar/okio-jvm-3.9.1.jar
 f9cdcdbff1f5de85380ae526977e683726c2aa42db1ed6e6e50ae89e496e95fd  libs/androidx/jar/kotlin-stdlib-1.9.25.jar
+
+9062cc6637136a49ad17f8603c72519052ff9a569e617fc1b6db7086304da88f  libs/androidx/aar/dynamicanimation-1.1.0.aar
+3a34abb1671045ea05bc6f7703c6a3ef183a64bb4da58fbde75378c87072ecf1  libs/androidx/x/dynamicanimation-1.1.0/classes.jar
+3c110075b0e655adf5902d71e4b8f003d9b20b67e30ffc224b87e125709b2a15  libs/androidx/x/dynamicanimation-1.1.0/AndroidManifest.xml
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  libs/androidx/x/dynamicanimation-1.1.0/R.txt

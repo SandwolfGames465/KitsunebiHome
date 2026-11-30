@@ -20,6 +20,7 @@ final class PageRecord {
   volatile boolean active, destroyed;
   // owned page state
   HomeFavoritesGrid favGrid;
+  final List<IconSurface> iconSurfaces = new ArrayList<IconSurface>();
   GridLayout dockRow1, dockRow2;
   boolean dockOpen;
   ValueAnimator dockAnimator;
@@ -82,6 +83,9 @@ final class PageRecord {
   /** Final teardown of only what this record owns. Never touches another record. Idempotent. */
   void destroy(MainActivity a) {
     if (destroyed) return;
+    if (a.iconDrag != null) a.iconDrag.pageDestroyed(this);
+    for (IconSurface surface : new ArrayList<IconSurface>(iconSurfaces)) surface.destroy();
+    iconSurfaces.clear();
     deactivate(a);
     destroyed = true;
     if (filesPage != null) filesPage.detach();

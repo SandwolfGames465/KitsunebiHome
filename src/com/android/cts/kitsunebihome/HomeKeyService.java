@@ -112,6 +112,8 @@ public class HomeKeyService extends AccessibilityService {
           k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B || k == KeyEvent.KEYCODE_ESCAPE || k == KeyEvent.KEYCODE_BUTTON_A) return false;
       if ("settings".equals(a) || "options".equals(a)) return true; // no toggle, no reopen on the same key up
     }
+    MainActivity launcher = MainActivity.foreground;
+    if (launcher != null && launcher.iconDrag != null && launcher.iconDrag.key(e)) return true;
     if ("mouse".equals(a)) {
       if (Build.VERSION.SDK_INT < 24) return false;
       if (!up && e.getRepeatCount() == 0) own(e, TOGGLE);

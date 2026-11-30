@@ -20,6 +20,10 @@ public class MainActivity extends Activity {
   static MainActivity foreground;
   static int ORANGE = Accent.ORANGE; static final int DARK = 0xff232f3e, GRAY = 0xffe3e6e6;
   SharedPreferences sp;
+  IconDrag iconDrag;
+  View iconMenuView;
+  IconDrag icons() { if (iconDrag == null) iconDrag = new IconDrag(this); return iconDrag; }
+  void cancelIconTouch(MotionEvent e) { super.dispatchTouchEvent(e); }
   LinearLayout root, tabRow, content, hint;
   StatusIp statusIp;
   boolean windowStarted;
@@ -239,6 +243,7 @@ public class MainActivity extends Activity {
   static void invalidateTree(View v) { v.invalidate(); if (v instanceof ViewGroup) { ViewGroup g = (ViewGroup) v; for (int i = 0; i < g.getChildCount(); i++) invalidateTree(g.getChildAt(i)); } }
 
   void build() {
+    if (iconDrag != null) iconDrag.cancel();
     boolean restartStatusIp = statusIp != null && statusIp.started;
     if (statusIp != null) statusIp.stop();
     if (pager != null) pager.abort();
@@ -397,6 +402,7 @@ public class MainActivity extends Activity {
   }
 
   public void select(String id) {
+    if (iconDrag != null) iconDrag.cancel();
     if ("livetv".equals(id)) ChannelHealthJob.kick(this);
     if (TabOrder.unavailable(id, widgetsOk, recoOk)) id = "home";
     // Tab-triggered switch: keep focus on the selected tab button (never fall to Search).
@@ -474,54 +480,18 @@ public class MainActivity extends Activity {
     List<ApplicationInfo> l = new ArrayList<ApplicationInfo>();
     for (String pk : favApps()) { if (hidden.contains(pk)) continue; try { l.add(getPackageManager().getApplicationInfo(pk, 0)); } catch (Exception e) {} }
     final PageRecord r = owner();
-    if (l.size() > 0) { r.favGrid = HomeFavoritesGrid.build(this, l, homeAppsCols()); r.favGrid.owner = r; p.addView(r.favGrid.rv, new LinearLayout.LayoutParams(-1, 0, 1f)); }
-    else p.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1f));
+    r.favGrid = HomeFavoritesGrid.build(this, l, homeAppsCols()); r.favGrid.owner = r;
+    p.addView(r.favGrid.rv, new LinearLayout.LayoutParams(-1, 0, 1f));
     // Dock grows upward, revealing row 2 below the always-visible row 1.
     if (sp.getBoolean("hideDock", false)) return p;
     DockBox d = new DockBox(this); d.setOrientation(LinearLayout.VERTICAL); d.setBackgroundColor(0x11000000);
     final GridLayout g1 = new GridLayout(this); final int dc = dockCols(); g1.setColumnCount(dc); g1.setRowCount(1);
     final GridLayout g2 = new GridLayout(this); g2.setColumnCount(dc); g2.setRowCount(1);
-    List<String> dock = Arrays.asList(sp.getString("dock", "").split(","));
-    for (int i = 0; i < 2 * dc; i++) {
-      View c; String pk = i < dock.size() ? dock.get(i) : "";
-      ApplicationInfo a = null;
-      try { if (pk.length() > 0 && !hidden.contains(pk)) a = getPackageManager().getApplicationInfo(pk, 0); } catch (Exception e) {}
-      c = a != null ? cell(a, 0) : emptyDock(i);
-      if (a != null) {
-        final ApplicationInfo dockApp = a; final int slot = i;
-        c.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { dockMenu(dockApp, slot); return true; }});
-      }
-      GridLayout.LayoutParams lp = new GridLayout.LayoutParams(GridLayout.spec(0), GridLayout.spec(i % dc, 1f));
-      lp.width = 0;
-      final int column = i % dc;
-      if (i < dc) {
-        c.setOnKeyListener(new View.OnKeyListener() { public boolean onKey(View v, int k, KeyEvent e) {
-          if (k == KeyEvent.KEYCODE_DPAD_DOWN) {
-            if (e.getAction() == KeyEvent.ACTION_DOWN) { setDock(true); g2.getChildAt(column).requestFocus(); }
-            return true;
-          }
-          if (k == KeyEvent.KEYCODE_DPAD_UP && r.favGrid != null) {
-            if (e.getAction() == KeyEvent.ACTION_DOWN) {
-              int[] loc = new int[2]; v.getLocationOnScreen(loc);
-              r.favGrid.enterFromBelow(loc[0] + v.getWidth() / 2f, v);
-            }
-            return true;
-          }
-          return false; }});
-        g1.addView(c, lp);
-      } else {
-        c.setOnKeyListener(new View.OnKeyListener() { public boolean onKey(View v, int k, KeyEvent e) {
-          if (k == KeyEvent.KEYCODE_DPAD_UP) {
-            if (e.getAction() == KeyEvent.ACTION_DOWN) { g1.getChildAt(column).requestFocus(); setDock(false); }
-            return true;
-          } return false; }});
-        g2.addView(c, lp);
-      }
-    }
     r.dockAvoidance = d;
     r.dockRow1 = g1; r.dockRow2 = g2; g2.setVisibility(View.GONE);
     d.addView(g1, new LinearLayout.LayoutParams(-1, -2));
     d.addView(g2, new LinearLayout.LayoutParams(-1, 0));
+    new IconDock(this, r, d, g1, g2, dc);
     p.addView(d, new LinearLayout.LayoutParams(-1, -2));
     return p;
   }
@@ -567,6 +537,7 @@ public class MainActivity extends Activity {
     float y0; boolean drag;
     DockBox(Context c) { super(c); }
     @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+      if (iconDrag != null && iconDrag.busy()) return false;
       int a = e.getActionMasked();
       if (a == MotionEvent.ACTION_DOWN) { y0 = e.getRawY(); drag = false; }
       else if (a == MotionEvent.ACTION_MOVE && Math.abs(e.getRawY() - y0) > dp(14)) { drag = true; return true; }
@@ -649,11 +620,14 @@ public class MainActivity extends Activity {
   void itemMenu(final ApplicationInfo a) { itemMenu(a, -1); }
   void itemMenu(final ApplicationInfo a, final int dockSlot) {
     final String pkg = a.packageName;
+    final View moveView = iconMenuView;
     final boolean g = isGame(a);
     String[] o = {g ? "Move to Apps" : "Move to Games", "Pin to Home dock", "Add to folder...", "App info", "Uninstall", "Add to Home", "Hide"};
     if (dockSlot >= 0) { o = Arrays.copyOf(o, o.length + 1); o[o.length - 1] = "Remove from dock"; }
+    final int moveIndex = o.length; o = Arrays.copyOf(o, o.length + 1); o[moveIndex] = "Move";
     new OsdDialog.Builder(this).setTitle(a.loadLabel(getPackageManager())).setItems(o, new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
+        if (w == moveIndex) { icons().beginRemote(moveView); return; }
         if (w == 7 && dockSlot >= 0) { removeDockItem(dockSlot, pkg); return; }
         if (w == 6) { HiddenApps.setHidden(MainActivity.this, pkg, true); select(cur); return; }
         if (w == 0) { sp.edit().putString("ov_" + a.packageName, g ? "apps" : "games").apply(); reportPrompt(a, g ? "apps" : "games"); select(cur); }
@@ -684,6 +658,7 @@ public class MainActivity extends Activity {
   }
   void onPackageRemoved(Intent i) {
     if (!shouldRefreshRemoved(i) || isFinishing() || isDestroyed()) return;
+    if (iconDrag != null) iconDrag.cancel();
     appsDirty = true;
     if (foreground == this) refreshAppsIfDirty();
   }
@@ -724,10 +699,13 @@ public class MainActivity extends Activity {
       }}).show();
   }
   void addToFolder(String n, String pkg) {
-    Set<String> f = new HashSet<String>(folderNames()); f.add(n);
-    for (String fn : f) { List<String> l = folderApps(fn); if (l.remove(pkg)) sp.edit().putString("f_" + fn, TextUtils_join(l.toArray(new String[0]))).apply(); }
-    List<String> l = folderApps(n); l.add(pkg);
-    sp.edit().putStringSet("folders", f).putString("f_" + n, TextUtils_join(l.toArray(new String[0]))).apply(); select(cur);
+    if (iconDrag != null) iconDrag.cancel();
+    IconLayout.State state = icons().layout().copy(); String sig = IconLayout.signature(sp);
+    state.names.add(n); state.local.remove(n);
+    String key = IconLayout.folderKey(n); IconLayout.removeMembership(state,pkg,key);
+    boolean exists = false; for (IconLayout.Item member : state.row(key)) if (pkg.equals(member.key)) exists = true;
+    if (!exists) state.row(key).add(state.make(pkg));
+    IconLayout.commit(sp,sig,state); select(cur);
   }
   View folderCell(final String n) {
     TextView t = new TextView(this); t.setText("\uD83D\uDCC1 " + n + " (" + folderApps(n).size() + ")"); t.setTextSize(land ? 18 : 15);
@@ -772,18 +750,59 @@ public class MainActivity extends Activity {
     }
     p.addView(top);
     if (!games && openFolder == null) {
-      for (String n : folderNames()) p.addView(folderCell(n), new LinearLayout.LayoutParams(-1, -2));
+      TextView sort = new TextView(this); sort.setText(sp.getBoolean("iconCustomApps", false) ? "Order: Custom" : "Order: Alphabetical");
+      sort.setTextColor(ORANGE); sort.setTextSize(15); sort.setPadding(dp(12),dp(8),dp(12),dp(8)); sort.setFocusable(true); sort.setBackground(focusBg(0));
+      sort.setOnClickListener(v -> iconSortMenu()); top.addView(sort);
     }
     List<ApplicationInfo> l = new ArrayList<ApplicationInfo>();
     Set<String> inFolder = new HashSet<String>();
-    for (String n : folderNames()) inFolder.addAll(folderApps(n));
+    for (String n : folderNames()) if (!sp.getStringSet("iconLocalFolders", new HashSet<String>()).contains(n)) inFolder.addAll(folderApps(n));
     for (ApplicationInfo a : allApps) {
       if (games) { if (isGame(a)) l.add(a); }
       else if (openFolder != null) { if (folderApps(openFolder).contains(a.packageName) && (!isGame(a) || !sp.getBoolean("hideGamesFromApps", true))) l.add(a); }
       else if ((!isGame(a) || !sp.getBoolean("hideGamesFromApps", true)) && !inFolder.contains(a.packageName)) l.add(a);
     }
-    p.addView(!games && !l.isEmpty() ? AppsGrid.build(this, l, homeAppsCols()) : games ? grid(l) : grid(l, false, homeAppsCols()), new LinearLayout.LayoutParams(-1, 0, 1));
+    p.addView(!games ? AppsGrid.build(this, l, homeAppsCols()) : grid(l), new LinearLayout.LayoutParams(-1, 0, 1));
     return p;
+  }
+
+  void iconSortMenu() {
+    new OsdDialog.Builder(this).setTitle("Apps order").setItems(new String[]{"Alphabetical", "Custom"}, (d,w) -> {
+      if (iconDrag != null) iconDrag.cancel();
+      sp.edit().putBoolean("iconCustomApps", w == 1).apply(); select(cur);
+    }).show();
+  }
+  void iconMenu(final IconLayout.Item item, final String container, final View view) {
+    iconMenuView = view;
+    if (IconLayout.folder(item.key)) {
+      final String name = IconLayout.name(item.key);
+      new OsdDialog.Builder(this).setTitle(name).setItems(new String[]{"Move", "Pin/unpin Home", "Remove folder grouping"}, (d,w) -> {
+        if (w == 0) { icons().beginRemote(view); return; }
+        IconLayout.State state = icons().layout().copy(); String sig = IconLayout.signature(sp);
+        if (w == 1) {
+          List<IconLayout.Item> home = state.row(IconLayout.HOME); boolean removed = false;
+          for (Iterator<IconLayout.Item> it=home.iterator(); it.hasNext();) if (item.key.equals(it.next().key)) { it.remove(); removed=true; }
+          if (!removed) home.add(state.make(item.key));
+        } else {
+          // Ungroup placements without uninstalling members or deleting their other pins.
+          List<IconLayout.Item> members = new ArrayList<IconLayout.Item>(state.row(item.key));
+          for (String place : new String[]{IconLayout.HOME, IconLayout.APPS}) {
+            List<IconLayout.Item> row = state.row(place);
+            for (int n=row.size()-1;n>=0;n--) if (item.key.equals(row.get(n).key)) { row.remove(n); for(int k=members.size()-1;k>=0;k--) row.add(n,state.make(members.get(k).key)); }
+          }
+          List<IconLayout.Item> dock = state.row(IconLayout.DOCK);
+          for(int n=0;n<dock.size();n++) if(dock.get(n)!=null && item.key.equals(dock.get(n).key)) dock.set(n,null);
+          state.names.remove(name); state.local.remove(name); state.rows.remove(item.key);
+        }
+        IconLayout.commit(sp,sig,state); select(cur);
+      }).show();
+      return;
+    }
+    try {
+      ApplicationInfo ai = getPackageManager().getApplicationInfo(item.key,0);
+      if (IconLayout.HOME.equals(container)) favMenu(ai);
+      else itemMenu(ai, IconLayout.DOCK.equals(container) ? icons().layout().index(container,item.id) : -1);
+    } catch (PackageManager.NameNotFoundException gone) { if (iconDrag != null) iconDrag.cancel(); }
   }
 
   void getMore() {
@@ -1078,7 +1097,10 @@ public class MainActivity extends Activity {
   }
   void favMenu(final ApplicationInfo a) {
     final String pkg = a.packageName;
-    new OsdDialog.Builder(this).setTitle(a.loadLabel(getPackageManager())).setItems(new String[]{"Remove from Home", "App info"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+    final View moveView = iconMenuView;
+    new OsdDialog.Builder(this).setTitle(a.loadLabel(getPackageManager())).setItems(new String[]{"Remove from Home", "App info", "Move", "Hide"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+      if (w == 2) { icons().beginRemote(moveView); return; }
+      if (w == 3) { HiddenApps.setHidden(MainActivity.this, pkg, true); select(cur); return; }
       if (w == 0) removeHomeFavorite(pkg);
       if (w == 1) startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.packageName)));
     }}).show();
@@ -1254,6 +1276,7 @@ public class MainActivity extends Activity {
   @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f && immersive != null) immersive.reapply(); if (f && page != null && page.active && page.guideReturn != null) page.guideReturn.run(); }
   @Override public boolean dispatchKeyEvent(KeyEvent e) {
     LastInput.note(this, e);
+    if (iconDrag != null && iconDrag.key(e)) return true;
     if (RemoteActions.dispatch(this,e)) return true;
     if (GuidePager.dispatch(e)) return true;
     return super.dispatchKeyEvent(e);
@@ -1268,20 +1291,21 @@ public class MainActivity extends Activity {
     return super.onKeyDown(k, e);
   }
   @Override public void onBackPressed() {
+    if (iconDrag != null && iconDrag.busy()) { iconDrag.cancel(); return; }
     if (filesPage != null && filesPage.back()) return;
     if (page != null && page.dockOpen) { setDock(false); return; }
     if (openFolder != null) { openFolder = null; select(cur); return; }
     if (!cur.equals("home")) select("home");
   }
-  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); openFolder = null; if (i.hasExtra("launcherAction")) { final String la = i.getStringExtra("launcherAction"); i.removeExtra("launcherAction"); setIntent(i); h.post(new Runnable() { public void run() { runLauncherAction(la); }}); } if (i.hasExtra("addMedia")) { final String am = i.getStringExtra("addMedia"); i.removeExtra("addMedia"); setIntent(i); h.post(new Runnable() { public void run() { addMedia(am); }}); } if (i.hasExtra("pickWidgetFull")) { final boolean pf = i.getBooleanExtra("pickWidgetFull", true); i.removeExtra("pickWidgetFull"); setIntent(i); h.post(new Runnable() { public void run() { pickWidget(pf); }}); } final String osdSection = i.getStringExtra(GlobalOsd.EXTRA_SECTION); if (osdSection != null) { i.removeExtra(GlobalOsd.EXTRA_SECTION); setIntent(i); if (GlobalOsd.allowedSection(osdSection)) h.post(new Runnable() { public void run() { LauncherControls.open(MainActivity.this, shopButton != null ? shopButton : root, osdSection); }}); return; } if (i.getBooleanExtra("showInputs", false)) { i.removeExtra("showInputs"); h.post(new Runnable() { public void run() { HostInputs.show(MainActivity.this); }}); return; } if (i.getBooleanExtra("showOsd", false)) { i.removeExtra("showOsd"); h.post(new Runnable() { public void run() { LauncherControls.showOsd(MainActivity.this); }}); return; } String ot = i.getStringExtra("openTab"); if (ot != null) { if (TabOrder.unavailable(ot, widgetsOk, recoOk)) ot = "home"; if (!tabs.contains(ot)) { tabs.add(ot); saveTabs(); } select(ot); } else select("home"); }
+  @Override protected void onNewIntent(Intent i) { if (iconDrag != null) iconDrag.cancel(); super.onNewIntent(i); openFolder = null; if (i.hasExtra("launcherAction")) { final String la = i.getStringExtra("launcherAction"); i.removeExtra("launcherAction"); setIntent(i); h.post(new Runnable() { public void run() { runLauncherAction(la); }}); } if (i.hasExtra("addMedia")) { final String am = i.getStringExtra("addMedia"); i.removeExtra("addMedia"); setIntent(i); h.post(new Runnable() { public void run() { addMedia(am); }}); } if (i.hasExtra("pickWidgetFull")) { final boolean pf = i.getBooleanExtra("pickWidgetFull", true); i.removeExtra("pickWidgetFull"); setIntent(i); h.post(new Runnable() { public void run() { pickWidget(pf); }}); } final String osdSection = i.getStringExtra(GlobalOsd.EXTRA_SECTION); if (osdSection != null) { i.removeExtra(GlobalOsd.EXTRA_SECTION); setIntent(i); if (GlobalOsd.allowedSection(osdSection)) h.post(new Runnable() { public void run() { LauncherControls.open(MainActivity.this, shopButton != null ? shopButton : root, osdSection); }}); return; } if (i.getBooleanExtra("showInputs", false)) { i.removeExtra("showInputs"); h.post(new Runnable() { public void run() { HostInputs.show(MainActivity.this); }}); return; } if (i.getBooleanExtra("showOsd", false)) { i.removeExtra("showOsd"); h.post(new Runnable() { public void run() { LauncherControls.showOsd(MainActivity.this); }}); return; } String ot = i.getStringExtra("openTab"); if (ot != null) { if (TabOrder.unavailable(ot, widgetsOk, recoOk)) ot = "home"; if (!tabs.contains(ot)) { tabs.add(ot); saveTabs(); } select(ot); } else select("home"); }
   @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); build(); }
   @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) { if (rq == 10) { askedPhone = false; return; }
     if (rq == 9) { ensureDirs(); select(cur); return; }
     if ((rq == 7 || rq == 8) && (cur.equals("recommendations") || cur.equals("video") || cur.equals("music") || cur.equals("audiobooks") || cur.equals("books"))) select(cur); }
   @Override protected void onStart() { super.onStart(); windowStarted=true; if(page!=null && page.dataIp!=null)page.dataIp.start(); registerRemoved(); if (syncReceiver == null) syncReceiver = LauncherSync.register(this, new Runnable() { public void run() { reloadFromPrefs(); }}); try { host.startListening(); } catch (Exception e) {} }
   @Override protected void onStop() { windowStarted=false; if(page!=null && page.dataIp!=null)page.dataIp.stop(); if (statusIp != null) statusIp.stop(); super.onStop(); if (syncReceiver != null) { try { unregisterReceiver(syncReceiver); } catch (RuntimeException e) {} syncReceiver = null; } try { host.stopListening(); } catch (Exception e) {} stopTick(); }
-  @Override protected void onPause() { if(statusIp!=null)statusIp.stop(); if (foreground == this) foreground = null; super.onPause(); }
-  @Override protected void onDestroy() { CarrierReapply.detach(this); Accent.stop(this);
+  @Override protected void onPause() { if (iconDrag != null) iconDrag.cancel(); if(statusIp!=null)statusIp.stop(); if (foreground == this) foreground = null; super.onPause(); }
+  @Override protected void onDestroy() { if (iconDrag != null) iconDrag.cancel(); CarrierReapply.detach(this); Accent.stop(this);
     if (statusIp != null) statusIp.stop();
     if (pager != null) pager.abort(); if (page != null) page.destroy(this); unregisterRemoved(); super.onDestroy(); }
   @Override protected void onResume() { super.onResume(); CarrierReapply.attach(this, this); if (Accent.refresh(this)) accentChanged(); if(statusIp!=null)statusIp.start(); reloadFromPrefs(); SecureSettingsAccess.ensure(this); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); ChannelHealthJob.kick(this); ChannelHealthJob.watchNetwork(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
@@ -1289,7 +1313,7 @@ public class MainActivity extends Activity {
     LastInput.note(this, e); return super.dispatchGenericMotionEvent(e);
   }
   @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
-    LastInput.note(this, e); return super.dispatchTouchEvent(e);
+    LastInput.note(this, e); if (iconDrag != null && iconDrag.touch(e)) return true; return super.dispatchTouchEvent(e);
   }
 
 }

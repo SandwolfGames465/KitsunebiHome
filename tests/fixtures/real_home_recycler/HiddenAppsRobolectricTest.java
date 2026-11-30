@@ -143,11 +143,15 @@ public class HiddenAppsRobolectricTest {
     assertTrue(HiddenApps.get(a.sp).contains(GAME));
     page("apps"); RecyclerView rv=type(a.page.view,RecyclerView.class); View cell=rv.getLayoutManager().findViewByPosition(0);
     assertNotNull(cell); assertTrue(cell.requestFocus());
-    assertSame("real mounted tree focuses the app cell",cell,a.getWindow().getDecorView().findFocus());
-    // ShadowActivity.getCurrentFocus is an independent stub in Robolectric 4.14.1.
-    // Mirror only the focus already verified in the real mounted view hierarchy.
-    Shadows.shadowOf(a).setCurrentFocus(cell);
-    assertSame(cell,a.getCurrentFocus());
+    View actualFocus=a.getWindow().getDecorView().findFocus();
+    assertNotNull("real mounted tree must have focus",actualFocus);
+    // IconGrid's outer FrameLayout is not focusable; its mounted app child is.
+    ViewParent focusedParent=actualFocus.getParent();
+    while(focusedParent!=null && focusedParent!=cell) focusedParent=focusedParent.getParent();
+    assertSame("actual focus must belong to this mounted app cell",cell,focusedParent);
+    // Mirror actual verified focus, not the nonfocusable RecyclerView wrapper.
+    Shadows.shadowOf(a).setCurrentFocus(actualFocus);
+    assertSame(actualFocus,a.getCurrentFocus());
     assertTrue(a.onKeyDown(KeyEvent.KEYCODE_BUTTON_START,new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BUTTON_START)));
     assertNotNull(find(dialog().getListView(),"Hide")); pinsUnchanged();
   }

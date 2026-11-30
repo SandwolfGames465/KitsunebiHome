@@ -21,31 +21,20 @@ final class HomeFavoritesGrid {
     public boolean sourceHasFocus() { return entrySource != null && entrySource.hasFocus(); }
     public boolean sourceAttached() { return entrySource != null && entrySource.isAttachedToWindow(); }
     public boolean positionAttached(int pos) { return validPosition(pos) && lm.findViewByPosition(pos) != null; }
-    public boolean focus(int pos) { View v = validPosition(pos) ? lm.findViewByPosition(pos) : null; return v != null && v.requestFocus(); }
+    public boolean focus(int pos) { View v = validPosition(pos) ? lm.findViewByPosition(pos) : null; return v != null && IconGrid.focusCell(v); }
     public void scrollTo(int pos) { if (validPosition(pos)) lm.scrollToPosition(pos); }
   };
   final MainActivity act;
   final List<ApplicationInfo> apps = new ArrayList<ApplicationInfo>();
 
-  int submission;
   boolean validPosition(int pos) { return pos >= 0 && pos < apps.size(); }
 
-  /** Mutation and notification stay together, outside RecyclerView layout/focus callbacks. */
   void submit(List<ApplicationInfo> fresh) {
-    final List<ApplicationInfo> snapshot = new ArrayList<ApplicationInfo>(fresh);
-    final int version = ++submission;
     entry.clear(); entrySource = null;
-    final Runnable update = new Runnable() { public void run() {
-      if (version != submission) return;
-      if (rv.isComputingLayout()) { rv.post(this); return; }
-      entry.clear(); entrySource = null;
-      apps.clear(); apps.addAll(snapshot);
-      if (rv.getAdapter() != null) rv.getAdapter().notifyDataSetChanged();
-    }};
-    // Dialog callbacks normally run outside layout. Defer the entire update if not.
-    if (rv.isComputingLayout()) rv.post(update); else update.run();
+    if (physics != null) physics.reload();
   }
 
+  IconGrid physics;
   PageRecord owner;
   private HomeFavoritesGrid(MainActivity a, int cols) {
     act = a; this.cols = cols; rv = new RecyclerView(a);
@@ -63,7 +52,7 @@ final class HomeFavoritesGrid {
         if (t == FocusPolicy.EXIT_DOWN) { pending.clear(); View dock = self.dockTarget(item); return dock != null ? dock : focused; }
         if (t == FocusPolicy.STAY) return focused;
         View v = findViewByPosition(t);
-        if (v != null) { pending.clear(); return v; }
+        if (v != null) { pending.clear(); return IconGrid.focusTarget(v); }
         pending.set(t); scrollToPosition(t);
         return focused;
       }
@@ -102,8 +91,6 @@ final class HomeFavoritesGrid {
   static HomeFavoritesGrid build(final MainActivity a, final List<ApplicationInfo> initial, int cols) {
     final HomeFavoritesGrid g = new HomeFavoritesGrid(a, cols);
     g.apps.addAll(initial);
-    final List<ApplicationInfo> apps = g.apps;
-    final ApplicationInfo seed = initial.get(0);
     final RecyclerView rv = g.rv;
     rv.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
       public void onViewAttachedToWindow(View v) {}
@@ -111,31 +98,8 @@ final class HomeFavoritesGrid {
     });
     rv.setLayoutManager(g.lm); rv.setItemAnimator(null); rv.setClipToPadding(false); rv.setFocusable(false);
     rv.setPadding(a.dp(8), a.dp(4), a.dp(8), a.dp(4));
-    final class VH extends RecyclerView.ViewHolder {
-      ApplicationInfo app; final ImageView icon; final TextView label;
-      VH(View c) { super(c); LinearLayout l = (LinearLayout) c; icon = (ImageView) l.getChildAt(0); label = (TextView) l.getChildAt(1); }
-    }
-    RecyclerView.Adapter<VH> ad = new RecyclerView.Adapter<VH>() {
-      public int getItemCount() { return apps.size(); }
-      public VH onCreateViewHolder(ViewGroup p, int t) {
-        View c = a.cell(seed, 0, true);
-        c.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-        final VH h = new VH(c);
-        c.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { if (h.app != null) a.launch(h.app.packageName); }});
-        c.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { if (h.app != null) a.favMenu(h.app); return true; }});
-        return h;
-      }
-      public void onBindViewHolder(VH h, int i) {
-        ApplicationInfo ai = apps.get(i);
-        if (h.app == ai) return;
-        h.app = ai;
-        h.icon.setImageDrawable(ai.loadIcon(a.getPackageManager()));
-        h.label.setText(ai.loadLabel(a.getPackageManager()));
-      }
-    };
-    // Positions are not identities after a removal. RecyclerView must rebind the new snapshot.
-    ad.setHasStableIds(false);
-    rv.setAdapter(ad);
+    g.physics = new IconGrid(a, a.owner(), IconLayout.HOME, cols, rv, g.lm);
+    g.physics.home = g; g.physics.reload();
     return g;
   }
 }

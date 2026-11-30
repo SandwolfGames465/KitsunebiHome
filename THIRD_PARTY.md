@@ -30,3 +30,5 @@ libVLC is LGPL. Users can replace it: the AAR is fetched from Maven Central by t
 
 - CC-BY-SA material is bundled in a GPLv3 app. Keeping the artwork as separately licensed files with attribution is the approach here. One-way CC-BY-SA-4.0 to GPLv3 compatibility is stated by Creative Commons, but CC-BY-SA-3.0 (F-Droid logo) is not covered. Consider replacing the F-Droid logo if this matters to you.
 - The per-module license set inside the libVLC AAR has not been enumerated.
+
+| AndroidX DynamicAnimation (Java AAR) | 1.1.0 | Apache-2.0 (assets/licenses/androidx-apache-2.0.txt) | https://developer.android.com/jetpack/androidx/releases/dynamicanimation ; fetched by tools/bootstrap-androidx-runtime.sh |
