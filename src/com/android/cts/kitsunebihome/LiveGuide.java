@@ -262,7 +262,7 @@ class LiveGuide {
     for (int i = 0; i < chs.size(); i++) { ids[i] = chs.get(i).id; uris[i] = chs.get(i).url; titles[i] = chs.get(i).name; subs[i] = LiveData.nowNextText(chs.get(i).id); }
     for (int i = 0; i < chs.size(); i++) {
       final int ix = i; final LiveData.Channel ch = chs.get(i);
-      LinearLayout cc = new LinearLayout(a); cc.setGravity(Gravity.CENTER_VERTICAL); cc.setPadding(a.dp(4), 0, a.dp(4), 0); cc.setFocusable(true); cc.setClickable(true); lastColors[i] = healthColor(a, ch); cc.setBackground(a.focusBg(lastColors[i])); chCells.add(cc);
+      LinearLayout cc = new LinearLayout(a); cc.setGravity(Gravity.CENTER_VERTICAL); cc.setPadding(a.dp(4), 0, a.dp(4), 0); cc.setFocusable(true); cc.setClickable(true); lastColors[i] = ChannelHealth.color(a, ch); cc.setBackground(a.focusBg(lastColors[i])); chCells.add(cc);
       ImageView iv = new ImageView(a); cc.addView(iv, new LinearLayout.LayoutParams(a.dp(36), a.dp(36))); loadLogo(a, ch.logo, iv);
       TextView nm = new TextView(a); nm.setText((fav.contains(ch.id) ? "\u2605 " : "") + ch.name); nm.setTextColor(0xffffffff); nm.setMaxLines(2); nm.setEllipsize(TextUtils.TruncateAt.END); nm.setTextSize(a.land ? 15 : 12); nm.setPadding(a.dp(4), 0, 0, 0); cc.addView(nm);
       View.OnClickListener play = new View.OnClickListener() { public void onClick(View v) { Intent in = new Intent(a, PlayerActivity.class); in.putExtra("uris", uris); in.putExtra("channel_ids", ids); in.putExtra("titles", titles); in.putExtra("subs", subs); in.putExtra("index", ix); in.putExtra("live", true); a.startActivity(in); }};
@@ -289,22 +289,14 @@ class LiveGuide {
     final int hdr = a.dp(32), lineW = Math.max(2, a.dp(2));
     final Runnable minute = new Runnable() { public void run() {
       for (int i = 0; i < chCells.size(); i++) {
-        int c = healthColor(a, chs.get(i));
+        int c = ChannelHealth.color(a, chs.get(i));
         if (c != lastColors[i]) { lastColors[i] = c; chCells.get(i).setBackground(a.focusBg(c)); }
       }
     }};
-    GuideNowLine line = new GuideNowLine(a, t0, ppm, HOURS, lineW, minute);
+    GuideNowLine line = new GuideNowLine(a, t0, ppm, HOURS, minute);
     FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(lineW, -1); llp.topMargin = hdr;
     gridFrame.addView(line, llp);
     return vs;
-  }
-
-  /** Persisted reliability tint via ChannelHealth when present, else the base blue. */
-  static int healthColor(Context c, LiveData.Channel ch) {
-    try {
-      Class<?> k = Class.forName("com.android.cts.kitsunebihome.ChannelHealth");
-      return (Integer) k.getMethod("color", Context.class, LiveData.Channel.class).invoke(null, c, ch);
-    } catch (Throwable absent) { return 0xff0B2A5B; }
   }
 
   static View cell(MainActivity a, String title, float w, int h, View.OnClickListener c, View.OnLongClickListener l, boolean now) {

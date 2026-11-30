@@ -5,8 +5,11 @@ final class GuideTimeline {
   static final long MINUTE = 60000L, SLOT = 30 * MINUTE;
   private GuideTimeline() {}
 
+  /** Non-negative remainder; Math.floorMod needs API 24. */
+  static long positiveRem(long a, long m) { long r = a % m; return r < 0 ? r + m : r; }
+
   /** Epoch ms of the half-hour boundary at or before now (UTC epoch based, so DST safe). */
-  static long floorSlot(long now) { return now - Math.floorMod(now, SLOT); }
+  static long floorSlot(long now) { return now - positiveRem(now, SLOT); }
 
   /** Pixel x of now inside the program grid, or -1 when outside [t0, t0+hours*60min). */
   static float lineX(long now, long t0, float ppm, int hours) {
@@ -17,7 +20,7 @@ final class GuideTimeline {
 
   /** Ms until the next wall clock minute, always 1..60000. */
   static long untilNextMinute(long now) {
-    long d = MINUTE - Math.floorMod(now, MINUTE);
+    long d = MINUTE - positiveRem(now, MINUTE);
     return d <= 0 ? MINUTE : d;
   }
 

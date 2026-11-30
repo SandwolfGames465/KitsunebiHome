@@ -24,7 +24,7 @@ class GuideNowLine extends View {
     schedule(generation);
   }};
 
-  GuideNowLine(Context c, long t0, float ppm, int hours, float widthPx, Runnable onMinute) {
+  GuideNowLine(Context c, long t0, float ppm, int hours, Runnable onMinute) {
     super(c);
     this.t0 = t0; this.ppm = ppm; this.hours = hours; this.onMinute = onMinute;
     paint.setColor(0xffffa000); paint.setStyle(Paint.Style.FILL);
