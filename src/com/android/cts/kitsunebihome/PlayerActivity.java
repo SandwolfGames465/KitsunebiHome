@@ -882,8 +882,9 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     try {
       if (ready) {
         media = mp.getMedia();
+        int audioBefore = mp.getAudioTrack();
         IMedia.Track[] tracks = media == null ? null : FormatMetadata.freshTracks(media);
-        int vid = mp.getVideoTrack(), audioBefore = mp.getAudioTrack();
+        int vid = mp.getVideoTrack();
         if (tracks != null && vid >= 0) for (IMedia.Track t : tracks) if (t instanceof IMedia.VideoTrack && t.id == vid) in.videoCodec = t.codec == null ? "" : t.codec;
         IMedia.AudioTrack at = tracks == null ? null : FormatMetadata.selectedAudio(tracks, audioBefore);
         // Fail closed: if the selected audio changed during the read, the label is not trustworthy.
