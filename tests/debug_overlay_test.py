@@ -67,5 +67,5 @@ dialog=player.split("  void showDiagnostics()",1)[1].split("  void showInfo()",1
 assert dialog.index("if (!DebugOverlay.enabled(this))") < dialog.index("new AlertDialog.Builder")
 assert '"Debug overlay", "debugOverlay"' in (src/"LauncherControls.java").read_text()
 assert "DebugOverlay.enabled(a) || channels.isEmpty()" in (src/"LiveGuide.java").read_text()
-assert 'banner.status.setMaxLines(debug ? 3 : 1)' in player
+assert 'banner.status.setMaxLines(debug || playbackStatus.indexOf(10) >= 0 ? 3 : 1)' in player
 print("General Settings wiring, overlay/dialog gates and one-line blocking error verified")
