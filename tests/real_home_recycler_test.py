@@ -1,5 +1,6 @@
 """Real AndroidX RecyclerView under Robolectric API 28. Requires Maven and network/cache.
-Only MainActivity is a UI host fixture, not the launcher Activity or persistence path.
+MainActivity is a UI host fixture, not the launcher Activity or persistence path.
+PageRecord supplies only the dock-row owner type seam; full lifecycle is tested by real_home_activity_test.
 Production grid, focus helpers, AndroidX classes, and generated R are unmodified.
 """
 import os, shutil, subprocess, tempfile, zipfile
@@ -12,6 +13,9 @@ with tempfile.TemporaryDirectory(prefix='real-home-recycler-') as tmp:
     for n in ['HomeFavoritesGrid','HomeEntry','FocusPolicy','HomeFavoritesPolicy']:
         shutil.copy(repo/'src/com/android/cts/kitsunebihome'/(n+'.java'),pkg)
     for n in ['MainActivity.java','RealRecyclerRemovalTest.java']: shutil.copy(fixture/n,pkg)
+    # This isolated adapter harness does not construct launcher pages or execute their lifecycle.
+    # Keep production HomeFavoritesGrid intact and provide its dock ownership dependency.
+    (pkg/'PageRecord.java').write_text('package com.android.cts.kitsunebihome; final class PageRecord { android.widget.GridLayout dockRow1; }\n')
     for f in (repo/'out/gen').rglob('R.java'):
         q=dst/f.relative_to(repo/'out/gen');q.parent.mkdir(parents=True,exist_ok=True);shutil.copy(f,q)
     def dep(i,p):
