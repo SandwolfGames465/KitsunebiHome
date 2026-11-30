@@ -24,6 +24,7 @@ final class SoftmodSettings {
   static final String K_ADB_KEEP = "adbKeep", K_ADB_USB = "adbUsbDesired", K_ADB_WIFI = "adbWifiDesired";
   static final String ICON_LIST = "icon_blacklist";
   static final String K_CARRIER_HIDE = "carrierHide", K_CARRIER_ADDED = "carrierAdded";
+  static final String K_CARRIER_NULL = "carrierOriginallyNull", K_CARRIER_PENDING = "carrierPending";
   // Samsung's actual SlimIndicator consumers, not invented status-bar icon slots.
   static final String[] CARRIER_TOKENS = {"slimindicator_home_carrier", "slimindicator_lock_carrier", "slimindicator_panel_carrier"};
   static boolean samsung(String manufacturer) { return "samsung".equalsIgnoreCase(manufacturer); }
@@ -142,33 +143,80 @@ final class SoftmodSettings {
     return join(t);
   }
 
+  /** Remove only our additions using a fresh read. Null and empty have different OS meanings. */
+  static String carrierRestore(String current, Set<String> added, boolean originallyNull) {
+    String next = carrierList(current, false, added);
+    return originallyNull && next.isEmpty() ? null : next;
+  }
+
+  static boolean clearCarrierTransaction(SharedPreferences p) {
+    String added = p.getString(K_CARRIER_ADDED, "");
+    boolean absent = p.getBoolean(K_CARRIER_NULL, false), pending = p.getBoolean(K_CARRIER_PENDING, false);
+    if (p.edit().remove(K_CARRIER_ADDED).remove(K_CARRIER_NULL).remove(K_CARRIER_PENDING).commit()) return true;
+    // A disk failure does not imply the SharedPreferences in-memory edit was rejected.
+    p.edit().putString(K_CARRIER_ADDED, added).putBoolean(K_CARRIER_NULL, absent)
+        .putBoolean(K_CARRIER_PENDING, pending).commit();
+    return false;
+  }
+
+  /** A failed initial enable must be reconciled before capturing any new ownership.
+   * Failed/unknown rollback retains its durable journal, never silently adopts external tokens. */
+  static boolean rollbackCarrier(Store s, SharedPreferences p) {
+    try {
+      String cur = s.get("secure", ICON_LIST);
+      String next = carrierRestore(cur, set(p, K_CARRIER_ADDED), p.getBoolean(K_CARRIER_NULL, false));
+      if (!Objects.equals(cur, next) && !s.put("secure", ICON_LIST, next)) return false;
+      if (!Objects.equals(next, s.get("secure", ICON_LIST))) return false;
+      return clearCarrierTransaction(p);
+    } catch (RuntimeException e) { return false; }
+  }
+
   /** Restore removes only tokens we added, not tokens already owned by QuickStar/other tools.
    * Device UI support is NOT established by Settings read-back. No system key is changed. */
   static boolean setCarrier(Context c, Store s, boolean permitted, String manufacturer, boolean hide) {
+    return setCarrier(prefs(c), s, permitted, manufacturer, hide);
+  }
+
+  static boolean setCarrier(SharedPreferences p, Store s, boolean permitted, String manufacturer, boolean hide) {
     if (!permitted || !samsung(manufacturer)) return false;
-    SharedPreferences p = prefs(c);
-    String before = null; boolean wrote = false;
+    boolean initial = false;
     try {
-      before = s.get("secure", ICON_LIST);
+      if (p.getBoolean(K_CARRIER_PENDING, false) && !rollbackCarrier(s, p)) return false;
+      // Off without a transaction must not turn an absent blacklist into an empty override.
+      if (!hide && !p.contains(K_CARRIER_ADDED)) return true;
+      String before = s.get("secure", ICON_LIST);
       Set<String> added = set(p, K_CARRIER_ADDED);
-      if (hide && !p.contains(K_CARRIER_ADDED)) {
+      initial = hide && !p.contains(K_CARRIER_ADDED);
+      if (initial) {
         List<String> existing = tokens(before);
         for (String token : CARRIER_TOKENS) if (!existing.contains(token)) added.add(token);
-        // Save the restore mask before the Settings write. A failed attempt never enables boot policy.
-        if (!p.edit().putString(K_CARRIER_ADDED, join(new ArrayList<String>(added))).commit()) return false;
+        // Journal precedes all provider writes; even an ambiguous write can be reconciled later.
+        if (!p.edit().putString(K_CARRIER_ADDED, join(new ArrayList<String>(added)))
+            .putBoolean(K_CARRIER_NULL, before == null).putBoolean(K_CARRIER_PENDING, true).commit()) {
+          // commit(false) may update the in-memory preferences, but no provider write happened.
+          clearCarrierTransaction(p);
+          return false;
+        }
       }
-      String next = carrierList(before, hide, added);
-      wrote = s.put("secure", ICON_LIST, next);
-      if (!wrote || !next.equals(s.get("secure", ICON_LIST))) {
-        if (wrote) s.put("secure", ICON_LIST, before);
+      String next = hide ? carrierList(before, true, added)
+          : carrierRestore(before, added, p.getBoolean(K_CARRIER_NULL, false));
+      if (!s.put("secure", ICON_LIST, next) || !Objects.equals(next, s.get("secure", ICON_LIST))) {
+        if (initial) rollbackCarrier(s, p);
         return false;
       }
-      SharedPreferences.Editor e = p.edit().putBoolean(K_CARRIER_HIDE, hide);
-      if (!hide) e.remove(K_CARRIER_ADDED);
+      boolean wasHidden = p.getBoolean(K_CARRIER_HIDE, false);
+      boolean originallyNull = p.getBoolean(K_CARRIER_NULL, false);
+      SharedPreferences.Editor e = p.edit().putBoolean(K_CARRIER_HIDE, hide).remove(K_CARRIER_PENDING);
+      if (!hide) e.remove(K_CARRIER_ADDED).remove(K_CARRIER_NULL);
       if (e.commit()) return true;
-      s.put("secure", ICON_LIST, before);
+      // Android commit(false) can still modify the in-memory map. Restore the journal
+      // before attempting cleanup; established policies retain ownership for a retry.
+      p.edit().putBoolean(K_CARRIER_HIDE, wasHidden)
+          .putString(K_CARRIER_ADDED, join(new ArrayList<String>(added)))
+          .putBoolean(K_CARRIER_NULL, originallyNull).putBoolean(K_CARRIER_PENDING, initial).commit();
+      if (initial) rollbackCarrier(s, p);
     } catch (RuntimeException e) {
-      if (wrote) try { s.put("secure", ICON_LIST, before); } catch (RuntimeException ignored) { }
+      if (initial) rollbackCarrier(s, p);
     }
     return false;
   }

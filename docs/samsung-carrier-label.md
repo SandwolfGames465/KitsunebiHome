@@ -58,7 +58,8 @@ The control is visible only for `Build.MANUFACTURER` Samsung (case insensitive).
 The write helper and boot reapply also check manufacturer, not only the UI.
 Every write requires the existing WRITE_SECURE_SETTINGS grant.
 
-On initial hide it saves which of the three tokens were absent. Hiding preserves
+On initial hide it saves which of the three tokens were absent and whether the
+provider value was null (absent), rather than an explicit empty override. Hiding preserves
 all current unrelated entries, order and preexisting carrier tokens, adding only
 missing carrier tokens once. Repeated hide does not replace the original restore
 mask. Turning off removes only the tokens this feature added, preserving any
@@ -69,8 +70,21 @@ not a cross-process compare-and-swap; concurrent external edits cannot be made
 atomic through the Settings API. External tools changing the exact same owned
 tokens while this feature is enabled cannot be distinguished from our writes.
 
-The mask is saved before the provider write; boot policy is enabled only after
-successful write/read-back. Provider failure never enables new boot policy.
+The mask and a pending-enable journal are committed before the provider write;
+boot policy is enabled only after successful write/read-back and policy commit.
+A failed initial enable removes only its owned tokens from a fresh provider read,
+preserving external unrelated additions. Verified rollback clears the mask so a
+later enable recaptures ownership, rather than adopting tokens added externally
+after the failure. Unknown/refused rollback or journal cleanup retains ownership
+and must be reconciled before retry. A false SharedPreferences commit can still
+edit the in-memory map; failure paths restore the journal as well.
+
+Restore returns null only when the original value was null and no tokens remain
+after removing ours. An original empty string stays empty. External additions
+prevent null restoration. Off without any transaction makes no provider write.
+Established-policy failures retain ownership for retry instead of resetting a
+whole blacklist snapshot. As with all Settings read/merge/write operations,
+there is no cross-process CAS and same-token external ownership is unknowable.
 Boot/update reapply merges saved hide tokens into the current blacklist without
 changing other entries, and does not re-hide after the feature has been disabled.
 Existing direct-boot-protected Softmod preferences are reused. Errors fail
@@ -78,10 +92,11 @@ without throwing; read-back is NOT rendered-UI proof.
 
 ## Actual tests
 
-`python3 tests/softmod_settings_test.py` passed all 27 tests, including five new
-carrier cases for Samsung gating, denied grant, separate three-token addition,
-deduplication, preservation/restoration, no unrelated namespace writes, failed
-writes/reads and idempotent permission-gated boot reapply. These are production
-source with fake Settings store on Robolectric API28, not physical Samsung UI.
-Full production build with PUBLISH_APK=0 passed unchanged strict DEX reference
-and VLC resource checks. No install, device setting change or APK publication.
+`python3 tests/softmod_settings_test.py` passed all 37 tests, including null versus
+empty round trips, null with unrelated external additions, preexisting carrier
+preservation, failed put/readback/policy commit followed by external carrier-token
+addition and retry, ambiguous provider writes, unresolved rollback, failed journal
+cleanup, in-memory edits after false preference commit, and idempotent boot.
+These run production source with fake Settings on Robolectric API28, not a
+physical Samsung UI. Full production PUBLISH_APK=0 build passed strict DEX and
+VLC resource checks. No install, device setting change or APK publication.

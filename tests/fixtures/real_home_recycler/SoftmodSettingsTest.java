@@ -82,6 +82,122 @@ public class SoftmodSettingsTest {
     SoftmodSettings.applySaved(app,f,false,28,"samsung");assertEquals(n,f.writes);
   }
 
+  @Test public void carrierNullAndEmptyRoundTripsRemainDistinct(){
+    for(String original:new String[]{null,""}) {
+      f.m.put("secure/icon_blacklist",original);
+      assertTrue(SoftmodSettings.setCarrier(app,f,true,"samsung",true));
+      assertTrue(SoftmodSettings.setCarrier(app,f,true,"samsung",true));
+      assertTrue(SoftmodSettings.setCarrier(app,f,true,"samsung",false));
+      assertEquals(original,list());
+      int n=f.writes;
+      assertTrue(SoftmodSettings.setCarrier(app,f,true,"samsung",false));
+      assertEquals(n,f.writes);
+    }
+  }
+  @Test public void carrierNullOriginPreservesExternalEntries(){
+    assertTrue(SoftmodSettings.setCarrier(app,f,true,"samsung",true));
+    f.m.put("secure/icon_blacklist",list()+",external");
+    assertTrue(SoftmodSettings.setCarrier(app,f,true,"samsung",false));
+    assertEquals("external",list());
+  }
+  void retryPreservesExternalCarrier(){
+    assertFalse(SoftmodSettings.prefs(app).contains(SoftmodSettings.K_CARRIER_ADDED));
+    f.m.put("secure/icon_blacklist","wifi,slimindicator_home_carrier");
+    assertTrue(SoftmodSettings.setCarrier(app,f,true,"samsung",true));
+    assertTrue(SoftmodSettings.setCarrier(app,f,true,"samsung",false));
+    assertEquals("wifi,slimindicator_home_carrier",list());
+  }
+  @Test public void carrierRefusedWriteClearsMaskBeforeExternalTokenRetry(){
+    f.m.put("secure/icon_blacklist","wifi"); f.refuse=true;
+    assertFalse(SoftmodSettings.setCarrier(app,f,true,"samsung",true));
+    f.refuse=false; retryPreservesExternalCarrier();
+  }
+  @Test public void carrierReadbackMismatchRollsBackFreshExternalEntries(){
+    Fake mismatch=new Fake(){
+      boolean once=true;
+      public boolean put(String n,String k,String v){
+        boolean ok=super.put(n,k,v);
+        if(once){once=false;m.put(n+"/"+k,v+",external");}
+        return ok;
+      }
+    };
+    assertFalse(SoftmodSettings.setCarrier(app,mismatch,true,"samsung",true));
+    assertEquals("external",mismatch.m.get("secure/icon_blacklist"));
+    retryPreservesExternalCarrier();
+  }
+  @Test public void carrierUnknownRollbackKeepsJournalAndBlocksRetryUntilReconciled(){
+    Fake broken=new Fake(){
+      public boolean put(String n,String k,String v){
+        boolean ok=super.put(n,k,v); throwRead=true; return ok;
+      }
+    };
+    assertFalse(SoftmodSettings.setCarrier(app,broken,true,"samsung",true));
+    assertTrue(SoftmodSettings.prefs(app).getBoolean(SoftmodSettings.K_CARRIER_PENDING,false));
+    int n=broken.writes;
+    assertFalse(SoftmodSettings.setCarrier(app,broken,true,"samsung",true));
+    assertEquals(n,broken.writes);
+    broken.throwRead=false;
+    // Reconcile with a working provider while retaining the unresolved write's actual list.
+    f.m.putAll(broken.m);
+    assertTrue(SoftmodSettings.setCarrier(app,f,true,"samsung",false));
+    assertNull(list());
+    retryPreservesExternalCarrier();
+  }
+  // Fail one commit after applying its in-memory edit, matching Android's disk-failure semantics.
+  SharedPreferences failCommit(final SharedPreferences target, final int failAt){
+    final int[] count={0};
+    return (SharedPreferences)java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+      new Class[]{SharedPreferences.class},(proxy,method,args)->{
+        Object result=method.invoke(target,args);
+        if(!method.getName().equals("edit")) return result;
+        final SharedPreferences.Editor editor=(SharedPreferences.Editor)result;
+        return java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+          new Class[]{SharedPreferences.Editor.class},(ep,em,ea)->{
+            Object er=em.invoke(editor,ea);
+            if(em.getName().equals("commit") && ++count[0]==failAt) return false;
+            return er instanceof SharedPreferences.Editor ? ep : er;
+          });
+      });
+  }
+  @Test public void carrierPolicyCommitFailureRollsBackAndRecapturesExternalOwnership(){
+    SharedPreferences p=failCommit(SoftmodSettings.prefs(app),2);
+    assertFalse(SoftmodSettings.setCarrier(p,f,true,"samsung",true));
+    assertNull(list());
+    assertFalse(SoftmodSettings.prefs(app).getBoolean(SoftmodSettings.K_CARRIER_HIDE,false));
+    retryPreservesExternalCarrier();
+  }
+  @Test public void carrierJournalCommitFailureDoesNotWriteProvider(){
+    assertFalse(SoftmodSettings.setCarrier(failCommit(SoftmodSettings.prefs(app),1),f,true,"samsung",true));
+    assertEquals(0,f.writes);
+    retryPreservesExternalCarrier();
+  }
+  @Test public void carrierFalsePutWithSideEffectStillRollsBack(){
+    Fake ambiguous=new Fake(){
+      public boolean put(String n,String k,String v){super.put(n,k,v);return false;}
+    };
+    assertFalse(SoftmodSettings.setCarrier(app,ambiguous,true,"samsung",true));
+    assertNull(ambiguous.m.get("secure/icon_blacklist"));
+    // False rollback result is deliberately unresolved even when the side effect succeeded.
+    assertTrue(SoftmodSettings.prefs(app).getBoolean(SoftmodSettings.K_CARRIER_PENDING,false));
+    assertTrue(SoftmodSettings.setCarrier(app,f,true,"samsung",false));
+    retryPreservesExternalCarrier();
+  }
+  @Test public void carrierCleanupCommitFailureKeepsJournalEvenInMemory(){
+    f.refuse=true;
+    assertFalse(SoftmodSettings.setCarrier(failCommit(SoftmodSettings.prefs(app),2),f,true,"samsung",true));
+    assertTrue(SoftmodSettings.prefs(app).getBoolean(SoftmodSettings.K_CARRIER_PENDING,false));
+    f.refuse=false;
+    assertTrue(SoftmodSettings.setCarrier(app,f,true,"samsung",false));
+    retryPreservesExternalCarrier();
+  }
+  @Test public void carrierRestoreCommitFailureRetainsOwnershipForRetry(){
+    assertTrue(SoftmodSettings.setCarrier(app,f,true,"samsung",true));
+    assertFalse(SoftmodSettings.setCarrier(failCommit(SoftmodSettings.prefs(app),1),f,true,"samsung",false));
+    assertTrue(SoftmodSettings.prefs(app).contains(SoftmodSettings.K_CARRIER_ADDED));
+    assertTrue(SoftmodSettings.setCarrier(app,f,true,"samsung",false));
+    assertNull(list());
+  }
+
   @Test public void hideKeepsUnknownTokensAndOrder(){
     f.m.put("secure/icon_blacklist","vendor_x,wifi,other_tool");
     assertTrue(SoftmodSettings.setIcon(app,f,true,idx("bluetooth"),true));
