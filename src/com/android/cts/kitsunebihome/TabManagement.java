@@ -18,6 +18,7 @@ final class TabManagement {
     items.add(files ? "Files tab: ON (tap to disable)" : "Files tab: OFF (tap to enable)");
     items.add(recents ? "Recents row on Home: ON (tap to disable)" : "Recents row on Home: OFF (tap to enable)");
     items.add(hideDock ? "Hide dock: ON (tap to show)" : "Hide dock: OFF (tap to hide)");
+    items.add("Dock columns: " + a.dockCols() + " (tap to change)");
     new OsdDialog.Builder(a).setTitle("Tab Management").setItems(items.toArray(new String[0]), new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
         String c = items.get(w);
@@ -31,10 +32,20 @@ final class TabManagement {
           Toast.makeText(a, on ? "Files tab enabled" : "Files tab disabled", Toast.LENGTH_SHORT).show();
         } else if (c.startsWith("Hide dock")) {
           a.sp.edit().putBoolean("hideDock", !hideDock).apply(); a.select(a.cur);
+        } else if (c.startsWith("Dock columns")) {
+          dockColumns(a);
         } else {
           a.sp.edit().putBoolean("showRecents", !recents).apply(); a.select(a.cur);
         }
       }
+    }).setNegativeButton("Back", null).show();
+  }
+
+  private static void dockColumns(final MainActivity a) {
+    final int cur = a.dockCols(); String[] names = new String[6];
+    for (int i = 0; i < 6; i++) names[i] = (i + 3) + (i + 3 == cur ? " (current)" : "");
+    new OsdDialog.Builder(a).setTitle("Dock columns").setItems(names, new DialogInterface.OnClickListener() {
+      public void onClick(DialogInterface d, int w) { a.sp.edit().putInt("dockCols", w + 3).apply(); a.select(a.cur); }
     }).setNegativeButton("Back", null).show();
   }
 

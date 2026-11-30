@@ -374,6 +374,10 @@ public class MainActivity extends Activity {
     t.setText(m); return t;
   }
 
+  static final int DOCK_MAX = 16;
+  /** Dock icons per row: 3 to 8, default 5. Each dock row holds this many slots. */
+  int dockCols() { return Math.max(3, Math.min(8, sp.getInt("dockCols", 5))); }
+
   int cols() {
     return land ? 8 : 5;
   }
@@ -412,10 +416,10 @@ public class MainActivity extends Activity {
     // Dock grows upward, revealing row 2 below the always-visible row 1.
     if (sp.getBoolean("hideDock", false)) return p;
     DockBox d = new DockBox(this); d.setOrientation(LinearLayout.VERTICAL); d.setBackgroundColor(0x11000000);
-    final GridLayout g1 = new GridLayout(this); g1.setColumnCount(5); g1.setRowCount(1);
-    final GridLayout g2 = new GridLayout(this); g2.setColumnCount(5); g2.setRowCount(1);
+    final GridLayout g1 = new GridLayout(this); final int dc = dockCols(); g1.setColumnCount(dc); g1.setRowCount(1);
+    final GridLayout g2 = new GridLayout(this); g2.setColumnCount(dc); g2.setRowCount(1);
     List<String> dock = Arrays.asList(sp.getString("dock", "").split(","));
-    for (int i = 0; i < 10; i++) {
+    for (int i = 0; i < 2 * dc; i++) {
       View c; String pk = i < dock.size() ? dock.get(i) : "";
       ApplicationInfo a = null;
       try { if (pk.length() > 0) a = getPackageManager().getApplicationInfo(pk, 0); } catch (Exception e) {}
@@ -424,10 +428,10 @@ public class MainActivity extends Activity {
         final ApplicationInfo dockApp = a; final int slot = i;
         c.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { dockMenu(dockApp, slot); return true; }});
       }
-      GridLayout.LayoutParams lp = new GridLayout.LayoutParams(GridLayout.spec(0), GridLayout.spec(i % 5, 1f));
+      GridLayout.LayoutParams lp = new GridLayout.LayoutParams(GridLayout.spec(0), GridLayout.spec(i % dc, 1f));
       lp.width = 0;
-      final int column = i % 5;
-      if (i < 5) {
+      final int column = i % dc;
+      if (i < dc) {
         c.setOnKeyListener(new View.OnKeyListener() { public boolean onKey(View v, int k, KeyEvent e) {
           if (k == KeyEvent.KEYCODE_DPAD_DOWN) {
             if (e.getAction() == KeyEvent.ACTION_DOWN) { setDock(true); g2.getChildAt(column).requestFocus(); }
@@ -529,8 +533,8 @@ public class MainActivity extends Activity {
     for (int i = 0; i < names.length; i++) names[i] = allApps.get(i).loadLabel(pm).toString();
     new OsdDialog.Builder(this).setTitle("Dock slot " + (slot + 1)).setItems(names, new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
-        String[] cur2 = new String[10]; String[] old = sp.getString("dock", "").split(",");
-        for (int i = 0; i < 10; i++) cur2[i] = i < old.length ? old[i] : "";
+        String[] cur2 = new String[DOCK_MAX]; String[] old = sp.getString("dock", "").split(",");
+        for (int i = 0; i < DOCK_MAX; i++) cur2[i] = i < old.length ? old[i] : "";
         cur2[slot] = allApps.get(w).packageName;
         sp.edit().putString("dock", TextUtils_join(cur2)).apply(); select(cur);
       }}).show();
@@ -538,8 +542,8 @@ public class MainActivity extends Activity {
   void removeDockItem(int slot, String pkg) {
     String[] old = sp.getString("dock", "").split(",", -1);
     // The menu keeps the original slot and key. Never remove a replacement in that slot.
-    if (slot < 0 || slot >= 10 || slot >= old.length || !pkg.equals(old[slot])) return;
-    String[] updated = new String[10];
+    if (slot < 0 || slot >= DOCK_MAX || slot >= old.length || !pkg.equals(old[slot])) return;
+    String[] updated = new String[DOCK_MAX];
     for (int i = 0; i < updated.length; i++) updated[i] = i < old.length ? old[i] : "";
     updated[slot] = "";
     sp.edit().putString("dock", TextUtils_join(updated)).apply();
@@ -589,8 +593,8 @@ public class MainActivity extends Activity {
       public void onClick(DialogInterface d, int w) {
         if (w == 6 && dockSlot >= 0) { removeDockItem(dockSlot, pkg); return; }
         if (w == 0) { sp.edit().putString("ov_" + a.packageName, g ? "apps" : "games").apply(); reportPrompt(a, g ? "apps" : "games"); select(cur); }
-        if (w == 1) { String[] c = new String[10]; String[] old = sp.getString("dock", "").split(","); int slot = -1;
-          for (int i = 0; i < 10; i++) { c[i] = i < old.length ? old[i] : ""; if (slot < 0 && c[i].length() == 0) slot = i; }
+        if (w == 1) { String[] c = new String[DOCK_MAX]; String[] old = sp.getString("dock", "").split(","); int slot = -1;
+          for (int i = 0; i < DOCK_MAX; i++) { c[i] = i < old.length ? old[i] : ""; if (slot < 0 && i < 2 * dockCols() && c[i].length() == 0) slot = i; }
           if (slot >= 0) { c[slot] = a.packageName; sp.edit().putString("dock", TextUtils_join(c)).apply(); } select(cur); }
         if (w == 5) { List<String> hl = favApps(); if (!hl.contains(a.packageName)) { hl.add(a.packageName); saveFavApps(hl); } Toast.makeText(MainActivity.this, "Added to Home", Toast.LENGTH_SHORT).show(); }
         if (w == 2) folderPick(a);

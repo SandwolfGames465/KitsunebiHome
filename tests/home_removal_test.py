@@ -57,7 +57,7 @@ class HomeFavoritesGrid{
  RV rv=new RV();int submission;
  '''+submit+r'''
 }
-class MainActivity{ String uninstallRequested; void requestUninstall(String p){uninstallRequested=p;}
+class MainActivity{ static final int DOCK_MAX=16; int dockCols(){return 5;} String uninstallRequested; void requestUninstall(String p){uninstallRequested=p;}
  Prefs sp;String cur="home";HomeFavoritesGrid favGrid=new HomeFavoritesGrid();int selects;
  MainActivity(Map<String,String> d){sp=new Prefs(d);}
  PackageManager getPackageManager(){return new PackageManager();}void select(String s){selects++;}
@@ -94,14 +94,14 @@ public class HomeRemovalHarness{
    ok(Arrays.asList(OsdDialog.items).containsAll(Arrays.asList("Remove from dock","Move to Games","Add to folder...","App info")),"dock retains existing actions");
    OsdDialog.choose("Remove from dock");
    String[] saved=a.sp.getString("dock","").split(",",-1);
-   ok(saved.length==10&&saved[slot].isEmpty(),"slot cleared");
+   ok(saved.length==16&&saved[slot].isEmpty(),"slot cleared");
    for(int i=0;i<10;i++)if(i!=slot)ok(saved[i].equals("keep"),"other slot unchanged");
    ok(a.favApps().contains("target"),"dock removal leaves Home favorite");
    ok(new MainActivity(a.sp.disk).sp.getString("dock","").equals(String.join(",",saved)),"dock restart persists");
   }
   MainActivity stale=host("x","other,x,,,,,,,,");stale.removeDockItem(0,"x");
   ok(stale.sp.getString("dock","").equals("other,x,,,,,,,,"),"stale menu cannot remove replacement");
-  stale.removeDockItem(-1,"x");stale.removeDockItem(10,"x");
+  stale.removeDockItem(-1,"x");stale.removeDockItem(16,"x");
   MainActivity duplicate=host("","x,x,,,,,,,,");duplicate.removeDockItem(1,"x");
   ok(duplicate.sp.getString("dock","").split(",",-1)[0].equals("x"),"duplicate package in another dock slot stays");
   HomeFavoritesGrid g=new HomeFavoritesGrid();g.apps.add(new ApplicationInfo("old"));g.entrySource=new Object();g.rv.computing=true;
