@@ -16,7 +16,8 @@ final class TabPager extends FrameLayout {
   private final int slop, fling;
   private float downX, downY, dx;
   private boolean dragging, tracking;
-  private int dir;
+  private int dir, pid;
+  private boolean rejected, animCommit, edgeAnim;
   private PageRecord inc;
   private ValueAnimator anim;
   private VelocityTracker vt;
@@ -31,18 +32,33 @@ final class TabPager extends FrameLayout {
 
   @Override public boolean onInterceptTouchEvent(MotionEvent e) {
     int m = e.getActionMasked();
-    if (m == MotionEvent.ACTION_DOWN) { settleNow(); start(e); return false; }
-    if (m == MotionEvent.ACTION_MOVE && !dragging && tracking && horizontal(e.getX() - downX, e.getY() - downY)) { begin(); return true; }
+    if (m == MotionEvent.ACTION_DOWN) { restart(); start(e); return false; }
+    if (m == MotionEvent.ACTION_MOVE && !dragging && tracking) {
+      int i = e.findPointerIndex(pid); if (i < 0) return false;
+      float x = e.getX(i) - downX, y = e.getY(i) - downY;
+      if (vertical(x, y)) { rejected = true; tracking = false; return false; }
+      if (horizontal(x, y)) { begin(); return true; }
+    }
     if (m == MotionEvent.ACTION_CANCEL || m == MotionEvent.ACTION_UP) tracking = false;
     return dragging;
   }
   @Override public boolean onTouchEvent(MotionEvent e) {
     int m = e.getActionMasked();
-    if (m == MotionEvent.ACTION_DOWN) { settleNow(); start(e); return true; }
+    if (m == MotionEvent.ACTION_DOWN) { restart(); start(e); return true; }
     if (vt != null) vt.addMovement(e);
+    if (m == MotionEvent.ACTION_POINTER_UP && e.getPointerId(e.getActionIndex()) == pid) {
+      boolean was = dragging; tracking = false; rejected = true;
+      if (was) finish(true);
+      recycle(); return was;
+    }
     if (m == MotionEvent.ACTION_MOVE) {
-      if (!dragging && tracking && horizontal(e.getX() - downX, e.getY() - downY)) begin();
-      if (dragging) { update(e.getX() - downX); return true; }
+      int i = e.findPointerIndex(pid); if (i < 0) return dragging;
+      float x = e.getX(i) - downX, y = e.getY(i) - downY;
+      if (!dragging && tracking) {
+        if (vertical(x, y)) { rejected = true; tracking = false; }
+        else if (horizontal(x, y)) begin();
+      }
+      if (dragging) { update(x); return true; }
     } else if (m == MotionEvent.ACTION_UP || m == MotionEvent.ACTION_CANCEL) {
       boolean was = dragging; tracking = false;
       if (was) finish(m == MotionEvent.ACTION_CANCEL);
@@ -50,9 +66,11 @@ final class TabPager extends FrameLayout {
     }
     return dragging || tracking;
   }
+  private boolean vertical(float x, float y) { return Math.abs(y) > slop && Math.abs(y) >= Math.abs(x); }
+  private void restart() { if (dragging) abort(); else settleNow(); }
   private boolean horizontal(float x, float y) { return Math.abs(x) > slop && Math.abs(x) > Math.abs(y) * 1.5f; }
   private void start(MotionEvent e) {
-    downX = e.getX(); downY = e.getY(); dx = 0; tracking = true; dragging = false;
+    pid = e.getPointerId(0); downX = e.getX(); downY = e.getY(); dx = 0; tracking = true; dragging = false; rejected = false;
     recycle(); vt = VelocityTracker.obtain(); vt.addMovement(e);
   }
   private void recycle() { if (vt != null) { vt.recycle(); vt = null; } }
@@ -63,7 +81,8 @@ final class TabPager extends FrameLayout {
   private View activeView() { return a.page == null ? null : a.page.view; }
 
   private void update(float x) {
-    dx = x; int w = getWidth(); View av = activeView(); if (av == null || w <= 0) return;
+    int w = getWidth(); View av = activeView(); if (av == null || w <= 0) return;
+    x = Math.max(-w, Math.min(w, x)); dx = x;
     int want = x < 0 ? 1 : -1;
     if (inc != null && want != dir) dropIncoming();
     if (inc == null && x != 0) {
@@ -95,7 +114,18 @@ final class TabPager extends FrameLayout {
   private void settle(final boolean commit) {
     dragging = false;
     final int w = getWidth(); final View av = activeView();
+    if (inc == null && av != null && w > 0 && av.getTranslationX() != 0) {
+      ValueAnimator ea = ValueAnimator.ofFloat(av.getTranslationX(), 0); ea.setDuration(160); anim = ea; edgeAnim = true; animCommit = false;
+      ea.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() { public void onAnimationUpdate(ValueAnimator v) { if (anim == v) av.setTranslationX((Float) v.getAnimatedValue()); }});
+      ea.addListener(new AnimatorListenerAdapter() {
+        boolean cancelled;
+        @Override public void onAnimationCancel(Animator x) { cancelled = true; }
+        @Override public void onAnimationEnd(Animator x) { if (cancelled || anim != x) return; anim = null; edgeAnim = false; av.setTranslationX(0); }
+      });
+      ea.start(); return;
+    }
     if (inc == null || av == null || w <= 0) { dropIncoming(); a.tabProgress(0, 0f); return; }
+    animCommit = commit; edgeAnim = false;
     final float from = dx, to = commit ? -dir * w : 0;
     final PageRecord target = inc; final int d = dir;
     ValueAnimator an = ValueAnimator.ofFloat(from, to); an.setDuration(160); anim = an;
@@ -128,12 +158,16 @@ final class TabPager extends FrameLayout {
 
   /** Completes any running animation toward its final state without leaving two pages. */
   void settleNow() {
-    if (anim != null) { ValueAnimator an = anim; boolean commit = Math.abs(dx) > getWidth() / 2f; anim = null; an.cancel(); conclude(commit); }
+    if (anim != null) {
+      ValueAnimator an = anim; boolean commit = animCommit, edge = edgeAnim; anim = null; edgeAnim = false; an.cancel();
+      if (edge) { View av = activeView(); if (av != null) av.setTranslationX(0); } else conclude(commit);
+    }
     else if (inc != null && !dragging) dropIncoming();
   }
   /** Discards any drag or incoming page without committing (tab tap, rotation, destroy). */
   void abort() {
-    if (anim != null) { ValueAnimator an = anim; anim = null; an.cancel(); }
+    if (anim != null) { ValueAnimator an = anim; anim = null; edgeAnim = false; an.cancel(); }
+    View cv = activeView(); if (cv != null) cv.setTranslationX(0);
     dragging = false; tracking = false; recycle();
     dropIncoming(); a.tabProgress(0, 0f);
   }

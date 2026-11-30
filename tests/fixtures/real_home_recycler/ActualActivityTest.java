@@ -253,4 +253,65 @@ public class ActualActivityTest {
     drag(700,100,0,-300,true);assertNull(a.pager.incoming());assertEquals("livetv",a.cur);assertTrue(a.guidePager.canScrollVertically(1)||a.guidePager.getScrollY()>=0);
     LiveData.channels.clear();
   }
+
+  boolean evp(int act,int idx,float x0,float y0,float x1,float y1,int n){tm+=10;MotionEvent.PointerProperties[] pr=new MotionEvent.PointerProperties[n];MotionEvent.PointerCoords[] pc=new MotionEvent.PointerCoords[n];
+    for(int k=0;k<n;k++){pr[k]=new MotionEvent.PointerProperties();pr[k].id=k;pr[k].toolType=MotionEvent.TOOL_TYPE_FINGER;pc[k]=new MotionEvent.PointerCoords();pc[k].x=k==0?x0:x1;pc[k].y=k==0?y0:y1;}
+    MotionEvent e=MotionEvent.obtain(0,tm,act|(idx<<MotionEvent.ACTION_POINTER_INDEX_SHIFT),n,pr,pc,0,0,1f,1f,0,0,0,0);boolean r=a.pager.dispatchTouchEvent(e);e.recycle();return r;}
+  @Before public void animOn(){android.animation.ValueAnimator.setDurationScale(1f);}
+  @Test public void earlyDownDuringCommitOrCancelSettlesIntendedState() throws Exception {
+    org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);tabs3("books");
+    drag(1000,300,-800,0,false);ev(MotionEvent.ACTION_UP,200,300);assertTrue(a.pager.busy());assertEquals("books",a.cur);
+    ev(MotionEvent.ACTION_DOWN,600,300);assertEquals("commit stays committed","apps",a.cur);assertEquals(1,a.pager.getChildCount());ev(MotionEvent.ACTION_UP,600,300);
+    tabs3("books");drag(1000,300,-700,0,false);ev(MotionEvent.ACTION_CANCEL,300,300);assertTrue(a.pager.busy());
+    ev(MotionEvent.ACTION_DOWN,600,300);assertEquals("cancel stays cancelled above half","books",a.cur);assertEquals(1,a.pager.getChildCount());assertEquals(0f,a.page.view.getTranslationX(),0f);ev(MotionEvent.ACTION_UP,600,300);
+  }
+  @Test public void edgeReleaseAnimatesBackNotSnap() throws Exception {
+    org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);tabs3("home");
+    drag(600,300,300,0,false);tm+=600;ev(MotionEvent.ACTION_MOVE,900,300);ev(MotionEvent.ACTION_MOVE,900,300);ev(MotionEvent.ACTION_UP,900,300);assertTrue("edge animating not snapped",a.pager.busy());assertEquals(75f,a.page.view.getTranslationX(),0.5f);idle(400);assertEquals(0f,a.page.view.getTranslationX(),0f);
+  }
+  @Test public void secondPointerHandoffCancelsCleanlyWithoutJump() throws Exception {
+    org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);tabs3("books");
+    evp(MotionEvent.ACTION_DOWN,0,600,300,0,0,1);for(int k=1;k<=6;k++)evp(MotionEvent.ACTION_MOVE,0,600-k*20,300,0,0,1);
+    assertNotNull(a.pager.incoming());float before=a.page.view.getTranslationX();
+    evp(MotionEvent.ACTION_POINTER_DOWN,1,480,300,100,100,2);assertEquals(before,a.page.view.getTranslationX(),0.5f);
+    evp(MotionEvent.ACTION_POINTER_UP,0,480,300,100,100,2);idle(400);
+    assertNull(a.pager.incoming());assertEquals("books",a.cur);assertEquals(1,a.pager.getChildCount());assertEquals(0f,a.page.view.getTranslationX(),0f);
+    evp(MotionEvent.ACTION_UP,0,100,100,0,0,1);
+  }
+  @Test public void verticalLatchesAndNewDownDropsOldNeighborAndDragClamps() throws Exception {
+    org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);tabs3("books");
+    ev(MotionEvent.ACTION_DOWN,600,300);ev(MotionEvent.ACTION_MOVE,600,250);for(int k=1;k<=10;k++)ev(MotionEvent.ACTION_MOVE,600-k*60,250);
+    assertNull("vertical latched for stream",a.pager.incoming());ev(MotionEvent.ACTION_UP,0,250);
+    drag(600,300,-300,0,false);PageRecord inc=a.pager.incoming();assertNotNull(inc);
+    ev(MotionEvent.ACTION_DOWN,600,300);assertTrue(inc.destroyed);assertNull(a.pager.incoming());assertNull(a.incoming);assertEquals(1,a.pager.getChildCount());assertEquals(0f,a.page.view.getTranslationX(),0f);ev(MotionEvent.ACTION_UP,600,300);
+    float w=a.pager.getWidth();drag(w-10,300,-(w-20)*3,0,false);ev(MotionEvent.ACTION_MOVE,-200,300);
+    assertEquals(-w,a.page.view.getTranslationX(),1f);assertTrue(a.pager.incoming().view.getTranslationX()>=-0.5f);ev(MotionEvent.ACTION_CANCEL,0,300);idle(400);
+  }
+  @Test public void incomingNeverStealsFocusAndBoundWidgetDuplicateAcrossPages() throws Exception {
+    org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);
+    android.appwidget.AppWidgetManager m=android.appwidget.AppWidgetManager.getInstance(org.robolectric.RuntimeEnvironment.getApplication());
+    android.appwidget.AppWidgetProviderInfo info=new android.appwidget.AppWidgetProviderInfo();info.provider=new android.content.ComponentName(org.robolectric.RuntimeEnvironment.getApplication(),TestProvider.class);info.minWidth=100;info.minHeight=100;info.initialLayout=android.R.layout.simple_list_item_1;
+    int id=4243;org.robolectric.shadows.ShadowAppWidgetManager sh=org.robolectric.shadows.ShadowAppWidgetManager.class.cast(Shadows.shadowOf(m));sh.addInstalledProvider(info);sh.addBoundWidget(id,info);
+    a.sp.edit().putString("homew",""+id).putString("smallw",""+id).apply();a.widgetsOk=true;
+    a.tabs.clear();a.tabs.add("home");a.tabs.add("widgets");a.select("home");layout();
+    View host=findHost(a.page.view);assertNotNull("home hosts the real widget",host);
+    java.util.List<View> fo=a.page.view.getFocusables(View.FOCUS_FORWARD);View f=null;for(View v:fo)if(v!=host&&v.isShown()){f=v;break;}
+    if(f!=null){f.requestFocus();assertTrue(f.hasFocus());}
+    java.util.Map<String,?> before=new java.util.HashMap<String,Object>(a.sp.getAll());
+    drag(600,300,-300,0,false);PageRecord inc=a.pager.incoming();assertNotNull(inc);
+    assertTrue("duplicate on neighbor unavailable",hasText(inc.view,"Widget unavailable"));assertNull("no second host",findHost(inc.view));
+    assertSame(host,findHost(a.page.view));if(f!=null)assertTrue("focus not stolen",f.hasFocus());assertEquals(before,a.sp.getAll());
+    ev(MotionEvent.ACTION_CANCEL,300,300);idle(400);
+    // hosted widget gesture wins
+    final boolean[] got={false};
+    android.widget.FrameLayout hv=(android.widget.FrameLayout)host;
+    View eater=new View(a){public boolean onTouchEvent(MotionEvent e){got[0]=true;if(e.getActionMasked()==MotionEvent.ACTION_DOWN)getParent().requestDisallowInterceptTouchEvent(true);return true;}};
+    hv.addView(eater,new FrameLayout.LayoutParams(-1,-1));
+    int[] hl=new int[2],pl=new int[2];host.getLocationOnScreen(hl);a.pager.getLocationOnScreen(pl);
+    float cx0=0;float cx=hl[0]-pl[0]+Math.max(2,host.getWidth()/2f),cy=hl[1]-pl[1]+Math.max(2,host.getHeight()/2f);
+    layout();eater.getLocationOnScreen(hl);cx=hl[0]-pl[0]+eater.getWidth()/2f;cy=hl[1]-pl[1]+eater.getHeight()/2f;drag(cx,cy,-300,0,true);assertTrue(got[0]);assertNull(a.pager.incoming());assertEquals("home",a.cur);
+    // commit across two pages keeps single host
+    drag(600,300,-900,0,false);ev(MotionEvent.ACTION_UP,0,300);idle(400);
+    assertEquals("widgets",a.cur);assertEquals(before,a.sp.getAll());
+  }
 }
