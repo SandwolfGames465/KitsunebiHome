@@ -6,6 +6,7 @@ BT=/usr/lib/android-sdk/build-tools/debian
 AAPT2=./tools/aapt2
 [ -x "$AAPT2" ] || sh tools/bootstrap-aapt2.sh
 sh tools/bootstrap-androidx-runtime.sh
+sh tools/bootstrap-adb-runtime.sh
 python3 tools/verify-audio-normalization.py
 rm -rf out; mkdir -p out/cls out/dex out/gen
 $AAPT2 compile --dir res -o out/res.zip

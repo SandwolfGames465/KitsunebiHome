@@ -15,8 +15,6 @@ ace2a10dc8e2d5fd34925ecac03e4988b2c0f851650c94b8cef49ba1bd111478  libs/androidx/
 9c8d117b5c2bc120a1cdfeb857e05b495b16c36013570372a708f7827e3ac9f9  libs/androidx/jar/collection-1.0.0.jar
 5595a40e278a7b39fa78a09490e3d7f3faa95c7b01447148bd38b5ade0605c35  libs/androidx/jar/concurrent-futures-1.0.0.jar
 fe1237bf029d063e7f29fe39aeaf73ef74c8b0a3658486fc29d3c54326653889  libs/androidx/jar/core-common-2.1.0.jar
-739c526672bb337573b28f63afa8306eb088b0c3a0967f56d6c89f4a3012a492  libs/androidx/jar/kotlin-stdlib-1.6.21.jar
-183bec59cd9f3a14957b190e8c879cf1194bd1f106b0a7b6e1cbb8790d242363  libs/androidx/jar/kotlin-stdlib-common-1.6.21.jar
 15848fb56db32f4c7cdc72b324003183d52a4884d6bf09be708ac7f587d139b5  libs/androidx/jar/lifecycle-common-2.3.1.jar
 e4ad7607e5c0477c6f890ef26a49cb8d1bb4dffb650bab4502afee64644e3069  libs/androidx/jar/listenablefuture-1.0.jar
 66c489b7e5e19ed0f779e3dc94a953a68734791ccec8e87e7f5998ded2608b59  libs/androidx/x/annotation-experimental-1.1.0/AndroidManifest.xml
@@ -53,3 +51,6 @@ c551269cc6f3d4fd7774b53ac5e0748c56f43b4f43aa6a252bc1f3463abd4c93  libs/androidx/
 71da3e3c0bc0f6e1799d38924ba918e54aebb5684aa33b8b379a726ea4e5e5bc  libs/androidx/x/versionedparcelable-1.1.1/AndroidManifest.xml
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  libs/androidx/x/versionedparcelable-1.1.1/R.txt
 4733ce6afbb1c7941989ae581ca7bfc28925c0afc8f91c3e5f5f0500da6c9f83  libs/androidx/x/versionedparcelable-1.1.1/classes.jar
+14b6a8416f2ff4bfe6138b4a23ee39bc369fcdde088c6275c0d1944176201924  libs/androidx/jar/dadb-2.0.0.jar
+fe6fe91378f9bfa7b08c3864828ce418005cf28acca12e8847eb65c565c37500  libs/androidx/jar/okio-jvm-3.9.1.jar
+f9cdcdbff1f5de85380ae526977e683726c2aa42db1ed6e6e50ae89e496e95fd  libs/androidx/jar/kotlin-stdlib-1.9.25.jar
