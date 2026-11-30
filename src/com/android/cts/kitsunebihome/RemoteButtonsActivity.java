@@ -18,9 +18,8 @@ public class RemoteButtonsActivity extends Activity {
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
-    ScrollView sv = new ScrollView(this); sv.setBackgroundColor(DARK); sv.setFillViewport(true);
-    list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); list.setPadding(dp(16), dp(20), dp(16), dp(20)); sv.addView(list);
-    setContentView(sv); render();
+    list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); list.setPadding(dp(16), dp(20), dp(16), dp(20));
+    setContentView(OsdDialog.page(this, list, 560)); render();
   }
   @Override protected void onResume() { super.onResume(); render(); }
   @Override protected void onPause() { super.onPause(); RemoteLearning.cancel(); learnFor = null; }

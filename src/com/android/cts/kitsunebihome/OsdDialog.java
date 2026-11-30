@@ -85,6 +85,23 @@ public class OsdDialog extends Dialog {
     return Math.min((int) (maxDp * m.density + 0.5f), (int) (m.widthPixels * 0.92f));
   }
 
+  /** Centered orange panel page for Activity screens. content is placed in a measure-bounded scroll. Returns the root to pass to setContentView. */
+  static View page(android.app.Activity a, View content, int maxWidthDp) {
+    float d = a.getResources().getDisplayMetrics().density;
+    a.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xb0000000));
+    android.widget.FrameLayout frame = new android.widget.FrameLayout(a);
+    Panel panel = new Panel(a, (int) (a.getResources().getDisplayMetrics().heightPixels * 0.92f));
+    int p = (int) (8 * d); panel.setPadding(p, p, p, p);
+    GradientDrawable pg = new GradientDrawable(); pg.setColor(0xf2172332); pg.setCornerRadius(18 * d); pg.setStroke((int) (2 * d), ORANGE);
+    panel.setBackground(pg);
+    BoundedScroll sc = new BoundedScroll(a); sc.setFillViewport(false);
+    if (content.getParent() instanceof ViewGroup) ((ViewGroup) content.getParent()).removeView(content);
+    sc.addView(content);
+    panel.addView(sc, new LinearLayout.LayoutParams(-1, -2));
+    frame.addView(panel, new android.widget.FrameLayout.LayoutParams(panelWidth(a, maxWidthDp), -2, Gravity.CENTER));
+    return frame;
+  }
+
   static TextView styledRow(Context c, CharSequence label) {
     float d = c.getResources().getDisplayMetrics().density;
     TextView t = new TextView(c); t.setText(label); t.setTextColor(0xffffffff); t.setTextSize(16);
