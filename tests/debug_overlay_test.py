@@ -64,7 +64,8 @@ details=player.split("  void updateDiagnostics()",1)[1].split("  void showDiagno
 assert 'if (!DebugOverlay.enabled(this))' in details
 assert details.index('banner.details.setVisibility(View.GONE)') < details.index('banner.details.setVisibility(View.VISIBLE)')
 dialog=player.split("  void showDiagnostics()",1)[1].split("  void showInfo()",1)[0]
-assert dialog.index("if (!DebugOverlay.enabled(this))") < dialog.index("new AlertDialog.Builder")
+assert dialog.index("if (!DebugOverlay.enabled(this))") < dialog.index("new OsdDialog.Builder")
+assert 'AlertDialog' not in dialog
 assert '"Debug overlay", "debugOverlay"' in (src/"LauncherControls.java").read_text()
 assert "DebugOverlay.enabled(a) || channels.isEmpty()" in (src/"LiveGuide.java").read_text()
 assert 'banner.status.setMaxLines(debug || playbackStatus.indexOf(10) >= 0 ? 3 : 1)' in player

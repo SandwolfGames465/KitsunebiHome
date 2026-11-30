@@ -33,7 +33,7 @@ class Prefs{
  Prefs edit(){return this;} Prefs putString(String k,String v){disk.put(k,v);return this;} void apply(){}
 }
 class DialogInterface{interface OnClickListener{void onClick(DialogInterface d,int w);}}
-class AlertDialog {
+class OsdDialog {
  static String[] items; static DialogInterface.OnClickListener click;
  static class Builder {
   Builder(Object o){} Builder setTitle(Object s){return this;}
@@ -74,7 +74,7 @@ public class HomeRemovalHarness{
  public static void main(String[]args){
   for(String target:new String[]{"a","b","c"}){
    MainActivity a=host("a,b,c","a,,b,,,,,,,c");visible(a);
-   a.favMenu(new ApplicationInfo(target));AlertDialog.choose("Remove from Home");
+   a.favMenu(new ApplicationInfo(target));OsdDialog.choose("Remove from Home");
    ok(!a.favApps().contains(target),"saved key removed "+target);
    ok(!Arrays.asList(keys(a.favGrid).split(",")).contains(target),"adapter removed "+target);
    ok(a.favGrid.rv.notices==2,"adapter notified");
@@ -91,8 +91,8 @@ public class HomeRemovalHarness{
    String[] cells=new String[10];Arrays.fill(cells,"keep");cells[slot]="target";
    MainActivity a=host("target",String.join(",",cells));
    a.dockMenu(new ApplicationInfo("target"),slot);
-   ok(Arrays.asList(AlertDialog.items).containsAll(Arrays.asList("Remove from dock","Move to Games","Add to folder...","App info")),"dock retains existing actions");
-   AlertDialog.choose("Remove from dock");
+   ok(Arrays.asList(OsdDialog.items).containsAll(Arrays.asList("Remove from dock","Move to Games","Add to folder...","App info")),"dock retains existing actions");
+   OsdDialog.choose("Remove from dock");
    String[] saved=a.sp.getString("dock","").split(",",-1);
    ok(saved.length==10&&saved[slot].isEmpty(),"slot cleared");
    for(int i=0;i<10;i++)if(i!=slot)ok(saved[i].equals("keep"),"other slot unchanged");
