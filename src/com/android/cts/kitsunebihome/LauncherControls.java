@@ -112,7 +112,6 @@ final class LauncherControls {
     m.add(new MenuEntry("General Settings", "general"));
     if (!HostInputs.detected(c).isEmpty()) m.add(new MenuEntry("Video Inputs", "inputs"));
     if (NativeSettings.amlogic(c) != null) m.add(new MenuEntry("AmLogic Settings", "amlogic"));
-    m.add(new MenuEntry("Closed Captions", "captions"));
     m.add(new MenuEntry("Tab Management", "tabs"));
     m.add(new MenuEntry("Live TV Settings", "live"));
     m.add(new MenuEntry("Libraries & Paths", "libraries"));

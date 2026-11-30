@@ -67,6 +67,36 @@ public class CaptionMenuRobolectricTest {
     android.content.BroadcastReceiver r = (android.content.BroadcastReceiver) f.get(a);
     r.onReceive(a, new Intent(RemoteControl.BROADCAST).putExtra(RemoteControl.EXTRA, action));
   }
+  static View captionRow(View view) {
+    if (view instanceof TextView && ((TextView) view).getText().toString().startsWith("Closed Captions")) return view;
+    if (view instanceof android.view.ViewGroup) {
+      android.view.ViewGroup group = (android.view.ViewGroup) view;
+      for (int n = 0; n < group.getChildCount(); n++) { View found = captionRow(group.getChildAt(n)); if (found != null) return found; }
+    }
+    return null;
+  }
+  @Test public void topLevelModelAndRenderedGlobalMenuHaveNoCaptionEntry() {
+    for (LauncherControls.MenuEntry entry : LauncherControls.topLevelModel(app)) {
+      assertFalse("captions".equals(entry.section));
+      assertFalse(entry.label.contains("Captions"));
+    }
+    org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);
+    try { assertTrue(GlobalOsd.open(app)); assertNull(captionRow(GlobalOsd.panelForTest())); }
+    finally { GlobalOsd.dismiss(); OsdDialog.dismissAll(); }
+  }
+  @Test public void liveTvSettingsRetainsWorkingCaptionSettingsEntry() {
+    org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);
+    try {
+      LauncherControls.open(app, "live");
+      assertFalse(OsdDialog.OPEN.isEmpty());
+      OsdDialog live = OsdDialog.OPEN.get(OsdDialog.OPEN.size() - 1);
+      View row = captionRow(live.getWindow().getDecorView()); assertNotNull(row); assertTrue(row.performClick());
+      OsdDialog captions = OsdDialog.OPEN.get(OsdDialog.OPEN.size() - 1);
+      assertNotSame(live, captions);
+      assertNotNull(captionRow(captions.getWindow().getDecorView()));
+      assertFalse(CaptionSettings.enabled(app));
+    } finally { OsdDialog.dismissAll(); GlobalOsd.dismiss(); }
+  }
   @Test public void defaultsOffAndMenuHasExactLabels() {
     assertFalse(a.captions.enabled());
     openMenu();
