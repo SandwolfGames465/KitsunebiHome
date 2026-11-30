@@ -1,0 +1,55 @@
+package com.android.cts.kitsunebihome;
+
+/**
+ * Startup hold decision, pure Java 8. While the player is paused under cover the caller feeds
+ * cumulative bytes (readBytes, widened unsigned) and asks release(). The buffer figure is an
+ * estimate (bytes read / stream rate), not a real queue depth.
+ */
+final class TuneInHold {
+  static final long PROBE_MS = 2000, MAX_MS = 15000;
+  static final double FAST_RATIO = 3.0, SLOW_RATIO = 1.3;
+  static final long UNKNOWN_HOLD_MS = 6000;
+  final long start, targetMs;
+  final double streamBps; // bytes/second, 0 = unknown
+  private long lastWall, lastBytes, totalBytes, firstBytesWall = -1;
+  private boolean seen;
+  TuneInHold(long wall, int targetMs, double streamBytesPerSec) {
+    start = wall; lastWall = wall; this.targetMs = targetMs;
+    streamBps = (streamBytesPerSec > 0 && !Double.isNaN(streamBytesPerSec) && !Double.isInfinite(streamBytesPerSec)) ? streamBytesPerSec : 0;
+  }
+  void sample(long wall, long bytes) {
+    if (!seen) { seen = true; lastBytes = bytes; lastWall = wall; return; }
+    long d = LiveBufferBuildUp.bytesDelta(lastBytes, bytes);
+    lastBytes = bytes; lastWall = wall;
+    if (d < 0) return; // counter reset: ignore sample, never counts as fast
+    if (d > 0 && firstBytesWall < 0) firstBytesWall = wall;
+    totalBytes += d;
+  }
+  /** Average download rate since start, bytes/second. */
+  double throughput(long wall) {
+    long el = wall - start;
+    return el <= 0 ? 0 : totalBytes * 1000.0 / el;
+  }
+  /** Estimated buffered media ms, or -1 when stream rate unknown. */
+  long estimatedBufferMs() { return streamBps > 0 ? (long) (totalBytes * 1000.0 / streamBps) : -1; }
+  /** Desired hold length in ms given evidence so far (probe not over = PROBE_MS). */
+  long desiredHoldMs(long wall) {
+    long el = wall - start;
+    if (el < PROBE_MS) return PROBE_MS;
+    double thr = throughput(wall);
+    if (!(thr > 0)) return MAX_MS;
+    if (streamBps <= 0) return Math.min(MAX_MS, UNKNOWN_HOLD_MS);
+    double ratio = thr / streamBps;
+    if (ratio >= FAST_RATIO) return PROBE_MS;
+    if (ratio < SLOW_RATIO) return MAX_MS;
+    // in between: time to fetch targetMs of media at the observed rate, within bounds
+    double need = targetMs * streamBps / thr;
+    return Math.max(PROBE_MS, Math.min(MAX_MS, (long) need + PROBE_MS / 2));
+  }
+  boolean release(long wall) {
+    long el = wall - start;
+    if (el >= MAX_MS) return true;
+    if (el < PROBE_MS) return false;
+    return el >= desiredHoldMs(wall);
+  }
+}

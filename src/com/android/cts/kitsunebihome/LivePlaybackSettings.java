@@ -22,7 +22,7 @@ final class LivePlaybackSettings {
           PlayerActivity p = PlayerActivity.current;
           if (p != null && p.live && !p.destroyed) p.changeLiveCache(ms);
           dialog.dismiss();
-          Toast.makeText(a,"Live buffer " + ms + " ms. Three stalls within 90 seconds raise it once for that tune.",Toast.LENGTH_LONG).show();
+          Toast.makeText(a,"Live buffer " + ms + " ms. Each stall adds a few seconds for that channel, up to 30 s, and is remembered.",Toast.LENGTH_LONG).show();
         }
       }).setNegativeButton("Cancel",null).show();
   }

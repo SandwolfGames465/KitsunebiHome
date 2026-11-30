@@ -1,31 +1,43 @@
 package com.android.cts.kitsunebihome;
 
-/** Per-tune policy. Count buffer episodes, never individual percentage events. */
+/**
+ * Per-channel network-caching target. Every true post-start stall episode raises the target by
+ * STEP_MS (any number of times) up to CAP_MS. Startup percentages are never stalls.
+ * Pure Java 8, no Android types.
+ */
 final class LiveBufferPolicy {
   static final int[] CHOICES = {1000, 3000, 5000, 10000};
   static final int DEFAULT = 3000;
-  static final long WINDOW_MS = 90000;
+  static final int STEP_MS = 4000, CAP_MS = 30000;
+  /** Stalls closer together than this are one episode (percent flapping). */
+  static final long MIN_GAP_MS = 2000;
+  final int manualMs;
   int cacheMs, stalls;
   boolean bumped, settled, inStall;
-  long windowStart;
-  LiveBufferPolicy(int value) { cacheMs = valid(value); }
+  long lastStall = Long.MIN_VALUE;
+  /** manual = user setting, learned = persisted per-channel target (0 = none). */
+  LiveBufferPolicy(int manual, int learned) {
+    manualMs = valid(manual);
+    cacheMs = Math.min(CAP_MS, Math.max(manualMs, learned));
+    bumped = cacheMs > manualMs;
+  }
+  LiveBufferPolicy(int manual) { this(manual, 0); }
   static int valid(int value) {
     for (int choice : CHOICES) if (choice == value) return value;
     return DEFAULT;
   }
-  void restarting() { settled = false; inStall = false; stalls = 0; windowStart = 0; }
+  /** Retune/restart: waits for the next 100% before stalls count again. Target is kept. */
+  void restarting() { settled = false; inStall = false; }
+  /** Returns true when the target was raised by this call (episode start only). */
   boolean buffering(int percent, long now) {
     if (percent >= 100) { settled = true; inStall = false; return false; }
-    if (percent < 0 || !settled || inStall || bumped) return false;
+    if (percent < 0 || !settled || inStall) return false;
     inStall = true;
-    if (stalls == 0 || now - windowStart > WINDOW_MS || now < windowStart) {
-      stalls = 0; windowStart = now;
-    }
-    if (++stalls < 3) return false;
-    int next = cacheMs;
-    for (int choice : CHOICES) if (choice > cacheMs) { next = choice; break; }
-    if (next == cacheMs) return false;
-    cacheMs = next; bumped = true;
+    if (lastStall != Long.MIN_VALUE && now >= lastStall && now - lastStall < MIN_GAP_MS) return false;
+    lastStall = now; stalls++;
+    if (cacheMs >= CAP_MS) return false;
+    cacheMs = Math.min(CAP_MS, cacheMs + STEP_MS);
+    bumped = true;
     return true;
   }
 }
