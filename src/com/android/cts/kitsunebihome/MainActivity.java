@@ -298,15 +298,28 @@ public class MainActivity extends Activity {
   void tabProgress(int d, float frac) {
     if (!(tabRow instanceof TabRow)) return;
     TabRow r = (TabRow) tabRow; r.dir = d; r.frac = frac; r.invalidate();
-    int a = r.indexOf(cur), b = d == 0 ? a : r.indexOf(neighbor(d));
+    r.centerAfterLayout = true;
+    centerPagerTabs(r, false);
+  }
+  private void centerPagerTabs(TabRow r, boolean laidOut) {
+    int a = r.indexOf(cur), b = r.dir == 0 ? a : r.indexOf(neighbor(r.dir));
     if (a < 0 || b < 0 || tabScroll == null) return;
     View va = r.getChildAt(a), vb = r.getChildAt(b);
-    float c = (va.getLeft() + va.getWidth() / 2f) * (1 - frac) + (vb.getLeft() + vb.getWidth() / 2f) * frac;
-    tabScroll.scrollTo(Math.max(0, Math.round(c - tabScroll.getWidth() / 2f)), 0);
+    if ((!laidOut && r.isLayoutRequested()) || va.getWidth() == 0 || vb.getWidth() == 0 || tabScroll.getWidth() == 0) return;
+    float c = (va.getLeft() + va.getWidth() / 2f) * (1 - r.frac) + (vb.getLeft() + vb.getWidth() / 2f) * r.frac;
+    int max = Math.max(0, r.getWidth() - tabScroll.getWidth());
+    tabScroll.scrollTo(Math.max(0, Math.min(max, Math.round(c - tabScroll.getWidth() / 2f))), 0);
+    r.centerAfterLayout = false;
   }
   class TabRow extends LinearLayout {
+    boolean centerAfterLayout;
     int dir; float frac; Paint bar = new Paint(); { bar.setColor(ORANGE); }
     TabRow(Context c) { super(c); setWillNotDraw(false); }
+    @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+      super.onLayout(changed, l, t, r, b);
+      // Pager promotion rebuilds labels. Their widths must exist before centering.
+      if (centerAfterLayout) centerPagerTabs(this, true);
+    }
     int indexOf(String id) { for (int i = 0; id != null && i < getChildCount(); i++) if (id.equals(getChildAt(i).getTag())) return i; return -1; }
     @Override protected void dispatchDraw(Canvas c) {
       super.dispatchDraw(c);
@@ -318,6 +331,7 @@ public class MainActivity extends Activity {
     }
   }
   void refreshTabs() {
+    if (tabRow instanceof TabRow) ((TabRow) tabRow).centerAfterLayout = false;
     tabRow.removeAllViews();
     for (final String id : tabs) {
       TextView t = new TextView(this);
