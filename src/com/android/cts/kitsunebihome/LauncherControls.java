@@ -55,7 +55,7 @@ final class LauncherControls {
   }
 
   static ImageView menuButton(final MainActivity a) {
-    ImageView b = button(a, "Launcher menu");
+    final ImageView b = button(a, "Launcher menu");
     b.setImageDrawable(new Drawable() {
       final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
       public void draw(Canvas c) {
@@ -64,11 +64,13 @@ final class LauncherControls {
           float y = r.top + r.height() * i / 4f;
           c.drawLine(r.left, y, r.right, y, paint);
         }
+        if(UpdaterAvailability.pending) UpdateWarningDrawable.drawBadge(c,r);
       }
       public void setAlpha(int v) { paint.setAlpha(v); }
       public void setColorFilter(ColorFilter f) { paint.setColorFilter(f); }
       public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     });
+    UpdaterBadge.bindMenu(b);
     b.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { show(a, v); }});
     return b;
   }
@@ -110,6 +112,7 @@ final class LauncherControls {
     java.util.List<MenuEntry> m = new java.util.ArrayList<MenuEntry>();
     m.add(new MenuEntry("System Settings", "system"));
     m.add(new MenuEntry("General Settings", "general"));
+    m.add(new MenuEntry(UpdaterSettings.LABEL, "updater"));
     if (!HostInputs.detected(c).isEmpty()) m.add(new MenuEntry("Video Inputs", "inputs"));
     if (NativeSettings.amlogic(c) != null) m.add(new MenuEntry("AmLogic Settings", "amlogic"));
     m.add(new MenuEntry("Tab Management", "tabs"));
@@ -123,6 +126,7 @@ final class LauncherControls {
   static void open(final Context a, String section) {
     if ("system".equals(section)) NativeSettings.launch(a, new Intent(android.provider.Settings.ACTION_SETTINGS));
     else if ("general".equals(section)) general(a);
+    else if ("updater".equals(section)) UpdaterSettings.show(a, UpdaterController.get(a));
     else if ("inputs".equals(section)) { if (!HostInputs.detected(a).isEmpty()) HostInputs.show(a); }
     else if ("amlogic".equals(section)) { Intent aml = NativeSettings.amlogic(a); if (aml != null) NativeSettings.launch(a, aml); }
     else if ("captions".equals(section)) CaptionSettings.show(a);

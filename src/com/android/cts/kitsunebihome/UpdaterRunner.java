@@ -71,6 +71,8 @@ final class UpdaterRunner {
         boolean busy();
         Verified verify(File file,UpdaterStore.Entry entry,UpdaterSources.Candidate source)throws Exception;
         String install(Verified candidate,String backend)throws Exception;
+        default void metadata(UpdaterStore store,UpdaterStore.Entry entry,UpdaterSources.Candidate source,Context c,long now)throws Exception {}
+
     }
     static boolean submit(final Context context,final String packageName,final boolean manual,final Runnable finished) {
         final Context app=context.getApplicationContext()==null?context:context.getApplicationContext();
@@ -117,28 +119,11 @@ final class UpdaterRunner {
             UpdaterSources.Candidate source;
             File directory=new File(c.getNoBackupFilesDir(),"updater-downloads");
             if(!directory.isDirectory()&&!directory.mkdirs())throw new IOException("Private downloads unavailable");
-            if(entry.type==UpdaterStore.Type.GITHUB){
-                // Persist mutated cache AND shared budget even for transport/parse/rate-limit failures.
-                // Failure to persist prevents download/verification/any backend.
-                try{source=sources.github(entry.owner,entry.repo,entry.regex,entry.github,now,manual);}
-                finally{store.edit(new UpdaterStore.Edit(){public void apply(UpdaterStore.State s){
-                    s.budget=state.budget;
-                    UpdaterStore.Entry current=s.entries.get(entry.packageName);
-                    if(same(current,entry))current.github=entry.github;
-                }});}
-            }else if(entry.type==UpdaterStore.Type.DIRECT)source=sources.direct(entry.url);
-            else{
-                Long prior=state.fdroidTimestamps.get(entry.repositoryKey());
-                final UpdaterFdroidSource.Result result=new UpdaterFdroidSource(http).check(
-                    new UpdaterFdroidSource.Repository(entry.url,entry.approvedPin),entry.packageName,Build.VERSION.SDK_INT,
-                    new HashSet<String>(Arrays.asList(Build.SUPPORTED_ABIS)),prior==null?0:prior,now,directory);
-                store.edit(new UpdaterStore.Edit(){public void apply(UpdaterStore.State s){
-                    Long old=s.fdroidTimestamps.get(entry.repositoryKey());
-                    s.fdroidTimestamps.put(entry.repositoryKey(),Math.max(old==null?0:old,result.timestamp));
-                }});
-                source=result.candidate;
-            }
+            if(entry.type==UpdaterStore.Type.DIRECT)source=sources.direct(entry.url);
+            else source=UpdaterMetadata.forInstall(c,store,entry,manual,http,now);
             if(deps.play(entry.packageName)){record(store,entry,"Skipped. Installed by Play",now);return;}
+            // Observing source metadata never grants permission to download or install.
+            deps.metadata(store,entry,source,c,now);
             if(deps.busy()){record(store,entry,"Deferred. Another install or reboot is busy",now);return;}
             if(!manual&&!automaticAllowed(c,store,entry,deps)){
                 record(store,entry,"Deferred. Automatic updates off or network not allowed",now);return;
@@ -191,6 +176,9 @@ final class UpdaterRunner {
         final Context context;
         Production(Context c){context=c;}
         public long now(){return System.currentTimeMillis();}
+        public void metadata(UpdaterStore store,UpdaterStore.Entry entry,UpdaterSources.Candidate source,Context c,long now)throws Exception {
+            UpdaterAvailability.observed(store,entry,source,c,now);
+        }
         public boolean play(String pkg)throws Exception{return "com.android.vending".equals(UpdaterCandidate.installed(context,pkg).installer);}
         public void recover(){new UpdaterInstaller(context).reconcile();UpdaterShellTransport.reconcile(context);}
         public boolean busy(){return UpdateRebootBarrier.forContext(context).read().busy();}

@@ -27,7 +27,7 @@ final class UpdaterController implements UpdaterSettings.Controller {
     UpdaterController(Context c){
         context=c.getApplicationContext()==null?c:c.getApplicationContext();
         // Entry repair is queued, never AtomicFile/JobScheduler work from Activity.onCreate.
-        enqueue(new Action(){public void run(){UpdaterSchedule.reschedule(context);}});
+        enqueue(new Action(){public void run(){UpdaterSchedule.reschedule(context);UpdaterAvailabilitySchedule.reschedule(context);}});
     }
     interface Action{void run()throws Exception;}
     private boolean enqueue(final Action action) {
@@ -49,10 +49,11 @@ final class UpdaterController implements UpdaterSettings.Controller {
         try{
             UpdaterStore store=new UpdaterStore(context);store.ensureSelf(context.getPackageName());
             new UpdaterInstaller(context).reconcile();UpdaterShellTransport.reconcile(context);
+            UpdaterAvailability.reconcileInstalled(context,store);
             UpdaterStore.State state=store.read();UpdateRebootBarrier.State barrier=UpdateRebootBarrier.forContext(context).read();
             List<UpdaterSettings.AppRow> rows=new ArrayList<>();
             for(UpdaterStore.Entry entry:state.entries.values()){
-                String label=entry.packageName,pins="",rowStatus=entry.status;boolean play=false;
+                String label=entry.packageName,pins="",rowStatus=entry.status+"\n"+entry.availabilityStatus;boolean play=false;
                 try{
                     UpdaterCandidate.Installed installed=UpdaterCandidate.installed(context,entry.packageName);
                     play="com.android.vending".equals(installed.installer);

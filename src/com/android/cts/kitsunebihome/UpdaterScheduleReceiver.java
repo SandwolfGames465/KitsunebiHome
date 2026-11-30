@@ -35,7 +35,7 @@ public final class UpdaterScheduleReceiver extends BroadcastReceiver {
         try{
             long age=SystemClock.elapsedRealtime()-received;
             if(!gate.isFinished()&&age>=0&&age<UpdaterInstallReceiver.MAX_QUEUE_AGE_MILLIS)
-                UpdaterSchedule.reschedule(app);
+            {UpdaterSchedule.reschedule(app);UpdaterAvailabilitySchedule.reschedule(app);}
         }catch(RuntimeException|LinkageError ignored){
             // Entry repair is also attempted asynchronously by UpdaterController constructor.
         }finally{gate.finish();}

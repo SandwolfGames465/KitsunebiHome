@@ -19,6 +19,9 @@ final class UpdaterStore {
         final String revision;
         String status="Not checked";
         long checkedAt;
+        boolean updatePending;
+        long availableVersion=-1, availabilityCheckedAt, metadataSucceededAt;
+        String availableName="", availabilityStatus="Not checked";
         UpdaterSources.GithubCache github=new UpdaterSources.GithubCache();
         private Entry(String pkg,Type t,String o,String r,String re,String u,String pin,String rev)throws IOException {
             if(pkg==null||!pkg.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))throw new IOException("Invalid package");
@@ -53,8 +56,9 @@ final class UpdaterStore {
     interface Edit {void apply(State state)throws Exception;}
     private static final ReentrantLock GATE=new ReentrantLock();
     private final File directory;
-    UpdaterStore(Context c){this(c.getNoBackupFilesDir());}
-    UpdaterStore(File directory){this.directory=directory;}
+    private final Context context;
+    UpdaterStore(Context c){this.directory=c.getNoBackupFilesDir();this.context=c.getApplicationContext()==null?c:c.getApplicationContext();}
+    UpdaterStore(File directory){this.directory=directory;this.context=null;}
     List<Entry> entries()throws Exception{return new ArrayList<>(read().entries.values());}
     void put(final Entry e)throws Exception{edit(new Edit(){public void apply(State s)throws Exception{
         if(!s.entries.containsKey(e.packageName)&&s.entries.size()>=256)throw new IOException("Too many tracked packages");
@@ -84,7 +88,7 @@ final class UpdaterStore {
         if(!s.entries.containsKey(pkg))s.entries.put(pkg,Entry.github(pkg,"SandwolfGames465","KitsunebiHome",""));
     }});}
     State read()throws Exception{return access(null);}
-    void edit(Edit edit)throws Exception{access(edit);}
+    void edit(Edit edit)throws Exception{access(edit);UpdaterAvailabilityProvider.changed(context);}
     private State access(Edit edit)throws Exception {
         if(GATE.isHeldByCurrentThread()||!GATE.tryLock())throw new IOException("Updater store busy");
         try {
@@ -135,6 +139,14 @@ final class UpdaterStore {
             JSONObject o=entries.getJSONObject(i);
             Entry e=new Entry(o.getString("package"),Type.valueOf(o.getString("type")),o.getString("owner"),o.getString("repo"),o.getString("regex"),o.getString("url"),o.getString("pin"),o.getString("revision"));
             e.status=o.getString("status");e.checkedAt=positive(o.getLong("checked"));
+            e.updatePending=o.optBoolean("updatePending",false);
+            e.availableVersion=o.optLong("availableVersion",-1);
+            if(e.availableVersion < -1)throw new IOException("Invalid available version");
+            e.availableName=o.optString("availableName","");
+            e.availabilityStatus=o.optString("availabilityStatus","Not checked");
+            e.availabilityCheckedAt=positive(o.optLong("availabilityCheckedAt",0));
+            e.metadataSucceededAt=positive(o.optLong("metadataSucceededAt",0));
+            if(e.availableName.length()>512||e.availabilityStatus.length()>512)throw new IOException("Availability text too long");
             JSONObject g=o.getJSONObject("github");
             e.github.sourceKey=nullable(g,"key");e.github.etag=nullable(g,"etag");
             e.github.lastAttempt=positive(g.getLong("last"));e.github.nextBackgroundAt=positive(g.getLong("next"));e.github.retryAt=positive(g.getLong("retry"));
@@ -155,6 +167,9 @@ final class UpdaterStore {
         JSONArray entries=new JSONArray();
         for(Entry e:s.entries.values()){
             JSONObject o=new JSONObject();o.put("package",e.packageName).put("type",e.type.name()).put("owner",e.owner).put("repo",e.repo).put("regex",e.regex).put("url",e.url).put("pin",e.approvedPin).put("revision",e.revision).put("status",e.status).put("checked",e.checkedAt);
+            o.put("updatePending",e.updatePending).put("availableVersion",e.availableVersion)
+                .put("availableName",e.availableName).put("availabilityStatus",e.availabilityStatus)
+                .put("availabilityCheckedAt",e.availabilityCheckedAt).put("metadataSucceededAt",e.metadataSucceededAt);
             UpdaterSources.GithubCache g=e.github;JSONObject cache=new JSONObject();
             cache.put("key",g.sourceKey).put("etag",g.etag).put("last",g.lastAttempt).put("next",g.nextBackgroundAt).put("retry",g.retryAt);
             if(g.candidate!=null){UpdaterSources.Candidate c=g.candidate;JSONObject v=new JSONObject();v.put("url",c.url).put("name",c.name).put("versionName",c.versionName).put("version",c.versionCode).put("size",c.size).put("sha256",c.sha256);cache.put("candidate",v);}

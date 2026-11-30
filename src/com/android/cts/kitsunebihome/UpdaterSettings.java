@@ -153,6 +153,10 @@ final class UpdaterSettings {
             state = note(c, "Reading updater state"); state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
             content.addView(state);
             content.addView(note(c, "Updates must match the installed app's exact current signing certificates. Google Play apps are always skipped."));
+            action(c, content, "Check for updates (metadata only)", new Runnable() { public void run() {
+                UpdaterAvailability.submit(c, null, true); refresh();
+            }});
+            content.addView(note(c, "Background checks do not download APKs or install. Direct APK URLs cannot report a version without an explicit Update."));
             updateAll = action(c, content, "Update All", new Runnable() { public void run() {
                 Snapshot s = controller.snapshot();
                 if (!s.busy) controller.updateAll();
@@ -193,7 +197,7 @@ final class UpdaterSettings {
             try {
                 latest = controller.snapshot();
                 nightly.setEnabled(true);
-                state.setText((latest.busy ? "Busy. " : "") + clean(latest.status)
+                state.setText((latest.busy ? "Busy. " : "") + clean(latest.status) + "\n" + UpdaterAvailability.status
                     + (latest.busy ? "\nAn unfinished or unknown operation blocks new installs and reboot. Recovery must verify completion; no force-clear is available." : ""));
                 updateAll.setEnabled(!latest.busy);
                 updateAll.setAlpha(latest.busy ? 0.5f : 1f);

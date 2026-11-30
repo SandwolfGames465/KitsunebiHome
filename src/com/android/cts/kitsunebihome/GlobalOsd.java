@@ -18,7 +18,7 @@ import android.widget.TextView;
 final class GlobalOsd {
   static final String EXTRA_SECTION = "openOsdSection";
   /** Sections MainActivity may open from this overlay. Anything else is ignored. */
-  static final String[] SECTIONS = {"general", "inputs", "amlogic", "captions", "tabs", "live", "libraries", "softmod"};
+  static final String[] SECTIONS = {"updater", "general", "inputs", "amlogic", "captions", "tabs", "live", "libraries", "softmod"};
 
   private static GlobalOsd current;
   private static long returnGeneration;
@@ -98,6 +98,7 @@ final class GlobalOsd {
 
   private void item(LinearLayout body, String label, final String section, final Intent system) {
     TextView t = OsdDialog.styledRow(ctx, label);
+    if("updater".equals(section))UpdaterBadge.bindEntry(t);
     t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
       close();
       try {
