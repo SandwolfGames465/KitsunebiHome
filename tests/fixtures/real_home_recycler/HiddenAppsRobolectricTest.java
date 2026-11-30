@@ -10,6 +10,8 @@ import android.view.*;
 import android.widget.*;
 import androidx.recyclerview.widget.RecyclerView;
 import java.util.*;
+import java.util.concurrent.*;
+import org.robolectric.util.ReflectionHelpers;
 import org.junit.*;
 import static org.junit.Assert.*;
 import org.junit.runner.RunWith;
@@ -113,14 +115,58 @@ public class HiddenAppsRobolectricTest {
     assertEquals(HOME,a.sp.getString("homeApps","")); assertEquals(DOCK,a.sp.getString("dock",""));
     assertEquals(HOME,a.sp.getString("recents",""));
   }
-  Intent search(String query) {
+  void completed(ThreadPoolExecutor worker,long before,String operation) throws Exception {
+    long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
+    // Observation only. Enqueuing a sentinel can evict the actual query/open
+    // from SearchPanel's capacity-one DiscardOldestPolicy queue.
+    while(worker.getCompletedTaskCount()==before&&System.nanoTime()<deadline)Thread.sleep(1);
+    assertEquals(operation+" must finish on the real worker",before+1,worker.getCompletedTaskCount());
+    assertTrue(operation+" leaves no queued query",worker.getQueue().isEmpty());
+  }
+  Intent search(String query) throws Exception {
     while(Shadows.shadowOf(a).getNextStartedActivity()!=null) {}
-    a.openSearch(); OsdDialog d=dialog(); EditText input=type(d.getListView(),EditText.class);
-    assertNotNull("real search EditText",input); input.setText(query);
-    assertNotNull(d.getButton(DialogInterface.BUTTON_POSITIVE));
-    assertTrue(d.getButton(DialogInterface.BUTTON_POSITIVE).performClick()); drain();
-    Intent result=Shadows.shadowOf(a).getNextStartedActivity();
-    assertNotNull("search must start an Activity for "+query,result); return result;
+    // Explicitly keep this integration fixture offline. Search clicks a web
+    // fallback Intent; autocomplete must never send typed input over HTTP.
+    app.getSharedPreferences("search",0).edit().putBoolean("suggestions",false).putBoolean("google",false).commit();
+    // Let the real package-scoped prefs broadcast refresh MainActivity first.
+    // Do not force-load apps here and conceal a broken production sync path.
+    drain();a.openSearch(); OsdDialog d=dialog();
+    try {
+      EditText input=type(d.getListView(),EditText.class);
+      assertNotNull("real search EditText",input); input.setText(query);
+      SearchRows rows=type(d.getListView(),SearchRows.class);assertNotNull("real result rows",rows);
+      // Observe, never replace, the real panel worker behind its row opener.
+      // Observe its real completion count without submitting a competing task.
+      // Even zero APP results must await the real apps+files query completion.
+      Object opener=ReflectionHelpers.getField(rows,"opener");
+      SearchPanel panel=ReflectionHelpers.getField(opener,"this$0");
+      assertSame("rows belong to the real open dialog",d,ReflectionHelpers.getField(panel,"dialog"));
+      ThreadPoolExecutor worker=ReflectionHelpers.getField(panel,"local");
+      long queried=worker.getCompletedTaskCount();
+      Shadows.shadowOf(Looper.getMainLooper()).idleFor(220,TimeUnit.MILLISECONDS);
+      completed(worker,queried,"local query");
+      drain();
+      // The real panel publishes its initial relevance mix 110ms after dispatch.
+      Shadows.shadowOf(Looper.getMainLooper()).idleFor(110,TimeUnit.MILLISECONDS);
+      View target=null;boolean hidden=HiddenApps.get(a.sp).contains(APP);
+      for(int n=0;n<rows.getChildCount();n++){
+        View row=rows.getChildAt(n);assertTrue(row.getTag() instanceof SearchModel.Entry);
+        SearchModel.Entry entry=(SearchModel.Entry)row.getTag();
+        if(hidden)assertNotEquals("hidden package excluded from every published row",APP,entry.pkg);
+        if(hidden&&entry.kind==SearchModel.WEB&&query.equals(entry.target))target=row;
+        if(!hidden&&entry.kind==SearchModel.APP&&APP.equals(entry.pkg))target=row;
+      }
+      assertNotNull("current production result row for "+query,target);
+      assertTrue(target.isFocusable());
+      long opened=worker.getCompletedTaskCount();
+      assertTrue(target.performClick());
+      // WEB opens synchronously. APP must finish its genuine visibility check
+      // before its posted UI callback may call the real MainActivity.launch.
+      if(!hidden)completed(worker,opened,"APP opening");
+      drain();
+      Intent result=Shadows.shadowOf(a).getNextStartedActivity();
+      assertNotNull("search must start an Activity for "+query,result);return result;
+    } finally {d.dismiss();drain();}
   }
 
   @Test public void hideFromAppsLongPressPreservesOtherMenuActions() throws Exception {

@@ -21,7 +21,7 @@ public class GearEntryTest extends OverlayAcceptanceTest {
   LinearLayout body=(LinearLayout)((ScrollView)panel.getChildAt(1)).getChildAt(0);
   // Literal current menu contract, independent of the model under test.
   // The header rename and top-level CC deduplication are intentional; Live TV retains CC.
-  List<String> expected=new ArrayList<String>(Arrays.asList("System Settings","General Settings"));
+  List<String> expected=new ArrayList<String>(Arrays.asList("System Settings","General Settings","Kitsunebi Updater"));
   if(!HostInputs.detected(app).isEmpty())expected.add("Video Inputs");
   if(NativeSettings.amlogic(app)!=null)expected.add("AmLogic Settings");
   expected.addAll(Arrays.asList("Tab Management","Live TV Settings","Libraries & Paths"));

@@ -75,11 +75,22 @@ def serve(n):
 sa,sb=serve("A"),serve("B"); pa,pb=sa.server_port,sb.server_port; PB[0]="http://127.0.0.1:%d"%pb
 d=Path(tempfile.mkdtemp()); out=d/"o"; out.mkdir()
 fx=repo/"tests/HealthProbeTest.java"
-srcs=[str(J/n) for n in ("HealthProbePolicy.java","ChannelProbe.java","PlaybackRequest.java","LiveData.java")]+[str(fx)]
-# Channel ordering is outside the probe unit; fail asset loading as a plain JVM does.
-order=d/"ChannelOrder.java"
-order.write_text('package com.android.cts.kitsunebihome; class ChannelOrder { static ChannelOrder bundled(android.content.Context c) { throw new IllegalStateException("no assets"); } java.util.List<LiveData.Channel> sorted(java.util.List<LiveData.Channel> a,int m) { return a; } }')
-srcs.append(str(order))
+srcs=[str(J/n) for n in ("HealthProbePolicy.java","ChannelProbe.java","PlaybackRequest.java","LiveData.java","GuideLoadProgress.java","ChannelNumbers.java","ChannelOrder.java")]+[str(fx)]
+# Compile actual ordering/progress/numbering alongside LiveData. Only unrelated UI
+# boundaries are doubled, and fail loudly if the host HTTP probe reaches them.
+osd=d/"OsdDialog.java"
+osd.write_text('''package com.android.cts.kitsunebihome;
+final class OsdDialog { static class Builder {
+ Builder(android.content.Context c){throw new UnsupportedOperationException("UI outside probe test");}
+ Builder setTitle(String s){throw new UnsupportedOperationException("UI outside probe test");}
+ Builder setSingleChoiceItems(String[] a,int i,android.content.DialogInterface.OnClickListener l){throw new UnsupportedOperationException("UI outside probe test");}
+ Builder setNegativeButton(String s,android.content.DialogInterface.OnClickListener l){throw new UnsupportedOperationException("UI outside probe test");}
+ void show(){throw new UnsupportedOperationException("UI outside probe test");}
+}}''')
+srcs.append(str(osd))
+sync=d/"LauncherSync.java"
+sync.write_text('package com.android.cts.kitsunebihome; final class LauncherSync {static void changed(android.content.Context c){throw new UnsupportedOperationException("UI outside probe test");}}')
+srcs.append(str(sync))
 # Only clock dependency boundary is doubled, not probe/loader implementation.
 clock=d/"ClockFormat.java";clock.write_text('package com.android.cts.kitsunebihome; final class ClockFormat {static java.text.SimpleDateFormat timeFormatter(android.content.Context c){return new java.text.SimpleDateFormat("h:mm a",java.util.Locale.US);}}');srcs.append(str(clock))
 subprocess.check_call(["javac","--release","8","-nowarn","-cp",str(sdk)+":"+js,"-d",str(out)]+srcs)
