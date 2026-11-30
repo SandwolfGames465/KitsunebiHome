@@ -290,8 +290,12 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       case MediaPlayer.Event.Vout: case MediaPlayer.Event.ESSelected: case MediaPlayer.Event.ESAdded:
         inspectVideoTrack(); inspectAudioTrack(); break;
       case MediaPlayer.Event.EncounteredError: fail("VLC could not play this stream"); break;
+      case MediaPlayer.Event.Stopped:
+        if (PlayerRetry.liveStreamEnded(live, !userPaused, pendingTune, error)) { setStatus(PlayerRetry.CARD_MESSAGE, true); showInfo(); }
+        break;
       case MediaPlayer.Event.EndReached:
-        if (live) { setStatus("Error: live stream ended. Press Play to retry.", true); showInfo(); }
+        if (PlayerRetry.liveStreamEnded(live, true, pendingTune, error)) { setStatus(PlayerRetry.CARD_MESSAGE, true); showInfo(); }
+        else if (live) { }
         else if (index + 1 < uris.length) h.post(new Runnable() { public void run() { go(1); }});
         else finish();
         break;
@@ -419,7 +423,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
   void updateStatusText() {
     boolean debug = DebugOverlay.enabled(this);
-    banner.status.setMaxLines(debug ? 3 : 1);
+    banner.status.setMaxLines(debug || playbackStatus.indexOf(10) >= 0 ? 3 : 1);
     String text = DebugOverlay.status(debug, error, playbackStatus, digits);
     banner.status.setText(text);
     banner.status.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);

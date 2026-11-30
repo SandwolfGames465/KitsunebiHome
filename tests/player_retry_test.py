@@ -6,6 +6,7 @@ src=repo/"src/com/android/cts/kitsunebihome"
 p=(src/"PlayerActivity.java").read_text()
 assert "if (error) { retryFailed(); return; }\n    if (mp == null) return;" in p
 assert "if (mp == null) {\n      String last" in p and "initVlc();" in p
+assert "PlayerRetry.liveStreamEnded(live, !userPaused" in p and "Event.Stopped" in p
 assert "event.getRepeatCount() != 0) return true; if (error)" in p
 d=tempfile.mkdtemp()
 Path(d,"T.java").write_text("""
@@ -21,6 +22,6 @@ public class T { static void ok(boolean b,int n){ if(!b) throw new AssertionErro
   ok(!(Boolean)cr.invoke(null,true,true,false,1),5); ok(!(Boolean)cr.invoke(null,true,false,true,1),6); ok(!(Boolean)cr.invoke(null,false,false,false,1),7);
  }}""")
 sdk=str(repo/"sdk/android-36/android.jar")
-subprocess.run(["javac","-nowarn","--release","8","-cp",sdk,"-d",d,str(src/"PlayerRetry.java"),d+"/T.java"],check=True)
+subprocess.run(["javac","-nowarn","--release","8","-cp",sdk,"-d",d,str(src/"PlayerRetry.java"),str(src/"DebugOverlay.java"),d+"/T.java"],check=True)
 subprocess.run(["java","-cp",d+":"+sdk,"T"],check=True)
 print("player retry executable checks pass")
