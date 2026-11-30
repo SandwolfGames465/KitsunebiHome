@@ -59,6 +59,25 @@ public class PlayerTouchButtonsRobolectricTest {
   @Test public void longTitlesAndControlsNeverOverlapOrClipAtAllSizes() {
     for (String q : SIZES) { geometry(q, true, true); geometry(q, false, true); geometry(q, true, false); }
   }
+  static LiveData.Channel chan(String id, String url, String num, int slot) { LiveData.Channel c = new LiveData.Channel(); c.id = id; c.url = url; c.name = "Ch " + id; c.number = num; c.slot = slot; return c; }
+  /** Fresh player process: channels come from the cache-loaded list, only a filtered subset is played, numbers are the canonical ones (not row positions). */
+  @Test public void filteredPlaylistKeepsCanonicalNumbersInBannerAndDigitTuning() {
+    app = RuntimeEnvironment.getApplication();
+    LiveData.channels.clear(); LiveData.channels.add(chan("a", "http://example.invalid/a", "3", 0)); LiveData.channels.add(chan("b", "http://example.invalid/b", "42", 1)); LiveData.channels.add(chan("c", "http://example.invalid/c", "117", 2));
+    RemoteControl.proc = new RemoteControl.Proc() { public String cmdline(int pid) { return app.getPackageName() + ":player"; } public int uid(int pid) { return 10001; } public int myUid() { return 10001; } public int myPid() { return 4242; } };
+    Intent i = new Intent(app, TestPlayer.class).putExtra("live", true).putExtra("uris", new String[] {"http://example.invalid/c", "http://example.invalid/a"}).putExtra("titles", new String[] {"Ch c", "Ch a"}).putExtra("channel_ids", new String[] {"c", "a"}).putExtra("index", 0);
+    ctl = Robolectric.buildActivity(TestPlayer.class, i).create().start().resume().visible(); a = ctl.get();
+    assertArrayEquals(new String[] {"117", "3"}, a.numbers);
+    a.updateBanner();
+    assertEquals("117", a.banner.number.getText().toString());
+    // number-based digit tuning, not position: 3 reaches the second slot, 2 and 1 do not exist in this filtered list
+    a.digits = "3"; a.commitDigits.run(); assertEquals(1, a.index);
+    a.updateBanner(); assertEquals("3", a.banner.number.getText().toString());
+    a.digits = "117"; a.commitDigits.run(); assertEquals(0, a.index);
+    a.digits = "1"; a.commitDigits.run(); assertEquals(0, a.index);
+    a.digits = "42"; a.commitDigits.run(); assertEquals("filtered-out channel number must not tune", 0, a.index);
+    PlayerActivity.current = null; LiveData.channels.clear();
+  }
   @After public void after() { PlayerActivity.current = null; if (ctl == null) return; app.getSharedPreferences("last_input", 0).edit().clear().commit(); ctl.pause().stop().destroy(); }
   void kind(String k) { app.getSharedPreferences("last_input", 0).edit().putString(LastInput.PREF, k).commit(); a.syncTouchButtons(); }
   void touch() { MotionEvent t = MotionEvent.obtain(10, 10, MotionEvent.ACTION_DOWN, 5, 5, 0); t.setSource(InputDevice.SOURCE_TOUCHSCREEN); a.dispatchTouchEvent(t); t.recycle(); }
