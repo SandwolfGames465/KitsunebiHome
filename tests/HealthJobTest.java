@@ -101,6 +101,11 @@ public class HealthJobTest {
     for (int i = 5; i < 100; i++) LiveData.channels.get(i).url = base + "/v.m3u8?c=" + i;
     s = svc(e); JobParameters rp = params(); rp.jobId = HealthProbePolicy.KICK_JOB_ID; ok(s.onStartJob(rp), "resume start"); Thread.sleep(500); e.metered(true); s.onStopJob(rp); slow = false; Thread.sleep(500);
     ok(e.c.getSharedPreferences("k", 0).getInt(ChannelHealthJob.SWEEP_ACTIVE, 0) == 1, "cancelled sweep stays active for resume");
+    // periodic job cut short by unplug must not spawn an unpowered event continuation
+    e = new Env(); e.land(true); e.power(2, 3); setup(100); for (int i = 0; i < 100; i++) LiveData.channels.get(i).url = base + "/v.m3u8?c=" + i; slow = true; drips.set(0);
+    s = svc(e); JobParameters pp = params(); ok(s.onStartJob(pp), "periodic start"); ok(wait(new java.util.concurrent.Callable<Boolean>() { public Boolean call() { return drips.get() > 2; } }, 4000), "periodic drip");
+    int before = e.js == null ? 0 : e.js.scheduled; e.power(0, 3); e.c.broadcast("power"); slow = false; fin(s, 1);
+    ok(e.js == null || e.js.scheduled == before, "no event kick scheduled after periodic unplug");
     // recheck with full cache: lastAllowed written together
     System.out.println("lifecycle ok");
   }

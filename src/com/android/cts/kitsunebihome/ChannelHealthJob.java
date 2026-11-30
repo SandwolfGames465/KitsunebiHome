@@ -236,7 +236,7 @@ public class ChannelHealthJob extends JobService {
         unwatchSafe();
         boolean more = false; try { more = ctx.getSharedPreferences("k", 0).getInt(SWEEP_ACTIVE, 0) == 1; } catch (RuntimeException ignored) {}
         try { jobFinished(params, event && more); } catch (RuntimeException ignored) {}
-        if (!event && more) kick(ctx); // periodic job cut short: continue as an unmetered event sweep
+        // periodic job cut short: sweep stays active; the next powered periodic run or an explicit launch/Live TV/network event resumes it (no unpowered continuation)
       }
     }
     void unwatchSafe() { try { unwatch(); } catch (RuntimeException ignored) {} }
