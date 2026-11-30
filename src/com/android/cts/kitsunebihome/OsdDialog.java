@@ -28,12 +28,15 @@ public class OsdDialog extends Dialog {
   View selectedRow;
   View firstFocus;
 
+  private final Context owner;
   OsdDialog(Context c) {
-    super(c);
+    super(c instanceof android.app.Activity ? c : new android.view.ContextThemeWrapper(c, android.R.style.Theme_DeviceDefault));
+    owner = c;
     density = c.getResources().getDisplayMetrics().density;
     requestWindowFeature(Window.FEATURE_NO_TITLE);
   }
 
+  /** Dialogs hosted by a service attach as overlay windows (SAW or accessibility). Fails closed with a visible message. */
   int dp(int v) { return (int) (v * density + 0.5f); }
 
   /** Returns a TextView styled as a button (not a Button), or null when that button was not set. */
@@ -135,7 +138,8 @@ public class OsdDialog extends Dialog {
     private DialogInterface.OnCancelListener cancelL;
     private boolean cancelable = true;
 
-    public Builder(Context c) { ctx = c; }
+    /** Menus use the connected service window whenever one is available, so they never depend on an Activity. */
+    public Builder(Context c) { ctx = OsdWindow.available(c) ? OsdWindow.host(c) : c; }
     public Builder setTitle(CharSequence t) { title = t; return this; }
     public Builder setTitle(int r) { title = ctx.getString(r); return this; }
     public Builder setMessage(CharSequence m) { message = m; return this; }
@@ -240,7 +244,12 @@ public class OsdDialog extends Dialog {
   }
 
   @Override public void show() {
-    super.show();
+    if (!(owner instanceof android.app.Activity)) {
+      int t = OsdWindow.type(owner);
+      if (t == OsdWindow.NONE) { OsdWindow.fail(owner, "no overlay window type for " + owner.getClass().getSimpleName()); return; }
+      getWindow().setType(t);
+    }
+    try { super.show(); } catch (RuntimeException e) { OsdWindow.fail(owner, "dialog add failed: " + e); return; }
     Window w = getWindow();
     w.setBackgroundDrawableResource(android.R.color.transparent);
     w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); w.setDimAmount(0.5f);

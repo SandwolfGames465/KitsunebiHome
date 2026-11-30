@@ -42,7 +42,9 @@ final class GlobalOsd {
   /** True if the overlay is now showing (or already showing). False means the caller falls back to the launcher OSD. */
   static boolean open(Context c) {
     if (visible()) return revalidate(c);
-    if (!canDraw(c) || locked(c)) return false;
+    c = OsdWindow.host(c);
+    if (OsdWindow.type(c) == OsdWindow.NONE) { OsdWindow.fail(c, "gear key: no overlay type (no SAW grant, no connected service)"); return false; }
+    if (locked(c)) return false;
     GlobalOsd o = new GlobalOsd(c);
     if (!o.show()) return false;
     current = o; return true;
@@ -54,7 +56,7 @@ final class GlobalOsd {
   /** Called on every key event while visible: closes if permission was revoked, the keyguard is up, or the grant changed. */
   static boolean revalidate(Context c) {
     if (current == null) return false;
-    if (!canDraw(c) || locked(c) || (current.softmod != SoftmodSettings.granted(c))) { current.close(); return false; }
+    if (OsdWindow.type(current.ctx) == OsdWindow.NONE || locked(c) || (current.softmod != SoftmodSettings.granted(c))) { current.close(); return false; }
     return true;
   }
   static void dismiss() { if (current != null) current.close(); }
@@ -80,7 +82,7 @@ final class GlobalOsd {
       close.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { close(); }});
       panel.addView(close, new LinearLayout.LayoutParams(-1, -2));
       int w = Math.min((int)(440 * d), (int)(m.widthPixels * 0.92f)), h = Math.min((int)(560 * d), (int)(m.heightPixels * 0.85f));
-      WindowManager.LayoutParams lp = new WindowManager.LayoutParams(w, h, overlayType(),
+      WindowManager.LayoutParams lp = new WindowManager.LayoutParams(w, h, OsdWindow.type(ctx),
         WindowManager.LayoutParams.FLAG_DIM_BEHIND, PixelFormat.TRANSLUCENT);
       lp.dimAmount = 0.5f; lp.gravity = Gravity.CENTER;
       params = lp; wm.addView(panel, lp);
@@ -88,7 +90,7 @@ final class GlobalOsd {
       body.getChildAt(0).requestFocus();
       return true;
     } catch (SecurityException | WindowManager.BadTokenException | IllegalStateException | IllegalArgumentException t) {
-      close(); return false;
+      close(); OsdWindow.fail(ctx, "overlay add failed: " + t); return false;
     }
   }
 
