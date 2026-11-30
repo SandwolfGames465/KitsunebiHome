@@ -59,6 +59,10 @@ sa,sb=serve("A"),serve("B"); pa,pb=sa.server_port,sb.server_port; PB[0]="http://
 d=Path(tempfile.mkdtemp()); out=d/"o"; out.mkdir()
 fx=repo/"tests/HealthProbeTest.java"
 srcs=[str(J/n) for n in ("HealthProbePolicy.java","ChannelProbe.java","PlaybackRequest.java","LiveData.java")]+[str(fx)]
+# Channel ordering is outside the probe unit; fail asset loading as a plain JVM does.
+order=d/"ChannelOrder.java"
+order.write_text('package com.android.cts.kitsunebihome; class ChannelOrder { static ChannelOrder bundled(android.content.Context c) { throw new IllegalStateException("no assets"); } java.util.List<LiveData.Channel> sorted(java.util.List<LiveData.Channel> a,int m) { return a; } }')
+srcs.append(str(order))
 subprocess.check_call(["javac","--release","8","-nowarn","-cp",str(sdk)+":"+js,"-d",str(out)]+srcs)
 cp=str(out)+":"+js
 def run(sc):

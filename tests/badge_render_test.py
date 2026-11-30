@@ -139,7 +139,8 @@ public class BadgeRenderTest {
   b.update(null,"123","A very long station name that should truncate cleanly","",true);b.programme.setText("An extremely long programme title that goes on and on and on so that it must wrap and ellipsize without overlapping anything");
   b.next.setText("Next: another very long programme title that also goes on and on  9:30 PM");b.status.setText("");
   b.view.measure(View.MeasureSpec.makeMeasureSpec(wpx,View.MeasureSpec.EXACTLY),View.MeasureSpec.UNSPECIFIED);b.view.layout(0,0,wpx,b.view.getMeasuredHeight());return b.view.getMeasuredHeight()/dens()/hdp();}
- void geo(){LinearLayout row=(LinearLayout)b.view.getChildAt(1);View st=row.getChildAt(0),mid=row.getChildAt(1),slot=row.getChildAt(2);
+ void geo(){LinearLayout row=(LinearLayout)b.view.getChildAt(1);View st=row.getChildAt(0),info=row.getChildAt(1),mid=row.getChildAt(2),slot=row.getChildAt(3);
+  assertEquals("controller info must reserve no space",View.GONE,info.getVisibility());
   assertTrue("middle width "+mid.getWidth(),mid.getWidth()>0);assertTrue("station/middle "+st.getRight()+" "+mid.getLeft(),st.getRight()<=mid.getLeft());
   assertTrue("middle/slot "+mid.getRight()+" "+slot.getLeft(),mid.getRight()<=slot.getLeft());
   assertTrue("programme right",b.programme.getRight()<=mid.getWidth());assertTrue("programme/range",b.programme.getBottom()<=b.range.getTop());

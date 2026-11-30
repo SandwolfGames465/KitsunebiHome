@@ -11,7 +11,7 @@ if not playlist:
 code=(src/'ChannelOrder.java').read_text()
 code=code[:code.index('  static void show(')]+'}\n'
 a=code.index('  static int mode(');b=code.index('  void read(',a)
-code=(code[:a]+code[b:]).replace('import android.content.Context;','')
+code=(code[:a]+'  static ChannelOrder bundled(android.content.Context c) { throw new IllegalStateException("no Android assets in JVM harness"); }\n'+code[b:]).replace('import android.content.Context;','')
 harness=r'''package com.android.cts.kitsunebihome;import java.io.*;import java.util.*;
 class RealSortTest {
  static int checks;

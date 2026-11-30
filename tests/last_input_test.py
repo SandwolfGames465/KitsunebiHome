@@ -178,7 +178,8 @@ with tempfile.TemporaryDirectory() as d:
 for name in ("MainActivity","PlayerActivity","RemoteButtonsActivity","PermActivity"):
     text=(src/f"{name}.java").read_text()
     for hook in ("dispatchKeyEvent","dispatchGenericMotionEvent","dispatchTouchEvent"):
-        chunk=text.split(f"boolean {hook}(",1)[1].split("}",1)[0]
+        # Activity overrides have two-space indentation; nested widget shells have four.
+        chunk=text.split(f"\n  @Override public boolean {hook}(",1)[1].split("}",1)[0]
         assert "LastInput.note(this," in chunk,(name,hook)
 service=(src/"HomeKeyService.java").read_text()
 chunk=service.split("boolean onKeyEvent(",1)[1]
