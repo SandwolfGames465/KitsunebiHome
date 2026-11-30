@@ -16,7 +16,15 @@ import java.util.*;
 /** SpectrumU-style guide grid for Live TV. */
 class LiveGuide {
   static final int MAX_ROWS = 150, HOURS = 6, PPM_DP_X10 = 35; // 3.5dp per minute
-  static final android.util.LruCache<String, Bitmap> logos = new android.util.LruCache<String, Bitmap>(80);
+  // A thread per station can exhaust native memory when sort reveals many logos.
+  static final java.util.concurrent.ThreadPoolExecutor logoWorker = new java.util.concurrent.ThreadPoolExecutor(
+      4, 4, 30, java.util.concurrent.TimeUnit.SECONDS,
+      new java.util.concurrent.ArrayBlockingQueue<Runnable>(256),
+      new java.util.concurrent.ThreadPoolExecutor.DiscardPolicy());
+  static final android.util.LruCache<String, Bitmap> logos = new android.util.LruCache<String, Bitmap>(4 * 1024 * 1024) {
+    @Override protected int sizeOf(String key, Bitmap bitmap) { return bitmap.getByteCount(); }
+  };
+  static final int MAX_LOGO_BYTES = 2 * 1024 * 1024;
   static final java.util.concurrent.ExecutorService SORTER = java.util.concurrent.Executors.newSingleThreadExecutor();
   static java.util.concurrent.Future<?> pendingSort;
   static int screenGeneration;
@@ -194,10 +202,37 @@ class LiveGuide {
     iv.setTag(url); iv.setImageDrawable(null);
     if (url == null || !url.startsWith("http")) return;
     Bitmap b = logos.get(url); if (b != null) { iv.setImageBitmap(b); return; }
-    new Thread(new Runnable() { public void run() {
-      try { HttpURLConnection cn = (HttpURLConnection) new URL(url).openConnection(); cn.setConnectTimeout(8000); cn.setReadTimeout(8000);
-        InputStream in = cn.getInputStream(); BitmapFactory.Options o = new BitmapFactory.Options(); o.inSampleSize = 2; final Bitmap bm = BitmapFactory.decodeStream(in, null, o); in.close();
-        if (bm != null) { logos.put(url, bm); a.runOnUiThread(new Runnable() { public void run() { if (url.equals(iv.getTag()) && !a.isFinishing()) iv.setImageBitmap(bm); }}); } } catch (Throwable e) {}
-    }}).start();
+    logoWorker.execute(new Runnable() { public void run() {
+      HttpURLConnection cn = null;
+      try {
+        if (a.isFinishing() || a.isDestroyed()) return;
+        cn = (HttpURLConnection) new URL(url).openConnection();
+        cn.setConnectTimeout(8000); cn.setReadTimeout(8000);
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        try (InputStream in = cn.getInputStream()) {
+          byte[] chunk = new byte[8192]; int read;
+          while ((read = in.read(chunk)) != -1) {
+            if (bytes.size() + read > MAX_LOGO_BYTES) return;
+            bytes.write(chunk, 0, read);
+          }
+        }
+        byte[] encoded = bytes.toByteArray();
+        BitmapFactory.Options o = new BitmapFactory.Options(); o.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(encoded, 0, encoded.length, o);
+        if (o.outWidth <= 0 || o.outHeight <= 0) return;
+        o.inSampleSize = 1;
+        while (o.outWidth / o.inSampleSize > 128 || o.outHeight / o.inSampleSize > 128) o.inSampleSize *= 2;
+        o.inJustDecodeBounds = false;
+        final Bitmap bm = BitmapFactory.decodeByteArray(encoded, 0, encoded.length, o);
+        if (bm != null) {
+          logos.put(url, bm);
+          a.runOnUiThread(new Runnable() { public void run() {
+            if (url.equals(iv.getTag()) && iv.isAttachedToWindow() && !a.isFinishing() && !a.isDestroyed()) iv.setImageBitmap(bm);
+          }});
+        }
+      } catch (Exception | LinkageError unavailable) {
+        // Missing logos never block guide preparation or playback.
+      } finally { if (cn != null) cn.disconnect(); }
+    }});
   }
 }
