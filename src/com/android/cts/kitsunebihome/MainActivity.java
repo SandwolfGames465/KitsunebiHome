@@ -211,7 +211,7 @@ public class MainActivity extends Activity {
 
   void tabMenu(final String id) {
     final String[] o = {"Move left", "Move right", "Remove tab"};
-    new AlertDialog.Builder(this).setTitle(tabName(id)).setItems(o, new DialogInterface.OnClickListener() {
+    new OsdDialog.Builder(this).setTitle(tabName(id)).setItems(o, new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
         int i = tabs.indexOf(id);
         if (w == 0 && i > 0) Collections.swap(tabs, i, i - 1);
@@ -225,7 +225,7 @@ public class MainActivity extends Activity {
     final List<String> avail = TabOrder.available(tabs, widgetsOk);
     if (widgetsOk) avail.add("(fullscreen widget page)");
     if (avail.isEmpty()) { Toast.makeText(this, "All tabs are already shown", Toast.LENGTH_SHORT).show(); return; }
-    new AlertDialog.Builder(this).setTitle("Add tab").setItems(avail.toArray(new String[0]), new DialogInterface.OnClickListener() {
+    new OsdDialog.Builder(this).setTitle("Add tab").setItems(avail.toArray(new String[0]), new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
         String s = avail.get(w);
         if (widgetsOk && s.equals("(fullscreen widget page)")) { pickWidget(true); return; }
@@ -427,7 +427,7 @@ public class MainActivity extends Activity {
     loadApps(); final PackageManager pm = getPackageManager();
     String[] names = new String[allApps.size()];
     for (int i = 0; i < names.length; i++) names[i] = allApps.get(i).loadLabel(pm).toString();
-    new AlertDialog.Builder(this).setTitle("Dock slot " + (slot + 1)).setItems(names, new DialogInterface.OnClickListener() {
+    new OsdDialog.Builder(this).setTitle("Dock slot " + (slot + 1)).setItems(names, new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
         String[] cur2 = new String[10]; String[] old = sp.getString("dock", "").split(",");
         for (int i = 0; i < 10; i++) cur2[i] = i < old.length ? old[i] : "";
@@ -485,7 +485,7 @@ public class MainActivity extends Activity {
     final boolean g = isGame(a);
     String[] o = {g ? "Move to Apps" : "Move to Games", "Pin to Home dock", "Add to folder...", "App info", "Uninstall", "Add to Home"};
     if (dockSlot >= 0) { o = Arrays.copyOf(o, o.length + 1); o[o.length - 1] = "Remove from dock"; }
-    new AlertDialog.Builder(this).setTitle(a.loadLabel(getPackageManager())).setItems(o, new DialogInterface.OnClickListener() {
+    new OsdDialog.Builder(this).setTitle(a.loadLabel(getPackageManager())).setItems(o, new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
         if (w == 6 && dockSlot >= 0) { removeDockItem(dockSlot, pkg); return; }
         if (w == 0) { sp.edit().putString("ov_" + a.packageName, g ? "apps" : "games").apply(); reportPrompt(a, g ? "apps" : "games"); select(cur); }
@@ -533,7 +533,7 @@ public class MainActivity extends Activity {
 
   void reportPrompt(final ApplicationInfo a, final String cat) {
     if (sp.getInt("reportAsked_" + a.packageName, 0) == 1) return;
-    new AlertDialog.Builder(this).setTitle("Report incorrect categories to developer?")
+    new OsdDialog.Builder(this).setTitle("Report incorrect categories to developer?")
       .setMessage("This sends only the package name, app name, icon, and the category you chose. No device or account identifiers. Endpoint is configurable (currently a stub: nothing is sent).")
       .setPositiveButton("Report", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
         Toast.makeText(MainActivity.this, "Report stub: not sent (no endpoint configured)", Toast.LENGTH_LONG).show(); }})
@@ -546,11 +546,11 @@ public class MainActivity extends Activity {
   List<String> folderApps(String n) { List<String> l = new ArrayList<String>(); for (String s : sp.getString("f_" + n, "").split(",")) if (s.length() > 0) l.add(s); return l; }
   void folderPick(final ApplicationInfo a) {
     final List<String> n = new ArrayList<String>(folderNames()); n.add("(new folder)");
-    new AlertDialog.Builder(this).setTitle("Folder").setItems(n.toArray(new String[0]), new DialogInterface.OnClickListener() {
+    new OsdDialog.Builder(this).setTitle("Folder").setItems(n.toArray(new String[0]), new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
         if (w == n.size() - 1) {
           final EditText e = new EditText(MainActivity.this);
-          new AlertDialog.Builder(MainActivity.this).setTitle("Folder name").setView(e).setPositiveButton("OK", new DialogInterface.OnClickListener() {
+          new OsdDialog.Builder(MainActivity.this).setTitle("Folder name").setView(e).setPositiveButton("OK", new DialogInterface.OnClickListener() {
             public void onClick(DialogInterface d2, int w2) { String nm = e.getText().toString().trim().replace(",", ""); if (nm.length() > 0) addToFolder(nm, a.packageName); }}).show();
         } else addToFolder(n.get(w), a.packageName);
       }}).show();
@@ -623,7 +623,7 @@ public class MainActivity extends Activity {
       try { startActivity(getPackageManager().getLaunchIntentForPackage(pkg)); return; }
       catch (RuntimeException e) { /* The client may have been removed since detection. */ }
     }
-    new AlertDialog.Builder(this).setTitle("No F-Droid client found").setMessage("Open f-droid.org to download F-Droid?")
+    new OsdDialog.Builder(this).setTitle("No F-Droid client found").setMessage("Open f-droid.org to download F-Droid?")
       .setPositiveButton("Open", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
         try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://f-droid.org/"))); } catch (Exception e) { Toast.makeText(MainActivity.this, "No browser", Toast.LENGTH_SHORT).show(); } }})
       .setNegativeButton("Cancel", null).show();
@@ -631,7 +631,7 @@ public class MainActivity extends Activity {
 
   void openSearch() {
     final EditText e = new EditText(this); e.setSingleLine();
-    new AlertDialog.Builder(this).setTitle("Search").setView(e).setPositiveButton("Go", new DialogInterface.OnClickListener() {
+    new OsdDialog.Builder(this).setTitle("Search").setView(e).setPositiveButton("Go", new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
         String q = e.getText().toString().trim(); if (q.length() == 0) return;
         loadApps(); PackageManager pm = getPackageManager();
@@ -680,7 +680,7 @@ public class MainActivity extends Activity {
     if (widgetsOk) options.add("Android widget...");
     options.add(sp.getBoolean("dataHidden", false) ? "Data usage (restore)" : "Data usage (shown)");
     if (!HostInputs.detected(this).isEmpty()) options.add("Inputs");
-    new AlertDialog.Builder(this).setTitle("Add widget").setItems(options.toArray(new String[0]), new DialogInterface.OnClickListener() {
+    new OsdDialog.Builder(this).setTitle("Add widget").setItems(options.toArray(new String[0]), new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
         String label = options.get(w);
         if (label.equals("Android widget...")) { pickWidget(false); return; }
@@ -710,7 +710,7 @@ public class MainActivity extends Activity {
     try { startActivityForResult(i, 11); } catch (Exception e) { Toast.makeText(this, "No file picker on this device", Toast.LENGTH_LONG).show(); }
   }
   void removeMedia(final String kind, final int ix) {
-    new AlertDialog.Builder(this).setTitle("Library").setItems(new String[]{kind.equals("video") ? "Remove from library" : "Remove folder"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+    new OsdDialog.Builder(this).setTitle("Library").setItems(new String[]{kind.equals("video") ? "Remove from library" : "Remove folder"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       String[] es = sp.getString("lib_" + kind, "").split("\n"); StringBuilder sb = new StringBuilder(); int n = 0;
       for (String e : es) { if (e.indexOf('\t') <= 0) continue; if (n++ == ix) continue; if (sb.length() > 0) sb.append('\n'); sb.append(e); }
       sp.edit().putString("lib_" + kind, sb.toString()).apply(); select(cur);
@@ -785,7 +785,7 @@ public class MainActivity extends Activity {
   }
   void searchMenu() {
     if (!widgetsOk) return;
-    new AlertDialog.Builder(this).setTitle("Search bar").setItems(new String[]{"Replace with widget", "Restore default search"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+    new OsdDialog.Builder(this).setTitle("Search bar").setItems(new String[]{"Replace with widget", "Restore default search"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       if (w == 0) { pickSearch = true; pickWidgetReal(false); }
       if (w == 1) { int o = sp.getInt("searchWidget", -1); if (o >= 0) host.deleteAppWidgetId(o); sp.edit().remove("searchWidget").apply(); build(); }
     }}).show();
@@ -824,7 +824,7 @@ public class MainActivity extends Activity {
   void widgetMenu(final int id, final String key) {
     final boolean tab = key.equals("tab");
     String[] o = tab ? new String[]{"Remove", "Move tab left", "Move tab right", "Add widget page..."} : new String[]{"Remove", "Taller", "Shorter", "Move up", "Move down"};
-    new AlertDialog.Builder(this).setTitle("Widget").setItems(o, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+    new OsdDialog.Builder(this).setTitle("Widget").setItems(o, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       if (tab) {
         if (w == 3) { pickWidget(true); return; }
         String tid = "w:" + id; int i = tabs.indexOf(tid);
@@ -861,7 +861,7 @@ public class MainActivity extends Activity {
   }
   void favMenu(final ApplicationInfo a) {
     final String pkg = a.packageName;
-    new AlertDialog.Builder(this).setTitle(a.loadLabel(getPackageManager())).setItems(new String[]{"Remove from Home", "App info"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+    new OsdDialog.Builder(this).setTitle(a.loadLabel(getPackageManager())).setItems(new String[]{"Remove from Home", "App info"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       if (w == 0) removeHomeFavorite(pkg);
       if (w == 1) startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.packageName)));
     }}).show();
@@ -889,7 +889,7 @@ public class MainActivity extends Activity {
     startTick(); return dataTv;
   }
   void dataMenu() {
-    new AlertDialog.Builder(this).setTitle("Data usage").setItems(new String[]{"Hide", "Period...", "Set billing cycle day..."}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+    new OsdDialog.Builder(this).setTitle("Data usage").setItems(new String[]{"Hide", "Period...", "Set billing cycle day..."}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       if (w == 0) { sp.edit().putBoolean("dataHidden", true).apply(); select(cur); }
       if (w == 1) dataModePick();
       if (w == 2) cycleDayPick();
@@ -898,7 +898,7 @@ public class MainActivity extends Activity {
   void dataModePick() {
     final int n = Build.VERSION.SDK_INT >= 23 ? DMODES.length : 1;
     String[] o = new String[n]; for (int i = 0; i < n; i++) o[i] = DMODES[i];
-    new AlertDialog.Builder(this).setTitle("Period").setSingleChoiceItems(o, sp.getInt("dataMode", 0), new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+    new OsdDialog.Builder(this).setTitle("Period").setSingleChoiceItems(o, sp.getInt("dataMode", 0), new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       sp.edit().putInt("dataMode", w).apply(); d.dismiss();
       if (w > 0 && !usageAllowed()) {
         Toast.makeText(MainActivity.this, "Allow usage access in Permissions", Toast.LENGTH_LONG).show();
@@ -908,7 +908,7 @@ public class MainActivity extends Activity {
   }
   void cycleDayPick() {
     final EditText e = new EditText(this); e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); e.setText("" + sp.getInt("cycleDay", 1));
-    new AlertDialog.Builder(this).setTitle("Billing cycle start day (1-28)").setView(e).setPositiveButton("Save", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+    new OsdDialog.Builder(this).setTitle("Billing cycle start day (1-28)").setView(e).setPositiveButton("Save", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       try { int v = Integer.parseInt(e.getText().toString().trim()); sp.edit().putInt("cycleDay", Math.max(1, Math.min(28, v))).putBoolean("cycleUser", true).apply(); } catch (Exception x) {} }}).setNegativeButton("Cancel", null).show();
   }
   boolean usageAllowed() {
@@ -1025,7 +1025,7 @@ public class MainActivity extends Activity {
   @Override protected void onStop() { super.onStop(); try { host.stopListening(); } catch (Exception e) {} stopTick(); }
   @Override protected void onPause() { if (foreground == this) foreground = null; super.onPause(); }
   @Override protected void onDestroy() { unregisterRemoved(); super.onDestroy(); }
-  @Override protected void onResume() { super.onResume(); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
+  @Override protected void onResume() { super.onResume(); SecureSettingsAccess.ensure(this); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
   @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {
     LastInput.note(this, e); return super.dispatchGenericMotionEvent(e);
   }

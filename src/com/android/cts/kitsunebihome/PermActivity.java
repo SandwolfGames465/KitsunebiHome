@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.graphics.Typeface;
 import android.os.*;
 import android.provider.Settings;
 import android.view.*;
@@ -14,7 +15,8 @@ import java.util.*;
 /** Permission onboarding and status screen. Every permission is optional. */
 public class PermActivity extends Activity {
   static final int ORANGE = 0xffff9900, DARK = 0xff232f3e;
-  static class Item { String id, title, desc; int min, max;
+  static class Item { String id, title, desc; int min, max; String adb;
+    Item adb(String c) { adb = c; return this; }
     Item(String id, String title, int min, int max, String desc) { this.id = id; this.title = title; this.min = min; this.max = max; this.desc = desc; } }
   List<Item> items = new ArrayList<Item>();
   Set<String> skipped = new HashSet<String>();
@@ -35,6 +37,8 @@ public class PermActivity extends Activity {
       new Item("notif", "Notification access", 18, 99, "Used by the optional Recommendations tab to show legacy recommendation notifications on older Android TV. It only looks for recommendation notifications and does not store or send anything. Without it only the newer Watch Next rows can appear. This opens a Settings list where you switch KitsunebiHome on."),
       new Item("write", "Modify system settings", 23, 99, "Lets the video and Live TV players adjust screen brightness, like a brightness control while watching and an optional dynamic contrast effect that shifts brightness with the picture (off by default). Without it, brightness stays wherever your system has it."),
       new Item("homekey", "Home button (accessibility service)", 16, 99, "Optional, for Android TV and Google TV boxes where the stock launcher can't be replaced. Lets Kitsunebi Home open when you press Home and stops any video playing in its players. It only watches the Home key, reads no screen content, and every other button is passed through untouched. Opens Settings > Accessibility, where you turn on Kitsunebi Home button. Off by default. If your device never delivers the Home key to apps, nothing breaks."),
+      new Item("wss", "Softmod Settings (ADB only)", 1, 99, "Optional. Granted only from a computer over ADB, never from this screen. When granted, the ★ Softmod Settings entry appears in the menu, with status bar icon and ADB toggles. Kitsunebi Home also turns its own Home button accessibility service back on after boots and updates, keeping every other accessibility service you already use. Without it nothing here changes and you enable the service by hand in Settings.").adb("adb shell pm grant " + getPackageName() + " android.permission.WRITE_SECURE_SETTINGS"),
+      new Item("dump", "Diagnostics (ADB only)", 1, 99, "Optional, for diagnostic state output only. No feature needs it. Granted only from a computer over ADB. Without it nothing changes.").adb("adb shell pm grant " + getPackageName() + " android.permission.DUMP"),
       new Item("net", "Network state", 1, 99, "Used to check Wi-Fi and mobile connection state for the Live TV guide and the power control widget. Android grants this automatically when you install, so there is nothing to approve.")};
     for (Item i : all) if (api >= i.min && api <= i.max) items.add(i);
     ScrollView sv = new ScrollView(this); sv.setBackgroundColor(DARK); sv.setFillViewport(true);
@@ -54,6 +58,8 @@ public class PermActivity extends Activity {
       if (id.equals("notif")) return RecoListener.enabled(this);
       if (id.equals("write")) return Settings.System.canWrite(this);
       if (id.equals("homekey")) return HomeKeyService.enabled(this);
+      if (id.equals("wss")) return SecureSettingsAccess.has(this, SecureSettingsAccess.WRITE_SECURE);
+      if (id.equals("dump")) return SecureSettingsAccess.has(this, SecureSettingsAccess.DUMP);
     } catch (Throwable t) { return false; }
     return true;
   }
@@ -61,6 +67,11 @@ public class PermActivity extends Activity {
   /** Returns true if something was launched (so we should wait for the user to come back). */
   boolean request(String id) {
     int api = Build.VERSION.SDK_INT; Uri pkg = Uri.parse("package:" + getPackageName());
+    for (Item a : items) if (a.id.equals(id) && a.adb != null) {
+      try { ((android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("adb", a.adb));
+        Toast.makeText(this, "Command copied. Run it from a computer with ADB.", Toast.LENGTH_LONG).show(); } catch (Throwable t) { }
+      return false;
+    }
     try {
       if (id.equals("storage")) {
         if (api >= 30) { try { startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkg)); } catch (Exception e) { startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)); } }
@@ -102,9 +113,15 @@ public class PermActivity extends Activity {
       TextView st = new TextView(this); st.setTextSize(14); st.setPadding(0, dp(2), 0, dp(4));
       st.setText(g ? "Granted" : sk ? "Not granted (skipped)" : "Not granted"); st.setTextColor(g ? 0xff7ddc7d : ORANGE); card.addView(st);
       TextView ds = new TextView(this); ds.setText(it.desc); ds.setTextSize(14); ds.setTextColor(0xffdddddd); card.addView(ds);
+      if (it.adb != null) {
+        TextView ao = new TextView(this); ao.setText("ADB only"); ao.setTextSize(13); ao.setTextColor(ORANGE); ao.setPadding(0, dp(6), 0, 0); card.addView(ao);
+        TextView cm = new TextView(this); cm.setText(it.adb); cm.setTextSize(13); cm.setTypeface(Typeface.MONOSPACE); cm.setTextColor(0xffffffff); cm.setTextIsSelectable(true); cm.setPadding(0, dp(4), 0, 0); card.addView(cm);
+        if (g) { LinearLayout cr = new LinearLayout(this); cr.setPadding(0, dp(8), 0, 0);
+          cr.addView(btn("Copy command", ORANGE, new View.OnClickListener() { public void onClick(View v) { request(it.id); }})); card.addView(cr); }
+      }
       if (!g) {
         LinearLayout row = new LinearLayout(this); row.setPadding(0, dp(8), 0, 0);
-        row.addView(btn("Grant", ORANGE, new View.OnClickListener() { public void onClick(View v) { skipped.remove(it.id); seq = -1; waiting = false; request(it.id); }}));
+        row.addView(btn(it.adb != null ? "Copy command" : "Grant", ORANGE, new View.OnClickListener() { public void onClick(View v) { skipped.remove(it.id); seq = -1; waiting = false; request(it.id); }}));
         row.addView(btn(sk ? "Skipped" : "Skip", 0xffffffff, new View.OnClickListener() { public void onClick(View v) { skipped.add(it.id); render(); }}));
         card.addView(row);
       }
@@ -119,7 +136,7 @@ public class PermActivity extends Activity {
   void next() {
     waiting = false;
     seq++;
-    while (seq < items.size() && (granted(items.get(seq).id) || skipped.contains(items.get(seq).id))) seq++;
+    while (seq < items.size() && (items.get(seq).adb != null || granted(items.get(seq).id) || skipped.contains(items.get(seq).id))) seq++;
     if (seq >= items.size()) { seq = -1; render(); return; }
     render();
     if (request(items.get(seq).id)) waiting = true; else h.post(new Runnable() { public void run() { next(); }});
@@ -131,6 +148,7 @@ public class PermActivity extends Activity {
 
   @Override protected void onResume() {
     super.onResume();
+    SecureSettingsAccess.ensure(this);
     if (waiting) { waiting = false; next(); } else render();
   }
   @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
