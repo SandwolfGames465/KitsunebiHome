@@ -29,7 +29,8 @@
         "mic"
       ],
       "unmappedButtons": [],
-      "hints": "● Select   ↶ Back   ⌂ Home   ☰ Menu"
+      "hints": "● Select   ↶ Back   ⌂ Home   ☰ Item options",
+      "menuNote": "Menu opens the focused item's options, like holding the item or pressing controller Start. It does not open the controls panel."
     },
     {
       "id": "googletv",
@@ -194,7 +195,7 @@
         "channel_up": "Channel up",
         "channel_down": "Channel down",
         "live": "TV / Live",
-        "menu": "Menu",
+        "menu": "Menu / focused item options",
         "power": "Power",
         "mic": "Microphone",
         "back": "Back",
