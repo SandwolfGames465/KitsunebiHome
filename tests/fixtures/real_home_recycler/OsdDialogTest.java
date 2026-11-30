@@ -14,7 +14,8 @@ import org.robolectric.annotation.*;
 @RunWith(RobolectricTestRunner.class) @Config(sdk=28,manifest=Config.NONE,packageName="com.android.cts.kitsunebihome")
 public class OsdDialogTest {
   Activity a;
-  @Before public void before(){ a=Robolectric.buildActivity(Activity.class).create().get(); }
+  @After public void after(){ OsdDialog.dismissAll(); }
+  @Before public void before(){ org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true); a=Robolectric.buildActivity(Activity.class).create().get(); }
   static String[] rows(int n){ String[] s=new String[n]; for(int i=0;i<n;i++) s[i]="Row "+i; return s; }
   void measure(OsdDialog d){
     d.show(); ShadowLooper.idleMainLooper();

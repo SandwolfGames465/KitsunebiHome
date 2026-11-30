@@ -115,6 +115,7 @@ public class OsdDialog {
     public OsdDialog show() { shown++; lastTitle=title; lastItems=items; lastSelected=sel; lastItemListener=il; lastNegative=neg; return new OsdDialog(); }
   }
 }""",
+"com/android/cts/kitsunebihome/LauncherSync.java": "package com.android.cts.kitsunebihome; final class LauncherSync {static void changed(android.content.Context c){}}",
 "com/android/cts/kitsunebihome/PlayerActivity.java": "package com.android.cts.kitsunebihome; public class PlayerActivity { static PlayerActivity current; LiveClock cornerClock; }",
 "com/android/cts/kitsunebihome/LiveClockTest.java": """
 package com.android.cts.kitsunebihome;

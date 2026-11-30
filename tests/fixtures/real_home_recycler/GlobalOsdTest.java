@@ -16,11 +16,11 @@ import static org.robolectric.Shadows.shadowOf;
 public class GlobalOsdTest {
   Application app; HomeKeyService svc; static long clock=1000;
   @Before public void before(){
-    app=RuntimeEnvironment.getApplication(); GlobalOsd.dismiss();
+    app=RuntimeEnvironment.getApplication(); GlobalOsd.dismiss(); OsdDialog.dismissAll(); HomeKeyService.instance=null; HomeKeyService.connected=false;
     RemoteMap.invalidate();
     svc=Robolectric.setupService(HomeKeyService.class);
   }
-  @After public void after(){ GlobalOsd.dismiss(); RemoteLearning.cancel(); }
+  @After public void after(){ GlobalOsd.dismiss(); OsdDialog.dismissAll(); svc.onDestroy(); RemoteLearning.cancel(); }
   static KeyEvent k(int action,int code){ long t=clock+=10; return new KeyEvent(t,t,action,code,0); }
   boolean press(int code){ boolean d=svc.onKeyEvent(k(KeyEvent.ACTION_DOWN,code)); boolean u=svc.onKeyEvent(k(KeyEvent.ACTION_UP,code)); return d&&u; }
   void map(int code,String action){
@@ -28,12 +28,12 @@ public class GlobalOsdTest {
     RemoteMap.set(app,name,true,code); RemoteMap.setAction(app,name,action);
   }
 
-  @Test public void withoutGrantFallsBackToLauncherOsdOnly(){
+  @Test public void withoutGrantFailsClosed(){
     ShadowSettings.setCanDrawOverlays(false);
     assertFalse(GlobalOsd.open(app)); assertFalse(GlobalOsd.visible());
     RemoteActions.run(svc,"settings");
     Intent i=shadowOf(app).getNextStartedActivity();
-    assertNotNull(i); assertTrue(i.getBooleanExtra("showOsd",false)); assertFalse(GlobalOsd.visible());
+    assertNull(i); assertFalse(GlobalOsd.visible());
   }
   @Test public void grantedOpensApplicationOverlayWithoutLaunchingActivity(){
     ShadowSettings.setCanDrawOverlays(true);
@@ -79,12 +79,12 @@ public class GlobalOsdTest {
     GlobalOsd.dismiss(); assertFalse(GlobalOsd.visible());
     assertTrue(GlobalOsd.open(app));
   }
-  @Test public void openWhileVisibleRevalidatesAndFallsBackWhenRevoked(){
+  @Test public void openWhileVisibleRevalidatesAndFailsClosedWhenRevoked(){
     ShadowSettings.setCanDrawOverlays(true); assertTrue(GlobalOsd.open(app));
     ShadowSettings.setCanDrawOverlays(false);
     assertFalse(GlobalOsd.open(app)); assertFalse(GlobalOsd.visible());
     RemoteActions.run(svc,"settings");
-    assertTrue(shadowOf(app).getNextStartedActivity().getBooleanExtra("showOsd",false));
+    assertNull(shadowOf(app).getNextStartedActivity());
   }
   static KeyEvent ev(int action,int code,int repeat){ long t=clock+=10; return new KeyEvent(t,t,action,code,repeat); }
   @Test public void panelBackDownSwallowedUpClosesOnceNoReopen(){
@@ -155,7 +155,7 @@ public class GlobalOsdTest {
     Intent i=shadowOf(app).getNextStartedActivity();
     assertEquals(Settings.ACTION_SETTINGS,i.getAction());
   }
-  @Test public void centerOnSecondRowOpensMainWithSectionExtra(){
+  @Test public void centerOnSecondRowOpensOverlaySection(){
     ShadowSettings.setCanDrawOverlays(true); assertTrue(GlobalOsd.open(app));
     String section=LauncherControls.topLevelModel(app).get(1).section;
     View row=body().getChildAt(1); row.requestFocus(); assertTrue(row.isFocused());
@@ -164,8 +164,7 @@ public class GlobalOsdTest {
     p.dispatchKeyEvent(ev(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_DPAD_CENTER,0));
     assertFalse(GlobalOsd.visible());
     Intent i=shadowOf(app).getNextStartedActivity();
-    assertEquals(MainActivity.class.getName(),i.getComponent().getClassName());
-    assertEquals(section,i.getStringExtra(GlobalOsd.EXTRA_SECTION));
+    assertNull(i); assertTrue(OsdDialog.visible());
   }
   @Test public void sectionAllowlist(){
     assertTrue(GlobalOsd.allowedSection("softmod")); assertFalse(GlobalOsd.allowedSection("evil")); assertFalse(GlobalOsd.allowedSection(null));

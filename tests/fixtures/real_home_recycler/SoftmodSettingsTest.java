@@ -22,7 +22,8 @@ public class SoftmodSettingsTest {
     public boolean putInt(String ns,String k,int v){ return put(ns,k,Integer.toString(v)); }
   }
   Application app; Fake f;
-  @Before public void before(){ app=RuntimeEnvironment.getApplication(); f=new Fake(); SoftmodSettings.prefs(app).edit().clear().commit(); }
+  @org.junit.After public void after(){ GlobalOsd.dismiss(); OsdDialog.dismissAll(); }
+  @Before public void before(){ org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true); app=RuntimeEnvironment.getApplication(); f=new Fake(); SoftmodSettings.prefs(app).edit().clear().commit(); }
   static int idx(String token){ for(int i=0;i<SoftmodSettings.ICONS.length;i++) if(SoftmodSettings.ICONS[i][1].equals(token)) return i; throw new AssertionError(token); }
   String list(){ return f.m.get("secure/icon_blacklist"); }
 
@@ -140,8 +141,8 @@ public class SoftmodSettingsTest {
     if(v instanceof ViewGroup){ ViewGroup g=(ViewGroup)v; for(int i=0;i<g.getChildCount();i++) collect(g.getChildAt(i),out); }
   }
   List<String> osdLabels(MainActivity a){
-    LauncherControls.showOsd(a); Dialog d=org.robolectric.shadows.ShadowDialog.getLatestDialog();
-    List<String> out=new ArrayList<String>(); collect(d.getWindow().getDecorView(),out); d.dismiss(); return out;
+    LauncherControls.showOsd(a);
+    List<String> out=new ArrayList<String>(); collect(GlobalOsd.panelForTest(),out); GlobalOsd.dismiss(); return out;
   }
   @Test public void osdRowHiddenWithoutGrantAndPresentWithGrantAndHiddenAgainAfterRevoke(){
     app.getSharedPreferences("k",0).edit().putBoolean("permOnboarded",true).apply();

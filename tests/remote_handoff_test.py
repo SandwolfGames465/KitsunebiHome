@@ -18,6 +18,7 @@ pkg+"/PlayerActivity.java": """package com.android.cts.kitsunebihome; public cla
 pkg+"/MainActivity.java": """package com.android.cts.kitsunebihome; public class MainActivity extends android.app.Activity {static MainActivity foreground;}""",
 pkg+"/HomeKeyService.java": """package com.android.cts.kitsunebihome; public class HomeKeyService extends android.content.Context {}""",
 pkg+"/GlobalOsd.java": """package com.android.cts.kitsunebihome; public class GlobalOsd {static boolean granted; static int dismissed; static boolean open(android.content.Context c){test.H.events.add("osd"+granted);return granted;} static void dismiss(){dismissed++;test.H.events.add("dismiss");}}""",
+pkg+"/OsdWindow.java": """package com.android.cts.kitsunebihome; final class OsdWindow {static void open(android.content.Context c){ GlobalOsd.open(c); }}""",
 pkg+"/GuidePager.java": """package com.android.cts.kitsunebihome; public class GuidePager {static GuidePager current(){return null;}void page(int d){}}""",
 pkg+"/RemoteMap.java": """package com.android.cts.kitsunebihome;public class RemoteMap{static String actionFor(android.content.Context c,android.view.KeyEvent e){return "guide";}}""",
 pkg+"/HandoffTest.java": """package com.android.cts.kitsunebihome;
@@ -29,6 +30,7 @@ public class HandoffTest{
  PlayerActivity.current=inPlayer?new PlayerActivity():null;
  for(String action:new String[]{"home","guide","settings","inputs"}){
  test.H.events.clear();test.H.intent=null;RemoteActions.run(c,action);
+ if(action.equals("settings")){ok(test.H.events.equals(java.util.Arrays.asList("osdfalse")));ok(test.H.intent==null);continue;}
  boolean exits=action.equals("home")||action.equals("guide");
  java.util.List<String> want=new java.util.ArrayList<>(); if(!action.equals("settings"))want.add("dismiss"); want.add("start"); if(exits)want.add("kill42");
  ok(test.H.events.equals(want));
@@ -41,13 +43,13 @@ public class HandoffTest{
  GlobalOsd.granted=true;test.H.events.clear();test.H.intent=null;RemoteActions.run(svc,"settings");
  ok(test.H.events.equals(java.util.Arrays.asList("osdtrue")));ok(test.H.intent==null);
  GlobalOsd.granted=false;test.H.events.clear();RemoteActions.run(svc,"settings");
- ok(test.H.events.equals(java.util.Arrays.asList("osdfalse","start")));ok(Boolean.TRUE.equals(test.H.intent.extras.get("showOsd")));ok(test.H.intent.flags==7);
+ ok(test.H.events.equals(java.util.Arrays.asList("osdfalse")));ok(test.H.intent==null);
  GlobalOsd.granted=true;test.H.events.clear();RemoteActions.run(svc,"inputs");
  ok(test.H.events.equals(java.util.Arrays.asList("dismiss","start")));
  test.H.events.clear();RemoteActions.run(svc,"guide");
  ok(test.H.events.equals(java.util.Arrays.asList("dismiss","start","kill42")));
  test.H.events.clear();RemoteActions.run(c,"settings");
- ok(test.H.events.equals(java.util.Arrays.asList("start")));
+ ok(test.H.events.equals(java.util.Arrays.asList("osdtrue")));
  test.H.events.clear();test.H.fail=true;
  try{RemoteActions.run(c,"guide");throw new AssertionError("no exception");}catch(IllegalStateException expected){}
  ok(test.H.events.equals(java.util.Arrays.asList("dismiss","start")));

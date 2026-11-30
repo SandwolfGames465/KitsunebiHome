@@ -29,7 +29,7 @@ subprocess.check_call(["javac","--release","8","-d",t,str(d/"TabOrder.java"),str
 subprocess.check_call(["java","-cp",t,"com.android.cts.kitsunebihome.T"])
 lc=(d/"LauncherControls.java").read_text();ma=(d/"MainActivity.java").read_text()
 assert "TabManagement.show(a)" in lc and "Tab Management" in lc
-gi=lc[lc.index("} else {"):]
+gi=lc[lc.index("static void general("):lc.index("static void toggle(")]
 assert "Add tab" not in gi and "Recents row" not in gi
 assert "plus.setText" not in ma
 assert "Current bandwidth use:" in ma and "setSingleLine(false)" in ma
