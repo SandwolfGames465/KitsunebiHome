@@ -122,6 +122,10 @@ final class LauncherControls {
     } else {
     action(a, body, d, "Permissions", new Runnable() { public void run() { a.startActivity(new Intent(a, PermActivity.class)); }});
     action(a, body, d, "Remote buttons", new Runnable() { public void run() { a.startActivity(new Intent(a, RemoteButtonsActivity.class)); }});
+    toggle(a, body, "Debug overlay", "debugOverlay", new Runnable() { public void run() {
+      PlayerActivity player = RemoteActions.player();
+      if (player != null) player.updateBanner();
+    }});
     action(a, body, d, "Corner clock", new Runnable() { public void run() { LauncherClock.menu(a); }});
     action(a, body, d, "Launcher wallpaper", new Runnable() { public void run() { a.wallpaper.menu(); }});
     toggle(a, body, "Force app wallpaper", "wallForce", new Runnable() { public void run() { a.wallpaper.refresh(false); }});

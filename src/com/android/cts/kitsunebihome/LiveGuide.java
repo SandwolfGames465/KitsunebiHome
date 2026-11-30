@@ -41,6 +41,7 @@ class LiveGuide {
       TextView rl = chip(a, "Reload", "", redraw);
       rl.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { reload(a, status, redraw); }}); bar.addView(rl);
       body.removeAllViews(); body.addView(grid(a, redraw));
+      status.setVisibility(DebugOverlay.enabled(a) || LiveData.channels.isEmpty() ? View.VISIBLE : View.GONE);
       status.setText(LiveData.channels.isEmpty() ? "No channels. Use Playlists... to set up to " + LiveData.SLOTS + " M3U/M3U8 slots." : LiveData.channels.size() + " channels. " + LiveData.status);
     }};
     redraw[0].run();
@@ -49,6 +50,7 @@ class LiveGuide {
   }
 
   static void reload(final MainActivity a, final TextView status, final Runnable[] redraw) {
+    status.setVisibility(View.VISIBLE);
     status.setText("Loading playlists and guide...");
     LiveData.load(a, new LiveData.Done() { public void done() {
       a.runOnUiThread(new Runnable() { public void run() { redraw[0].run(); }});

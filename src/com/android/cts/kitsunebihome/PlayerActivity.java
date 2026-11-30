@@ -28,7 +28,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   LiveBufferPolicy liveBuffer;
   StreamFormat streamFormat = new StreamFormat();
   String digits = "", playbackStatus = "Tuning...", playlistWarning = "", lastFailure = "", diagnosticText = "";
-  boolean diagnosticExpanded, hasDisplayedFrame;
+  boolean hasDisplayedFrame;
   long backAt;
   long formatPopupUntil;
   final Runnable hideFormat = new Runnable() { public void run() {
@@ -368,7 +368,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
   void setStatus(String text, boolean isError) {
     boolean changed = !text.equals(playbackStatus); playbackStatus = text; error = isError;
-    if (banner != null) banner.status.setText(digits.isEmpty() ? text : "Channel " + digits + "...");
+    if (banner != null) updateStatusText();
     if (changed) {
       if (isError) Log.e(TAG, text); else Log.i(TAG, text);
       if (isError && banner != null) { updateFormatBadge(); banner.floatingFormat.setVisibility(View.GONE); banner.view.setVisibility(View.VISIBLE); h.removeCallbacks(hide); }
@@ -379,8 +379,15 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (banner == null || channels == null) return;
     String title = titles != null && index < titles.length && titles[index] != null ? titles[index] : "Media";
     banner.update(channels[index], numbers[index], title, subs != null && index < subs.length ? subs[index] : "", live);
-    banner.status.setText(digits.isEmpty() ? playbackStatus : "Channel " + digits + "...");
+    updateStatusText();
     updateFormatBadge(); updateDiagnostics();
+  }
+  void updateStatusText() {
+    boolean debug = DebugOverlay.enabled(this);
+    banner.status.setMaxLines(debug ? 3 : 1);
+    String text = DebugOverlay.status(debug, error, playbackStatus, digits);
+    banner.status.setText(text);
+    banner.status.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
   }
   String collectDiagnostics() {
     StringBuilder text = new StringBuilder();
@@ -418,8 +425,12 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
   void updateDiagnostics() {
     diagnosticText = collectDiagnostics();
-    boolean visible = diagnosticExpanded || error || (live && !hasDisplayedFrame) || !playlistWarning.isEmpty();
-    banner.details.setVisibility(visible ? View.VISIBLE : View.GONE);
+    if (!DebugOverlay.enabled(this)) {
+      banner.details.setText("");
+      banner.details.setVisibility(View.GONE);
+      return;
+    }
+    banner.details.setVisibility(View.VISIBLE);
     // Keep state, codecs and counters at the top; newest VLC messages below.
     String text = diagnosticText;
     if (text.length() > 1900) {
@@ -430,7 +441,8 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     banner.details.setText(text);
   }
   void showDiagnostics() {
-    diagnosticExpanded = true; showInfo();
+    if (!DebugOverlay.enabled(this)) { showInfo(); return; }
+    showInfo();
     ScrollView scroll = new ScrollView(this); TextView text = new TextView(this);
     text.setText(collectDiagnostics()); text.setTextIsSelectable(true); text.setTextSize(14); text.setPadding(24, 16, 24, 16);
     scroll.addView(text);
