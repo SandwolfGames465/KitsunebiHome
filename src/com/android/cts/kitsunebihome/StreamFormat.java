@@ -45,7 +45,7 @@ final class StreamFormat {
   }
   static String audio(String codec, int channels) {
     String c = codec == null ? "" : codec.trim().toLowerCase(Locale.ROOT);
-    if (c.equals("mp4a") || c.equals("aac")) c = "AAC";
+    if (c.equals("mp4a") || c.equals("aac") || c.equals("adts")) c = "AAC";
     else if (c.equals("a52") || c.equals("ac-3") || c.equals("ac3")) c = "AC3";
     else if (c.equals("eac3") || c.equals("ec-3") || c.equals("e-ac-3")) c = "DD+";
     else if (c.equals("mpga") || c.equals("mp2")) c = "MP2";

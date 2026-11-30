@@ -30,6 +30,9 @@ public class FmHarness { static void chk(boolean b,String m){ if(!b) throw new A
   chk(!FormatMetadata.applyAudio(f,null,9)&&f.audioLabel.isEmpty(),"unavailable stays unknown");
   chk(!FormatMetadata.applyAudio(f,t,3)&&f.audioLabel.equals("AAC Stereo"),"known after unknown, no popup");
   chk(FormatMetadata.applyAudio(f,new IMedia.Track[0],3)&&f.audioLabel.isEmpty(),"empty tracks clear");
+  IMedia.AudioTrack adts=new IMedia.AudioTrack("ADTS","",0x53544441,1,0,0,0,"","",2,48000);
+  chk(!FormatMetadata.applyAudio(f,new IMedia.Track[]{adts},1)&&f.audioLabel.equals("AAC Stereo"),"exact probe selected ADTS ES recognized");
+  chk(FormatMetadata.applyAudio(f,new IMedia.Track[]{adts},7)&&f.audioLabel.isEmpty(),"ADTS unmatched selection still clears");
   System.out.println("format metadata checks pass"); } }
 '''
 pathlib.Path(d,"FmHarness.java").write_text(h)

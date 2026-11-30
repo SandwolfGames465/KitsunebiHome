@@ -33,6 +33,10 @@ public final class StreamFormatTest {
     int aac = 'm' | ('p' << 8) | ('4' << 16) | ('a' << 24);
     int ac3 = 'a' | ('5' << 8) | ('2' << 16) | (' ' << 24);
     ok(StreamFormat.audio(aac,"MPEG AAC Audio",2).equals("AAC Stereo"));
+    // Exact fresh selected Fox track from the ARM probe, not cached Media tracks.
+    ok(StreamFormat.audio(0x53544441,"",2).equals("AAC Stereo"));
+    ok(StreamFormat.audio("ADTS",2).equals("AAC Stereo"));
+    ok(StreamFormat.audio("adts",6).equals("AAC 5.1"));
     ok(StreamFormat.audio(ac3,"A/52",6).equals("AC3 5.1"));
     ok(StreamFormat.audio(0,"mp4a",2).equals("AAC Stereo"));
     ok(StreamFormat.audio(" a52 ",6).equals("AC3 5.1"));
