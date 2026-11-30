@@ -27,6 +27,20 @@ def mk(name):
             if p=="/redir": return self.send(302,b"",extra=[("Location","/master.m3u8")])
             if p.startswith("/chain"): n=int(p[6:]); return self.send(302,b"",extra=[("Location","/chain%d"%(n+1))])
             if p=="/loop": return self.send(302,b"",extra=[("Location","/loop")])
+            if p=="/html.m3u8": return self.send(200,b"#EXTM3U\n#EXTINF:2.0,\nh.ts\n#EXTINF:2.0,\nh.ts\n")
+            if p=="/h.ts": return self.send(200,b"<html><body>"+b"x"*100000+b"</body></html>","text/html")
+            if p=="/tsunk.m3u8": return self.send(200,b"#EXTM3U\nt.ts\nt.ts\n")
+            if p=="/t.ts": return self.send(200,TS,"video/mp2t")
+            if p=="/okts.m3u8": return self.send(200,b"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100000\no.m3u8\n")
+            if p=="/o.m3u8": return self.send(200,b"#EXTM3U\n#EXTINF:2.0,\nt.ts\n#EXTINF:2.0,\nt.ts\n")
+            if p=="/fmp4.m3u8": return self.send(200,b"#EXTM3U\n#EXTINF:2.0,\nm.m4s\n")
+            if p=="/m.m4s": return self.send(200,b"\0\0\0\x18ftypiso5"+b"\0"*60000,"video/mp4")
+            if p=="/empty.m3u8": return self.send(200,b"#EXTM3U\n#EXTINF:2.0,\ne.ts\n#EXTINF:2.0,\ne.ts\n")
+            if p=="/e.ts": return self.send(200,b"","video/mp2t")
+            if p=="/au401.m3u8": return self.send(200,b"#EXTM3U\n#EXTINF:2.0,\ns401.ts\n")
+            if p=="/s401.ts": return self.send(401,b"no")
+            if p=="/au_timeout.m3u8": return self.send(200,b"#EXTM3U\n#EXTINF:2.0,\nst.ts\n")
+            if p=="/st.ts": time.sleep(4); return self.send(200,b"x")
             if p=="/gone.m3u8": return self.send(404,b"no")
             if p=="/busy.m3u8": return self.send(503,b"no")
             if p=="/x.mpd.txt": return self.send(200,b"<MPD></MPD>","application/dash+xml")
@@ -53,6 +67,7 @@ def mk(name):
             self.send(404,b"")
     return H
 PB=[None]
+TS=b"".join((b"\x47"+b"\0"*187) for _ in range(400))
 def serve(n):
     s=ThreadingHTTPServer(("127.0.0.1",0),mk(n)); s.daemon_threads=True; threading.Thread(target=s.serve_forever,daemon=True).start(); return s
 sa,sb=serve("A"),serve("B"); pa,pb=sa.server_port,sb.server_port; PB[0]="http://127.0.0.1:%d"%pb
@@ -70,7 +85,7 @@ cp=str(out)+":"+js
 def run(sc):
     r=subprocess.run(["java","-cp",cp,"com.android.cts.kitsunebihome.HealthProbeTest",sc,str(pa),str(pb)],capture_output=True,text=True)
     print(r.stdout.strip(),r.stderr[-400:]); assert r.returncode==0,sc
-for sc in ("policy","ok","slow","big","range","redir","loop","chain","404","503","mpd","ts","hang","gate","budget"): run(sc)
+for sc in ("policy","ok","slow","big","range","redir","loop","chain","404","503","mpd","ts","hang","gate","budget","html","tsunk","fmp4","empty","seg401","segtimeout","okts"): run(sc)
 # redirect: Cookie/Auth only to original origin; Referer kept; Host/Range/odd headers never forwarded
 log.clear(); run("hdr")
 a=[e for e in log if e[0]=="A" and e[1]=="/xorigin"][0][2]; b=[e for e in log if e[0]=="B"]

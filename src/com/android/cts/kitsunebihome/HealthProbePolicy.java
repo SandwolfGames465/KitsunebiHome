@@ -85,6 +85,18 @@ final class HealthProbePolicy {
     }
     return out;
   }
+  /** True only when the first bytes look like real media: MPEG-TS (sync at 0, 188, 376), fMP4 box, ADTS AAC or ID3-led audio. HTML, JSON, empty and text never qualify. */
+  static boolean validMedia(byte[] d, int len) {
+    if (d == null || len < 8) return false;
+    if (d[0] == 0x47 && len >= 189 && d[188] == 0x47 && (len < 377 || d[376] == 0x47)) return true;
+    String box = new String(d, 4, 4, java.nio.charset.Charset.forName("ISO-8859-1"));
+    if (box.equals("ftyp") || box.equals("styp") || box.equals("moof") || box.equals("sidx") || box.equals("moov")) {
+      long size = ((d[0] & 255L) << 24) | ((d[1] & 255) << 16) | ((d[2] & 255) << 8) | (d[3] & 255);
+      return size == 1 || size >= 8;
+    }
+    if (d[0] == 'I' && d[1] == 'D' && d[2] == '3') return true;
+    return (d[0] & 255) == 0xFF && (d[1] & 0xF6) == 0xF0 && len >= 7; // ADTS
+  }
   static boolean highConfidenceFailure(int code) {
     return code == 401 || code == 403 || code == 404 || code == 410 || (code >= 500 && code <= 599 && code != 503);
   }

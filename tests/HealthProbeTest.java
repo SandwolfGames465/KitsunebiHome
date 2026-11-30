@@ -63,6 +63,12 @@ public class HealthProbeTest {
     for (String x : urls) { LiveData.Channel c = new LiveData.Channel(); c.url = x; l.add(c); }
     l.get(4).properties.put("inputstream.adaptive.license_type", "widevine");
     ok(HealthProbePolicy.pick(l, 0, 2).equals(Arrays.asList(0, 3)) && HealthProbePolicy.pick(l, 1, 2).equals(Arrays.asList(3, 0)) && HealthProbePolicy.pick(new ArrayList<LiveData.Channel>(), 0, 2).isEmpty(), 190);
+    byte[] ts = new byte[400]; ts[0] = 0x47; ts[188] = 0x47; ts[376] = 0x47;
+    byte[] ts2 = new byte[400]; ts2[0] = 0x47;
+    byte[] mp4 = new byte[16]; mp4[3] = 16; mp4[4] = 'f'; mp4[5] = 't'; mp4[6] = 'y'; mp4[7] = 'p';
+    ok(HealthProbePolicy.validMedia(ts, 400) && !HealthProbePolicy.validMedia(ts2, 400) && HealthProbePolicy.validMedia(mp4, 16), 200);
+    ok(!HealthProbePolicy.validMedia(null, 0) && !HealthProbePolicy.validMedia(new byte[0], 0) && !HealthProbePolicy.validMedia("<html><body>nope</body></html>".getBytes(), 29)
+       && !HealthProbePolicy.validMedia("{\"error\":\"denied\",\"code\":403}".getBytes(), 30) && !HealthProbePolicy.validMedia(ts, 100), 201);
     System.out.println("policy ok");
   }
   public static void main(String[] a) throws Exception {
@@ -95,6 +101,13 @@ public class HealthProbeTest {
     }
     else if (sc.equals("deadline")) { long t0 = System.nanoTime(); r = go(A + "/drip.m3u8"); long ms = (System.nanoTime() - t0) / 1000000; ok(r.kind == HealthProbePolicy.ABORT && ms < 8000 && ms > 5000, 19); System.out.println("deadline ms " + ms); }
     else if (sc.equals("budget")) { budget.bytes = 2 * 1024 * 1024 - 1000; r = go(A + "/big.m3u8"); ok(r.kind == HealthProbePolicy.ABORT, 20); }
+    else if (sc.equals("html")) { r = go(A + "/html.m3u8"); ok(!r.media, 30); ok(r.kind != HealthProbePolicy.FAIL, 31); System.out.println("html k" + r.kind + " media " + r.media); }
+    else if (sc.equals("tsunk")) { r = go(A + "/tsunk.m3u8"); ok(r.media && r.kind == HealthProbePolicy.UNSURE && Double.isNaN(r.ratio), 32); }
+    else if (sc.equals("fmp4")) { r = go(A + "/fmp4.m3u8"); ok(r.media, 33); }
+    else if (sc.equals("empty")) { r = go(A + "/empty.m3u8"); ok(!r.media && r.kind != HealthProbePolicy.FAIL, 34); }
+    else if (sc.equals("seg401")) { r = go(A + "/au401.m3u8"); ok(!r.media && r.kind == HealthProbePolicy.FAIL, 35); }
+    else if (sc.equals("segtimeout")) { r = go(A + "/au_timeout.m3u8"); ok(!r.media && r.kind != HealthProbePolicy.FAIL && r.kind != HealthProbePolicy.OK, 36); }
+    else if (sc.equals("okts")) { r = go(A + "/okts.m3u8"); ok(r.kind == HealthProbePolicy.OK && r.media && r.ratio > 0, 37); }
     else throw new AssertionError(sc);
     System.out.println(sc + " pass");
   }

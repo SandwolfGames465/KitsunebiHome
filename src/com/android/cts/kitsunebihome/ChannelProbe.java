@@ -14,8 +14,9 @@ final class ChannelProbe {
     URLConnection open(URL url) throws IOException;
   }
   static final class Result {
-    final int kind; final double ratio;
-    Result(int kind, double ratio) { this.kind = kind; this.ratio = ratio; }
+    final int kind; final double ratio; final boolean media; // media: first bytes of a fetched segment looked like real media
+    Result(int kind, double ratio) { this(kind, ratio, false); }
+    Result(int kind, double ratio, boolean media) { this.kind = kind; this.ratio = ratio; this.media = media; }
   }
   /** Shared across the channels of one job. */
   static final class Budget { long bytes; boolean spend(int n) { if (bytes + n > HealthProbePolicy.JOB_BYTES) return false; bytes += n; return true; } }
@@ -54,7 +55,7 @@ final class ChannelProbe {
       }
       List<HealthProbePolicy.Segment> segs = HealthProbePolicy.segments(media, 2);
       if (segs.isEmpty()) return new Result(HealthProbePolicy.UNSURE, Double.NaN);
-      List<HealthProbePolicy.Sample> samples = new ArrayList<HealthProbePolicy.Sample>();
+      List<HealthProbePolicy.Sample> samples = new ArrayList<HealthProbePolicy.Sample>(); boolean sawMedia = false;
       for (HealthProbePolicy.Segment s : segs) {
         if (http >= HealthProbePolicy.MAX_HTTP) break;
         long from = s.offset >= 0 ? s.offset : 0;
@@ -65,10 +66,10 @@ final class ChannelProbe {
         m.bytes = sb.len; m.nanos = sb.nanos; m.duration = s.duration;
         m.fullBytes = s.length > 0 ? s.length : sb.total;
         m.complete = m.fullBytes > 0 ? sb.len >= m.fullBytes : sb.complete;
-        samples.add(m);
+        samples.add(m); if (HealthProbePolicy.validMedia(sb.data, sb.len)) sawMedia = true;
       }
       double r = HealthProbePolicy.ratio(declared, samples);
-      return new Result(Double.isNaN(r) ? HealthProbePolicy.UNSURE : HealthProbePolicy.OK, r);
+      return new Result(Double.isNaN(r) ? HealthProbePolicy.UNSURE : HealthProbePolicy.OK, r, sawMedia);
     } catch (Bad e) {
       return new Result(HealthProbePolicy.highConfidenceFailure(e.code) ? HealthProbePolicy.FAIL : HealthProbePolicy.UNSURE, Double.NaN);
     } catch (Skip e) { return new Result(HealthProbePolicy.SKIP, Double.NaN);

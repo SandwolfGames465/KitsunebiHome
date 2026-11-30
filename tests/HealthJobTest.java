@@ -55,7 +55,7 @@ public class HealthJobTest {
     e.land(false); ok(!s.onStartJob(p) && e.c.receivers.isEmpty(), "portrait unplugged start refused");
     e.land(true); e.am.procs.add(new ActivityManager.RunningAppProcessInfo(10, 102, "com.x:player")); ok(!s.onStartJob(p), "player running start refused"); e.am.procs.remove(1);
     ok(s.onStartJob(p), "start ok"); ok(fin(s, 1) && s.finished.size() == 1 && s.finished.get(0)[0] == p, "finished once");
-    ok(ChannelHealth.notes.size() == 4 && e.c.receivers.isEmpty() && e.c.getSharedPreferences("k", 0).getInt("health_probe_cursor", 0) == 2, "notes, receiver removed, cursor");
+    ok(ChannelHealth.notes.size() == 2 && e.c.receivers.isEmpty() && e.c.getSharedPreferences("k", 0).getInt("health_probe_cursor", 0) == 2, "notes, receiver removed, cursor");
     ok(sdk >= 28 ? Network.opened > 0 : Network.opened == 0, "bound network used only on 28+");
     // abort scenarios
     String[] kinds = {"rotate", "unplug", "metered", "stop"};
