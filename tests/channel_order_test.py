@@ -53,7 +53,18 @@ class SortTest {
  for(Map.Entry<String,ChannelOrder.Entry> e:o.names.entrySet()) {
  LiveData.Channel ch=c(e.getKey());ok(o.exact(ch)==e.getValue());
  }
- System.out.println(checks+" channel ordering checks passed");
+ LiveData.Channel blank=c(null); blank.name=null; blank.tvgId=null; blank.group=null;
+    List<LiveData.Channel> nullable=new ArrayList<LiveData.Channel>(Arrays.asList(blank,null,c("CNN"),blank));
+    ok(o.sorted(nullable,1).size()==3);
+    ChannelOrder.Result fail=ChannelOrder.attempt(null,list,1);
+    ok(fail.channels==list && fail.failure.equals("NullPointerException"));
+    List<ChannelOrder.Key> keys=o.keys(list,1);
+    Comparator<ChannelOrder.Key> cmp=ChannelOrder.comparator(1);
+    for(ChannelOrder.Key a:keys)for(ChannelOrder.Key b:keys) {
+      ok(Integer.signum(cmp.compare(a,b))==-Integer.signum(cmp.compare(b,a)));
+      for(ChannelOrder.Key z:keys)if(cmp.compare(a,b)<=0&&cmp.compare(b,z)<=0)ok(cmp.compare(a,z)<=0);
+    }
+    System.out.println(checks+" channel ordering checks passed");
  }
 }
 """
@@ -64,5 +75,8 @@ with tempfile.TemporaryDirectory() as d:
 controls=(s/'LauncherControls.java').read_text()
 assert 'ChannelOrder.show(a, null)' in controls
 guide=(s/'LiveGuide.java').read_text()
-assert guide.index('ChannelOrder.bundled(c).sorted')<guide.index('o.size() > MAX_ROWS')
-print('Persisted settings and pre-grid ordering integration verified')
+assert 'SORTER.submit(new Runnable()' in guide
+assert guide.index('ChannelOrder.attempt(')<guide.index('channels.size() > MAX_ROWS')
+assert 'generation != renderGeneration[0]' in guide
+assert 'Using playlist order.' in guide
+print("Persisted settings, worker sort, stale-result gate and safe playlist fallback verified")

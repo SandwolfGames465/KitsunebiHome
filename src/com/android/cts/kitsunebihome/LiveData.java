@@ -26,11 +26,20 @@ public class LiveData {
   public static final List<Channel> channels = Collections.synchronizedList(new ArrayList<Channel>());
   public static final Map<String, List<Prog>> progs = Collections.synchronizedMap(new HashMap<String, List<Prog>>());
   public static volatile String status = "";
+  static volatile boolean loading, ready;
+  static volatile String loadingStage = "Loading guide...";
+  static final Object loadLock = new Object();
+  static final List<Done> loadCallbacks = new ArrayList<Done>();
+  static int configuration;
+
 
   static SharedPreferences sp(Context c) { return c.getSharedPreferences("k", 0); }
   public static String m3u(Context c, int i) { return sp(c).getString("live_m3u_" + i, ""); }
   public static String epg(Context c, int i) { return sp(c).getString("live_epg_" + i, ""); }
-  public static void setSlot(Context c, int i, String m, String e) { sp(c).edit().putString("live_m3u_" + i, m.trim()).putString("live_epg_" + i, e.trim()).apply(); }
+  public static void setSlot(Context c, int i, String m, String e) { synchronized (loadLock) {
+      sp(c).edit().putString("live_m3u_" + i, m.trim()).putString("live_epg_" + i, e.trim()).apply();
+      configuration++; ready = false;
+    } }
 
   public static Set<String> favs(Context c) { return new HashSet<String>(sp(c).getStringSet("live_favs", new HashSet<String>())); }
   public static boolean toggleFav(Context c, String id) {
@@ -117,29 +126,89 @@ public class LiveData {
   }
 
   public interface Done { void done(); }
+  public interface Progress extends Done { void progress(String stage); }
 
-  /** Loads all slots on a background thread; calls back on that thread. */
+  static void stage(String text) {
+    final List<Done> callbacks;
+    synchronized (loadLock) { loadingStage = text; callbacks = new ArrayList<Done>(loadCallbacks); }
+    for (Done cb : callbacks) if (cb instanceof Progress) {
+      try { ((Progress) cb).progress(text); } catch (RuntimeException ignored) {}
+    }
+  }
+
+  /** Joins an in-flight load. Publish only after every playlist and XMLTV stage
+   * has finished; disk cache alone is never a fully prepared guide. */
   public static void load(final Context ctx, final Done cb) {
+    final Context app = ctx.getApplicationContext();
+    final int version;
+    final String[] playlists = new String[SLOTS], guides = new String[SLOTS];
+    synchronized (loadLock) {
+      if (cb != null) loadCallbacks.add(cb);
+      if (loading) return;
+      loading = true; ready = false; version = configuration;
+      for (int i = 0; i < SLOTS; i++) { playlists[i] = m3u(ctx, i); guides[i] = epg(ctx, i); }
+    }
     new Thread(new Runnable() { public void run() {
-      List<Channel> all = new ArrayList<Channel>(); Map<String, List<Prog>> pr = new HashMap<String, List<Prog>>(); Map<String, String> names = new HashMap<String, String>();
+      List<Channel> all = new ArrayList<Channel>();
+      Map<String, List<Prog>> pr = new HashMap<String, List<Prog>>();
+      Map<String, String> names = new HashMap<String, String>();
       StringBuilder st = new StringBuilder();
-      for (int i = 0; i < SLOTS; i++) {
-        String m = m3u(ctx, i); if (m.length() == 0) continue;
-        List<String> epgs = new ArrayList<String>();
-        try { InputStream in = open(m); List<Channel> l = parseM3u(new InputStreamReader(in, "UTF-8"), i, epgs); in.close(); all.addAll(l); st.append("Slot " + (i + 1) + ": " + l.size() + " channels. "); }
-        catch (Throwable e) { st.append("Slot " + (i + 1) + " playlist failed: " + e.getClass().getSimpleName() + ". "); }
-        String e = epg(ctx, i); if (e.length() > 0) { epgs.clear(); epgs.add(e); }
-        for (String u : epgs) { try { InputStream in = open(u); parseXmltv(in, pr, names); in.close(); } catch (Throwable x) { st.append("Slot " + (i + 1) + " guide failed: " + x.getClass().getSimpleName() + ". "); } }
+      boolean retry;
+      try {
+        stage("Loading guide...");
+        for (int i = 0; i < SLOTS; i++) {
+          stage("Playlist " + (i + 1) + "/" + SLOTS + (playlists[i].isEmpty() ? " (not configured)" : ""));
+          if (playlists[i].isEmpty()) continue;
+          List<String> epgs = new ArrayList<String>();
+          try (InputStream in = open(playlists[i])) {
+            List<Channel> list = parseM3u(new InputStreamReader(in, "UTF-8"), i, epgs);
+            all.addAll(list); st.append("Slot ").append(i + 1).append(": ").append(list.size()).append(" channels. ");
+          } catch (Exception | LinkageError failure) {
+            st.append("Slot ").append(i + 1).append(" playlist failed: ").append(failure.getClass().getSimpleName()).append(". ");
+          }
+          if (!guides[i].isEmpty()) { epgs.clear(); epgs.add(guides[i]); }
+          for (int j = 0; j < epgs.size(); j++) {
+            stage("XMLTV slot " + (i + 1) + "/" + SLOTS + " (" + (j + 1) + "/" + epgs.size() + ")");
+            try (InputStream in = open(epgs.get(j))) { parseXmltv(in, pr, names); }
+            catch (Exception | LinkageError failure) {
+              st.append("Slot ").append(i + 1).append(" guide failed: ").append(failure.getClass().getSimpleName()).append(". ");
+            }
+          }
+        }
+        stage("Matching guide programs...");
+        Map<String, List<Prog>> merged = new HashMap<String, List<Prog>>();
+        for (Channel c : all) {
+          String key = !c.tvgId.isEmpty() && pr.containsKey(c.tvgId) ? c.tvgId : names.get(c.name.toLowerCase(Locale.US));
+          if (key != null && pr.containsKey(key)) {
+            List<Prog> list = new ArrayList<Prog>(pr.get(key));
+            Collections.sort(list, new Comparator<Prog>() { public int compare(Prog a, Prog b) { return a.start < b.start ? -1 : a.start > b.start ? 1 : 0; }});
+            merged.put(c.id, list);
+          }
+        }
+        synchronized (loadLock) {
+          // Configuration edited while loading: don't publish stale results.
+          if (version == configuration) {
+            synchronized (channels) { channels.clear(); channels.addAll(all); }
+            synchronized (progs) { progs.clear(); progs.putAll(merged); }
+            status = st.toString();
+          }
+        }
+        stage("Saving guide...");
+        saveCache(app);
+      } catch (RuntimeException | LinkageError failure) {
+        status = "Guide loading failed: " + failure.getClass().getSimpleName();
+      } finally {
+        final List<Done> callbacks;
+        synchronized (loadLock) {
+          retry = version != configuration;
+          loading = false; ready = !retry;
+          callbacks = retry ? Collections.<Done>emptyList() : new ArrayList<Done>(loadCallbacks);
+          if (!retry) loadCallbacks.clear();
+        }
+        if (retry) { load(app, null); }
+        else for (Done done : callbacks) { try { done.done(); } catch (RuntimeException ignored) {} }
       }
-      Map<String, List<Prog>> merged = new HashMap<String, List<Prog>>();
-      for (Channel c : all) {
-        String key = c.tvgId.length() > 0 && pr.containsKey(c.tvgId) ? c.tvgId : names.get(c.name.toLowerCase(Locale.US));
-        if (key != null && pr.containsKey(key)) { List<Prog> l = new ArrayList<Prog>(pr.get(key)); Collections.sort(l, new Comparator<Prog>() { public int compare(Prog a, Prog b) { return a.start < b.start ? -1 : a.start > b.start ? 1 : 0; }}); merged.put(c.id, l); }
-      }
-      synchronized (channels) { channels.clear(); channels.addAll(all); }
-      synchronized (progs) { progs.clear(); progs.putAll(merged); }
-      status = st.toString(); saveCache(ctx); if (cb != null) cb.done();
-    }}).start();
+    }}, "KitsunebiGuideLoad").start();
   }
 
   public static Prog[] nowNext(String chId, long t) {

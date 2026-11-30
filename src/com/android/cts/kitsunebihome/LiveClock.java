@@ -17,10 +17,10 @@ final class LiveClock implements ViewTreeObserver.OnGlobalLayoutListener {
   final FrameLayout host;
   final TextClock clock;
   int corner;
+  boolean fontLoaded;
   LiveClock(Activity activity, FrameLayout stage) {
     a = activity; host = stage;
     clock = new TextClock(a);
-    clock.setTypeface(Typeface.createFromAsset(a.getAssets(), "fonts/PressStart2P-Regular.ttf"));
     clock.setTextSize(16); clock.setTextColor(0xe6ffffff);
     clock.setShadowLayer(1f, 1f, 1f, 0xe6000000);
     clock.setFormat12Hour("H:mm"); clock.setFormat24Hour("H:mm");
@@ -40,6 +40,11 @@ final class LiveClock implements ViewTreeObserver.OnGlobalLayoutListener {
   }
   void refresh() {
     corner = corner(a);
+    if (corner != 0 && !fontLoaded) {
+      try { clock.setTypeface(Typeface.createFromAsset(a.getAssets(), "fonts/PressStart2P-Regular.ttf")); }
+      catch (RuntimeException missingFont) { /* Retain platform font rather than interrupt TV. */ }
+      fontLoaded = true;
+    }
     clock.setVisibility(corner == 0 ? View.GONE : View.VISIBLE);
     place();
   }

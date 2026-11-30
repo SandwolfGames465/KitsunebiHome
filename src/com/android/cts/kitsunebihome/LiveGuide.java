@@ -17,52 +17,103 @@ import java.util.*;
 class LiveGuide {
   static final int MAX_ROWS = 150, HOURS = 6, PPM_DP_X10 = 35; // 3.5dp per minute
   static final android.util.LruCache<String, Bitmap> logos = new android.util.LruCache<String, Bitmap>(80);
+  static final java.util.concurrent.ExecutorService SORTER = java.util.concurrent.Executors.newSingleThreadExecutor();
+  static java.util.concurrent.Future<?> pendingSort;
+  static int screenGeneration;
   static String filter = "all"; // all, favs, slot0.., g:<group>
 
   static View build(final MainActivity a) {
+    final int screen = ++screenGeneration;
+    a.guidePager = null;
+    if (filter.startsWith("g:")) filter = "all";
     final LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL);
-    LiveData.loadCache(a);
     final LinearLayout bar = new LinearLayout(a); bar.setGravity(Gravity.CENTER_VERTICAL);
     final HorizontalScrollView bs = new HorizontalScrollView(a); bs.setHorizontalScrollBarEnabled(false); bs.addView(bar);
     root.addView(bs, new LinearLayout.LayoutParams(-1, -2));
     final TextView status = new TextView(a); status.setTextColor(0xffffffff); status.setPadding(a.dp(14), a.dp(2), a.dp(14), a.dp(2)); status.setTextSize(12); root.addView(status);
     final FrameLayout body = new FrameLayout(a); root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
     final Runnable[] redraw = new Runnable[1];
-    redraw[0] = new Runnable() { public void run() {
-      bar.removeAllViews();
-      bar.addView(chip(a, "All", "all", redraw)); bar.addView(chip(a, "Favorites", "favs", redraw));
-      for (int i = 0; i < LiveData.SLOTS; i++) if (LiveData.m3u(a, i).length() > 0) bar.addView(chip(a, "Slot " + (i + 1), "slot" + i, redraw));
-      TreeSet<String> gs = new TreeSet<String>(); synchronized (LiveData.channels) { for (LiveData.Channel c : LiveData.channels) if (c.group.length() > 0) gs.add(c.group); }
-      int gc = 0; for (String g : gs) { if (gc++ >= 25) break; bar.addView(chip(a, g, "g:" + g, redraw)); }
-      TextView set = chip(a, "Playlists...", "", redraw); set.setTextColor(0xffff9900);
-      set.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { slotsDialog(a, redraw); }}); bar.addView(set);
-      TextView options = chip(a, "Playback options...", "", redraw);
-      options.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { LivePlaybackSettings.show(a); }}); bar.addView(options);
-      TextView order = chip(a, "Channel order...", "", redraw);
-      order.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { ChannelOrder.show(a, redraw[0]); }}); bar.addView(order);
-      TextView rl = chip(a, "Reload", "", redraw);
-      rl.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { reload(a, status, redraw); }}); bar.addView(rl);
-      body.removeAllViews(); body.addView(grid(a, redraw));
-      status.setVisibility(DebugOverlay.enabled(a) || LiveData.channels.isEmpty() ? View.VISIBLE : View.GONE);
-      status.setText(LiveData.channels.isEmpty() ? "No channels. Use Playlists... to set up to " + LiveData.SLOTS + " M3U/M3U8 slots." : LiveData.channels.size() + " channels. " + LiveData.status);
+    final int[] renderGeneration = {0};
+    final TextView loading = new TextView(a); loading.setTextColor(0xffffffff); loading.setTextSize(18);
+    loading.setGravity(Gravity.CENTER); loading.setPadding(a.dp(24), a.dp(24), a.dp(24), a.dp(24));
+    final Runnable showLoading = new Runnable() { public void run() {
+      ++renderGeneration[0]; a.guidePager = null;
+      if (pendingSort != null) pendingSort.cancel(true);
+      bar.setVisibility(View.GONE); status.setVisibility(View.GONE);
+      body.removeAllViews(); loading.setText("Loading guide...\n" + LiveData.loadingStage);
+      body.addView(loading, new FrameLayout.LayoutParams(-1, -1));
     }};
-    redraw[0].run();
-    if (LiveData.progs.isEmpty() && LiveData.m3u(a, 0).length() + LiveData.m3u(a, 1).length() + LiveData.m3u(a, 2).length() > 0) reload(a, status, redraw);
+    final Runnable[] startLoad = new Runnable[1];
+    startLoad[0] = new Runnable() { public void run() {
+      showLoading.run();
+      LiveData.load(a, new LiveData.Progress() {
+        public void progress(final String stage) {
+          a.runOnUiThread(new Runnable() { public void run() {
+            if (screen == screenGeneration && !a.isFinishing() && !a.isDestroyed() && "livetv".equals(a.cur)) loading.setText("Loading guide...\n" + stage);
+          }});
+        }
+        public void done() {
+          a.runOnUiThread(new Runnable() { public void run() {
+            if (screen == screenGeneration && !a.isFinishing() && !a.isDestroyed() && "livetv".equals(a.cur)) redraw[0].run();
+          }});
+          final long made = TvPublish.publish(a);
+          if (made >= 0) a.runOnUiThread(new Runnable() { public void run() {
+            if (screen == screenGeneration && !a.isFinishing() && !a.isDestroyed()) TvPublish.requestBrowsable(a, made);
+          }});
+        }
+      });
+    }};
+    redraw[0] = new Runnable() { public void run() {
+      if (!LiveData.ready || LiveData.loading) { startLoad[0].run(); return; }
+      bar.removeAllViews();
+      bar.addView(chip(a, "All", "all", redraw));
+      for (int i = 0; i < LiveData.SLOTS; i++) bar.addView(chip(a, "Slot " + (i + 1), "slot" + i, redraw));
+      bar.addView(chip(a, "Favorites", "favs", redraw));
+      final int generation = ++renderGeneration[0];
+      a.guidePager = null;
+      body.removeAllViews();
+      bar.setVisibility(View.GONE); status.setVisibility(View.GONE);
+      loading.setText("Loading guide...\nSorting channels...");
+      body.addView(loading, new FrameLayout.LayoutParams(-1, -1));
+      final List<LiveData.Channel> playlist = visible(a);
+      final int mode = ChannelOrder.mode(a);
+      final Context app = a.getApplicationContext();
+      if (pendingSort != null) pendingSort.cancel(true);
+      pendingSort = SORTER.submit(new Runnable() { public void run() {
+        ChannelOrder.Result result;
+        try {
+          result = ChannelOrder.attempt(mode == 0 ? null : ChannelOrder.bundled(app), playlist, mode);
+        } catch (RuntimeException | LinkageError failure) {
+          result = new ChannelOrder.Result(playlist, failure.getClass().getSimpleName());
+        }
+        final ChannelOrder.Result sorted = result;
+        if (Thread.currentThread().isInterrupted()) return;
+        a.runOnUiThread(new Runnable() { public void run() {
+          if (screen != screenGeneration || a.isFinishing() || a.isDestroyed() || generation != renderGeneration[0] || !"livetv".equals(a.cur)) return;
+          if (!sorted.failure.isEmpty()) {
+            android.util.Log.e("KitsunebiGuide", "Guide sort failed: " + sorted.failure);
+            // A persisted bad mode must not crash every subsequent opening.
+            a.getSharedPreferences("k", 0).edit().putInt("liveGuideOrder", 0).apply();
+            Toast.makeText(a, "Channel sort unavailable. Using playlist order.", Toast.LENGTH_LONG).show();
+          }
+          List<LiveData.Channel> channels = sorted.channels;
+          if (channels.size() > MAX_ROWS) channels = new ArrayList<LiveData.Channel>(channels.subList(0, MAX_ROWS));
+          // Do not reveal even cached/unsorted rows before the full load and sort.
+          if (LiveData.loading || !LiveData.ready) { showLoading.run(); return; }
+          body.removeAllViews(); body.addView(grid(a, redraw, channels));
+          bar.setVisibility(View.VISIBLE);
+          status.setVisibility(DebugOverlay.enabled(a) || channels.isEmpty() ? View.VISIBLE : View.GONE);
+        }});
+      }});
+      status.setText(LiveData.channels.isEmpty() ? "No channels. Use Playlists... to configure your playlists." : LiveData.channels.size() + " channels. " + LiveData.status);
+    }};
+    if (!LiveData.ready || LiveData.loading) startLoad[0].run();
+    else redraw[0].run();
     return root;
   }
 
-  static void reload(final MainActivity a, final TextView status, final Runnable[] redraw) {
-    status.setVisibility(View.VISIBLE);
-    status.setText("Loading playlists and guide...");
-    LiveData.load(a, new LiveData.Done() { public void done() {
-      a.runOnUiThread(new Runnable() { public void run() { redraw[0].run(); }});
-      final long made = TvPublish.publish(a);
-      if (made >= 0) a.runOnUiThread(new Runnable() { public void run() { TvPublish.requestBrowsable(a, made); }});
-    }});
-  }
-
   static TextView chip(MainActivity a, String label, final String f, final Runnable[] redraw) {
-    TextView t = new TextView(a); t.setText(label); t.setTextSize(a.land ? 18 : 14); t.setPadding(a.dp(14), a.dp(8), a.dp(14), a.dp(8));
+    TextView t = new TextView(a); t.setText(label); t.setTextSize(a.land ? 16 : 14); t.setPadding(a.dp(12), a.dp(6), a.dp(12), a.dp(6));
     boolean on = f.equals(filter); t.setTextColor(on ? 0xffffffff : 0xff333333); t.setBackground(a.focusBg(on ? 0xff232f3e : 0xffdddddd)); t.setFocusable(true); t.setClickable(true);
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2); lp.setMargins(a.dp(4), a.dp(4), a.dp(4), a.dp(4)); t.setLayoutParams(lp);
     if (f.length() > 0) t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { filter = f; redraw[0].run(); }});
@@ -86,15 +137,14 @@ class LiveGuide {
   static List<LiveData.Channel> visible(Context c) {
     List<LiveData.Channel> o = new ArrayList<LiveData.Channel>(); Set<String> fav = LiveData.favs(c);
     synchronized (LiveData.channels) { for (LiveData.Channel ch : LiveData.channels) {
+      if (ch == null) continue;
       boolean ok = filter.equals("all") || (filter.equals("favs") && fav.contains(ch.id)) || (filter.startsWith("slot") && filter.equals("slot" + ch.slot)) || (filter.startsWith("g:") && filter.substring(2).equals(ch.group));
       if (ok) o.add(ch); } }
-    o = ChannelOrder.bundled(c).sorted(o, ChannelOrder.mode(c));
-    if (o.size() > MAX_ROWS) o = new ArrayList<LiveData.Channel>(o.subList(0, MAX_ROWS));
     return o;
   }
 
-  static View grid(final MainActivity a, final Runnable[] redraw) {
-    final List<LiveData.Channel> chs = visible(a); final Set<String> fav = LiveData.favs(a);
+  static View grid(final MainActivity a, final Runnable[] redraw, final List<LiveData.Channel> chs) {
+    final Set<String> fav = LiveData.favs(a);
     final float ppm = a.dp(PPM_DP_X10) / 10f; final int rowH = a.dp(64), chW = a.dp(a.land ? 170 : 130);
     long now = System.currentTimeMillis(); final long t0 = now - (now % (30 * 60000L));
     GuidePager vs = new GuidePager(a, rowH + 2); a.guidePager = vs; LinearLayout both = new LinearLayout(a); vs.addView(both);

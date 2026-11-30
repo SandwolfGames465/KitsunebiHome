@@ -58,7 +58,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   static final long FORMAT_POLL_MS = 5000;
   final Runnable formatPoll = new Runnable() { public void run() {
     if (!active || destroyed) return;
-    if (mp != null && !pendingTune && !userPaused && !error && mp.isPlaying()) {
+    if (mp != null && !pendingTune && !userPaused && !error && !mp.isReleased() && mp.isPlaying()) {
       inspectVideoTrack(); inspectAudioTrack();
     }
     h.postDelayed(this, FORMAT_POLL_MS);
@@ -294,18 +294,26 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
 
   void inspectVideoTrack() {
-    if (mp == null || destroyed) return;
-    IMedia.VideoTrack track = mp.getCurrentVideoTrack();
-    if (track != null && streamFormat.observeTrack(track.width, track.height)) {
-      recordResolution(track.width, track.height);
-      setAspect(track.width, track.height, track.sarNum, track.sarDen, track.orientation >= IMedia.VideoTrack.Orientation.LeftTop);
-    }
+    if (!active || mp == null || destroyed || mp.isReleased()) return;
+    try {
+      IMedia.VideoTrack track = mp.getCurrentVideoTrack();
+      if (track != null && streamFormat.observeTrack(track.width, track.height)) {
+        recordResolution(track.width, track.height);
+        setAspect(track.width, track.height, track.sarNum, track.sarDen, track.orientation >= IMedia.VideoTrack.Orientation.LeftTop);
+      }
+    } catch (RuntimeException unavailable) { Log.w(TAG, "Video metadata unavailable"); }
   }
-  @Override public void onNewVideoLayout(IVLCVout out, int width, int height, int visibleWidth, int visibleHeight, int sarNum, int sarDen) {
-    if (!active || destroyed || width <= 0 || height <= 0) return;
+  @Override public void onNewVideoLayout(IVLCVout out, final int width, final int height, final int visibleWidth, final int visibleHeight, final int sarNum, final int sarDen) {
+    if (!active || destroyed || mp == null || mp.isReleased() || width <= 0 || height <= 0) return;
+    if (Looper.myLooper() != Looper.getMainLooper()) {
+      final IVLCVout source = out;
+      h.post(new Runnable() { public void run() { onNewVideoLayout(source, width, height, visibleWidth, visibleHeight, sarNum, sarDen); }});
+      return;
+    }
     // Layout dimensions are authoritative here; track metadata can lag an HLS switch.
     int w = visibleWidth > 0 ? visibleWidth : width, hh = visibleHeight > 0 ? visibleHeight : height;
-    IMedia.VideoTrack track = mp == null ? null : mp.getCurrentVideoTrack();
+    IMedia.VideoTrack track = null;
+    try { track = mp.getCurrentVideoTrack(); } catch (RuntimeException unavailable) { Log.w(TAG, "Layout track metadata unavailable"); }
     if (track != null) streamFormat.layoutTrackBaseline(track.width, track.height);
     recordResolution(w, hh);
     inspectAudioTrack();
@@ -338,7 +346,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     String audio = "";
     IMedia media = null;
     try {
-      if (mp != null && !destroyed) {
+      if (active && mp != null && !destroyed && !mp.isReleased()) {
         int selected = mp.getAudioTrack();
         media = mp.getMedia();
         if (media != null && selected >= 0) {
@@ -557,6 +565,14 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
   @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); out.putInt("channel_index", index); out.putInt("previous_index", previous); }
   void closeDescriptor() { if (pfd != null) { try { pfd.close(); } catch (Exception ignored) {} pfd = null; }}
+  @Override protected void onPause() {
+    h.removeCallbacks(formatPoll);
+    super.onPause();
+  }
+  @Override protected void onResume() {
+    super.onResume();
+    if (active && !destroyed) { h.removeCallbacks(formatPoll); h.postDelayed(formatPoll, FORMAT_POLL_MS); }
+  }
   @Override protected void onStop() {
     active = false; h.removeCallbacksAndMessages(null); hideFormat.run(); digits = ""; backAt = 0;
     if (mp != null) { mp.pause(); mp.getVLCVout().detachViews(); }
@@ -568,7 +584,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (cornerClock != null) cornerClock.detach();
     destroyed = true; active = false; generation++; h.removeCallbacksAndMessages(null);
     if (current == this) current = null;
-    if (mp != null) { mp.setEventListener(null); mp.stop(); mp.getVLCVout().removeCallback(this); mp.getVLCVout().detachViews(); mp.release(); }
+    if (mp != null) { mp.setEventListener(null); mp.stop(); mp.getVLCVout().removeCallback(this); mp.getVLCVout().detachViews(); mp.release(); mp = null; }
     closeDescriptor();
     if (vlc != null) { PlayerLog.detach(vlc.getInstance()); vlc.release(); }
     if (!fixedTV && getRequestedOrientation() != initialOrientation) setRequestedOrientation(initialOrientation);

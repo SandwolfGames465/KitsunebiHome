@@ -12,6 +12,7 @@ package android.content;
 public class Context {
   final java.io.File dir;
   public Context(java.io.File d) { dir = d; }
+  public Context getApplicationContext() { return this; }
   public java.io.File getFilesDir() { return dir; }
   public SharedPreferences getSharedPreferences(String key, int mode) { return null; }
 }

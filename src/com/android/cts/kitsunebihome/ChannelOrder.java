@@ -22,9 +22,12 @@ final class ChannelOrder {
   }
   static synchronized ChannelOrder bundled(Context c) {
     if (bundled == null) {
-      bundled = new ChannelOrder();
-      try (Reader r = new InputStreamReader(c.getAssets().open("satellite_order.tsv"), "UTF-8")) { bundled.read(r); }
-      catch (IOException e) { android.util.Log.w("KitsunebiGuide", "Channel ordering table unavailable", e); }
+      ChannelOrder loaded = new ChannelOrder();
+      try (Reader r = new InputStreamReader(c.getAssets().open("satellite_order.tsv"), "UTF-8")) {
+        loaded.read(r);
+        if (loaded.names.isEmpty()) throw new IOException("Empty channel ordering table");
+      } catch (IOException e) { throw new IllegalStateException("Channel ordering table unavailable", e); }
+      bundled = loaded;
     }
     return bundled;
   }
@@ -44,6 +47,7 @@ final class ChannelOrder {
       for (String alias : parts[3].split("[|]")) if (!alias.isEmpty()) ids.put(idKey(alias), entry);
     }
   }
+  static String text(String s) { return s == null ? "" : s; }
   static String idKey(String s) { return s == null ? "" : s.trim().toLowerCase(Locale.ROOT); }
   static String normalize(String s) {
     if (s == null) return "";
@@ -65,7 +69,7 @@ final class ChannelOrder {
   }
   int category(LiveData.Channel ch) {
     Entry e = exact(ch); if (e != null) return e.category;
-    String h = (ch.name + " " + ch.tvgId + " " + ch.group).toLowerCase(Locale.ROOT);
+    String h = (text(ch.name) + " " + text(ch.tvgId) + " " + text(ch.group)).toLowerCase(Locale.ROOT);
     h = Normalizer.normalize(h, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
     if (has(h, "shopping|shop lc|qvc|hsn|jewelry")) return 8;
     if (has(h, "espanol|latino|international|regional|univision|telemundo|deportes|galavision|arabic|hindi|punjabi|francais|religio|faith")) return 7;
@@ -74,8 +78,8 @@ final class ChannelOrder {
     if (has(h, "news|weather|cnn|cnbc|msnbc|ms now|bloomberg|cspan|c-span")) return 1;
     if (has(h, "music|mtv|vh1|radio|sirius|vevo|concert")) return 5;
     if (has(h, "movies?|cinema|hbo|starz|showtime|epix|mgm|premium")) return 6;
-    if (has(h, "local|broadcast|affiliate") || has(ch.name.toLowerCase(Locale.ROOT), "abc|cbs|nbc|fox|pbs|cw|mytv")
-        || ch.name.matches("(?i).*\\b[kw][a-z]{2,3}(?:[- .](?:tv|dt))?\\b.*")) return 0;
+    if (has(h, "local|broadcast|affiliate") || has(text(ch.name).toLowerCase(Locale.ROOT), "abc|cbs|nbc|fox|pbs|cw|mytv")
+        || text(ch.name).matches("(?i).*\\b[kw][a-z]{2,3}(?:[- .](?:tv|dt))?\\b.*")) return 0;
     if (has(h, "entertainment|comedy|drama|documentary|lifestyle|reality|cooking|discovery|history|crime|classic|family")) return 2;
     return 9;
   }
@@ -94,28 +98,57 @@ final class ChannelOrder {
     }
     return nearest == null ? 90000 : nearest.rank * 2 + 1;
   }
-  List<LiveData.Channel> sorted(List<LiveData.Channel> input, final int mode) {
-    List<LiveData.Channel> out = new ArrayList<LiveData.Channel>(input);
-    if (mode == 0) return out; // Precisely preserve playlist order.
-    final Map<LiveData.Channel, Entry> positions = new IdentityHashMap<LiveData.Channel, Entry>();
-    final Map<LiveData.Channel, String> labels = new IdentityHashMap<LiveData.Channel, String>();
-    for (LiveData.Channel ch : out) {
-      int c = category(ch);
-      positions.put(ch, new Entry(c, rank(ch, c)));
-      labels.put(ch, normalize(ch.name));
+  static final class Key {
+    final LiveData.Channel channel;
+    final int category, rank;
+    final boolean event;
+    final String label;
+    Key(LiveData.Channel ch, int c, int r, boolean e, String n) {
+      channel = ch; category = c; rank = r; event = e; label = n;
     }
-    Collections.sort(out, new Comparator<LiveData.Channel>() {
-      public int compare(LiveData.Channel a, LiveData.Channel b) {
-        int cmp = Boolean.compare(events(a), events(b)); if (cmp != 0) return cmp;
-        if (mode == 1) {
-          Entry x = positions.get(a), y = positions.get(b);
-          cmp = Integer.compare(x.category, y.category); if (cmp != 0) return cmp;
-          cmp = Integer.compare(x.rank, y.rank); if (cmp != 0) return cmp;
-        }
-        return labels.get(a).compareTo(labels.get(b)); // Stable ties keep feed/slot order.
+  }
+  static Comparator<Key> comparator(final int mode) {
+    return new Comparator<Key>() { public int compare(Key a, Key b) {
+      // Compare only immutable, precomputed values. Never inspect mutable
+      // playlist metadata or run regex/alias matching from TimSort.
+      if (a.event != b.event) return a.event ? 1 : -1;
+      if (mode == 1) {
+        if (a.category != b.category) return a.category < b.category ? -1 : 1;
+        if (a.rank != b.rank) return a.rank < b.rank ? -1 : 1;
       }
-    });
+      return a.label.compareTo(b.label);
+    }};
+  }
+  List<Key> keys(List<LiveData.Channel> input, int mode) {
+    List<Key> keys = new ArrayList<Key>(input.size());
+    for (LiveData.Channel ch : input) {
+      if (ch == null) continue;
+      int c = mode == 1 ? category(ch) : 9;
+      keys.add(new Key(ch, c, mode == 1 ? rank(ch, c) : 0, events(ch), normalize(ch.name)));
+    }
+    return keys;
+  }
+  List<LiveData.Channel> sorted(List<LiveData.Channel> input, final int mode) {
+    if (mode == 0) return new ArrayList<LiveData.Channel>(input);
+    List<Key> keys = keys(input, mode);
+    Collections.sort(keys, comparator(mode));
+    List<LiveData.Channel> out = new ArrayList<LiveData.Channel>(keys.size());
+    for (Key key : keys) out.add(key.channel);
     return out;
+  }
+  static final class Result {
+    final List<LiveData.Channel> channels;
+    final String failure;
+    Result(List<LiveData.Channel> c, String f) { channels = c; failure = f; }
+  }
+  static Result attempt(ChannelOrder order, List<LiveData.Channel> playlist, int mode) {
+    try {
+      return new Result(mode == 0 ? playlist : order.sorted(playlist, mode), "");
+    } catch (RuntimeException | LinkageError failure) {
+      // Keep original order, never a partially sorted list. Do not include
+      // playlist metadata or stream URLs in failure reports.
+      return new Result(playlist, failure.getClass().getSimpleName());
+    }
   }
   static void show(final MainActivity a, final Runnable redraw) {
     new android.app.AlertDialog.Builder(a).setTitle("Guide channel order").setSingleChoiceItems(LABELS, mode(a),
