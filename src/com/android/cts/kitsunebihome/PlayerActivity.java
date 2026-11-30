@@ -355,11 +355,11 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     }
     liveBuffer = new LiveBufferPolicy(LivePlaybackSettings.cache(this)); bufStore = new LiveBufferStore(this);
     root = new FrameLayout(this); root.setBackgroundColor(0xff000000); root.setFitsSystemWindows(true);
-    surfaces = new PlayerSurfaces(this); surfaces.addTo(root); video = surfaces.video;
-    if (live) { cover = new View(this); cover.setBackgroundColor(0xff000000); cover.setVisibility(View.GONE); root.addView(cover, new FrameLayout.LayoutParams(-1, -1)); }
+    PlayerSurfaces.noHighlight(root); surfaces = new PlayerSurfaces(this); surfaces.addTo(root); video = surfaces.video;
+    if (live) { cover = new View(this); cover.setBackgroundColor(0xff000000); cover.setVisibility(View.GONE); root.addView(cover, new FrameLayout.LayoutParams(-1, -1)); PlayerSurfaces.noHighlight(cover); }
     if (live) cornerClock = new LiveClock(this, root);
     if (live) {
-      netOverlay = new NetworkLossOverlay(this); root.addView(netOverlay.getView(), new FrameLayout.LayoutParams(-1, -1));
+      netOverlay = new NetworkLossOverlay(this); PlayerSurfaces.noHighlight(netOverlay.getView()); root.addView(netOverlay.getView(), new FrameLayout.LayoutParams(-1, -1));
       netOverlay.setOnRetry(new Runnable() { public void run() { if (netMonitor != null) netMonitor.retry(); }});
       netMonitor = new LiveNetworkMonitor(this, h, new LiveNetworkMonitor.Listener() { public void onState(NetworkLossPolicy.Action a) { onNetwork(a); } });
     }
@@ -372,7 +372,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     root.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
       public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) { resizeVideo(); }
     });
-    top = new FrameLayout(this); top.addView(root, new FrameLayout.LayoutParams(-1, -1)); setContentView(top); showInfo();
+    top = new FrameLayout(this); PlayerSurfaces.noHighlight(top); top.addView(root, new FrameLayout.LayoutParams(-1, -1)); setContentView(top); showInfo();
     if (Build.VERSION.SDK_INT >= 33) BackCallback.register(this);
     initVlc();
   }
@@ -861,7 +861,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (menu == null) { menu = new PlayerMenu(this, root); menu.setListener(new PlayerMenu.Listener() { public void onRow(int i) { menuSelect(); } }); }
     if (blackout == null) {
       blackout = new View(this); blackout.setBackgroundColor(0xff000000); blackout.setVisibility(View.GONE);
-      top.addView(blackout, new FrameLayout.LayoutParams(-1, -1));
+      PlayerSurfaces.noHighlight(blackout); top.addView(blackout, new FrameLayout.LayoutParams(-1, -1));
     }
   }
   boolean menuAvailable() { return live && !error && !destroyed && active && !blank; }

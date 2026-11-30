@@ -1,4 +1,6 @@
 package com.android.cts.kitsunebihome;
+import android.os.Build;
+import android.view.View;
 
 import android.content.Context;
 import android.graphics.PixelFormat;
@@ -17,7 +19,7 @@ final class PlayerSurfaces {
     subtitles = new SurfaceView(c);
     subtitles.setZOrderMediaOverlay(true);
     subtitles.getHolder().setFormat(PixelFormat.TRANSLUCENT);
-    for (SurfaceView v : new SurfaceView[] {video, subtitles}) { v.setFocusable(false); v.setClickable(false); v.setFocusableInTouchMode(false); }
+    for (SurfaceView v : new SurfaceView[] {video, subtitles}) { v.setFocusable(false); v.setClickable(false); v.setFocusableInTouchMode(false); noHighlight(v); }
   }
 
   /** Adds video, then subtitles above it, at the bottom of root so cover and OSD views stay on top. */
@@ -45,4 +47,6 @@ final class PlayerSurfaces {
     FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) v.getLayoutParams();
     if (lp.width != width || lp.height != height) { lp.width = width; lp.height = height; v.setLayoutParams(lp); }
   }
+  /** API 26+ draws a translucent default focus highlight over a focused view in non-touch mode. Video containers must never get it. Key handling and focusability are unchanged. */
+  static void noHighlight(View... vs) { if (Build.VERSION.SDK_INT >= 26) for (View v : vs) if (v != null) v.setDefaultFocusHighlightEnabled(false); }
 }
