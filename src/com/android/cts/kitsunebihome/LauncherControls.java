@@ -158,11 +158,11 @@ final class LauncherControls {
     labels.add("Permissions"); acts.add(new Runnable() { public void run() { external(a, PermActivity.class); }});
     labels.add("Remote buttons"); acts.add(new Runnable() { public void run() { external(a, RemoteButtonsActivity.class); }});
     toggleRow(a, labels, acts, "Debug overlay", "debugOverlay", false, new Runnable() { public void run() { PlayerActivity p = RemoteActions.player(); if (p != null) p.updateBanner(); }});
-    toggleRow(a, labels, acts, "Volume normalization", AudioNormalization.KEY, AudioNormalization.KEY.equals("hideGamesFromApps"), new Runnable() { public void run() { Toast.makeText(a, "Applies the next time playback opens", Toast.LENGTH_SHORT).show(); }});
+    toggleRow(a, labels, acts, "Volume normalization", AudioNormalization.KEY, true, new Runnable() { public void run() { Toast.makeText(a, "Applies the next time playback opens", Toast.LENGTH_SHORT).show(); }});
     if (StatusIp.offered(a)) toggleRow(a, labels, acts, "Show IP on Status Bar", StatusIp.KEY, false, null);
     labels.add("Launcher wallpaper"); acts.add(new Runnable() { public void run() { launcherAction(a, "wallpaper"); }});
     toggleRow(a, labels, acts, "Force app wallpaper", "wallForce", false, null);
-    toggleRow(a, labels, acts, "Hide Games from Apps", "hideGamesFromApps", false, null);
+    toggleRow(a, labels, acts, "Hide Games from Apps", "hideGamesFromApps", true, null);
     final TabState ts = TabState.load(a);
     if (ts.widgetsOk) for (java.util.Map.Entry<String, String> location : WidgetButtons.locations(ts.tabs).entrySet())
       toggleRow(a, labels, acts, "Hide + Add widget on " + location.getValue(), WidgetButtons.key(location.getKey()), false, null);
