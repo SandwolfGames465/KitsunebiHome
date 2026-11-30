@@ -21,7 +21,19 @@ public class ChannelNumbersTest {
     Map<String,Integer> e=ChannelNumbers.assign(Arrays.asList("abc","nbc"),new int[]{0,0},new boolean[2],dup);
     ok(e.get("abc")==5&&e.get("nbc")==1,"dup");
     Map<String,Integer> f=ChannelNumbers.assign(Arrays.asList("a","b"),new int[]{2,2},new boolean[2],new HashMap<String,Integer>(Collections.singletonMap("z",100)));
-    ok(f.get("a")==100&&f.get("b")==101,"free");
+    ok(f.get("a")==101&&f.get("b")==102,"free");
+    // absent channel reserves its number: new arrival does not take cnn's 200 and cnn returns to 200
+    Map<String,Integer> r1=ChannelNumbers.assign(Arrays.asList("abc","cn2"),new int[]{0,1},new boolean[2],new HashMap<String,Integer>(Collections.singletonMap("cnn",200)));
+    ok(r1.get("cn2")==201,"absent reserved");
+    // versioning: v1/unversioned dropped once, v2 kept
+    ok(ChannelNumbers.storedFor("a\t5\n",0).isEmpty()&&ChannelNumbers.storedFor("a\t5\n",1).isEmpty(),"old dropped");
+    ok(ChannelNumbers.storedFor("a\t5\n",ChannelNumbers.VERSION).get("a")==5,"v2 kept");
+    // majors start at 23, locals reserved low
+    Map<String,Integer> mj=ChannelNumbers.assign(Arrays.asList("espn","cnn","wxyz"),new int[]{10,10,0},new boolean[3],new HashMap<String,Integer>());
+    ok(mj.get("espn")==23&&mj.get("cnn")==24&&mj.get("wxyz")==1,"majors");
+    // keys: empty ids and duplicates
+    List<String> k=ChannelNumbers.keys(Arrays.asList("","a","a",""),Arrays.asList("X|1","","","Y|2"));
+    ok(k.equals(Arrays.asList("u:X|1","a","a#2","u:Y|2")),"keys");
     Map<String,Integer> rt=ChannelNumbers.parse(ChannelNumbers.format(b)); ok(rt.equals(b),"roundtrip");
     System.out.println("channel numbers ok: "+n+" checks");
   }

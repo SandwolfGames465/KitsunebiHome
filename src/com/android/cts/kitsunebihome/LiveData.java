@@ -361,14 +361,31 @@ public class LiveData {
   static void assignNumbers(Context c, List<Channel> all) {
     ChannelOrder o; List<Channel> order;
     try { o = ChannelOrder.bundled(c); order = o.sorted(all, 1); } catch (RuntimeException | LinkageError e) { o = null; order = all; }
+    // Majors first within their block, by network priority; everyone else keeps satellite order.
+    List<Channel> majors = new ArrayList<Channel>(), rest = new ArrayList<Channel>();
+    for (Channel ch : order) { if (o != null && !ChannelOrder.events(ch) && ChannelOrder.major(ch) >= 0) majors.add(ch); else rest.add(ch); }
+    final int[] mi = new int[majors.size()]; final Map<Channel, Integer> mrank = new java.util.IdentityHashMap<Channel, Integer>();
+    for (Channel ch : majors) mrank.put(ch, ChannelOrder.major(ch));
+    java.util.Collections.sort(majors, new java.util.Comparator<Channel>() { public int compare(Channel a, Channel b) { return mrank.get(a) - mrank.get(b); }});
+    List<Channel> seq = new ArrayList<Channel>(majors); seq.addAll(rest);
+    int n = seq.size(); int[] cats = new int[n]; boolean[] ev = new boolean[n];
+    List<String> raw = new ArrayList<String>(), fb = new ArrayList<String>();
+    for (int i = 0; i < n; i++) {
+      Channel ch = seq.get(i); raw.add(ch.id); fb.add(ch.name + "|" + ch.tvgId);
+      ev[i] = o != null && ChannelOrder.events(ch);
+      cats[i] = o == null ? 9 : (i < majors.size() ? ChannelNumbers.MAJOR : o.category(ch));
+    }
+    List<String> ids = ChannelNumbers.keys(raw, fb);
     android.content.SharedPreferences sp = c.getSharedPreferences("k", 0);
-    List<String> ids = new ArrayList<String>(); int[] cats = new int[order.size()]; boolean[] ev = new boolean[order.size()];
-    for (int i = 0; i < order.size(); i++) { Channel ch = order.get(i); ids.add(ch.id); cats[i] = o == null ? 9 : o.category(ch); ev[i] = o != null && ChannelOrder.events(ch); }
-    Map<String, Integer> stored = ChannelNumbers.parse(sp.getString("chanNumbers", null));
+    int ver = sp.getInt("chanNumVer", 0);
+    Map<String, Integer> stored = ChannelNumbers.storedFor(sp.getString("chanNumbers", null), ver);
     Map<String, Integer> now = ChannelNumbers.assign(ids, cats, ev, stored);
+    // Keep numbers of channels temporarily absent so they come back with the same number.
     Map<String, Integer> keep = new HashMap<String, Integer>(stored); keep.putAll(now);
-    if (!keep.equals(stored)) sp.edit().putString("chanNumbers", ChannelNumbers.format(keep)).apply();
-    for (Channel ch : order) ch.number = Integer.toString(now.get(ch.id));
+    // Absent channels must not hold numbers a present channel just took.
+    if (ver != ChannelNumbers.VERSION || !keep.equals(stored))
+      sp.edit().putString("chanNumbers", ChannelNumbers.format(keep)).putInt("chanNumVer", ChannelNumbers.VERSION).commit();
+    for (int i = 0; i < n; i++) seq.get(i).number = Integer.toString(now.get(ids.get(i)));
   }
   public static Channel byId(String id) { synchronized (channels) { for (Channel c : channels) if (c.id.equals(id)) return c; } return null; }
 }

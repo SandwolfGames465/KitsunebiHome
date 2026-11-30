@@ -58,6 +58,13 @@ final class ChannelOrder {
     s = s.replaceAll("\\((?:e|w)\\)", " ");
     return s.replaceAll("[^a-z0-9]+", "");
   }
+  /** Major cable networks, in numbering priority order. Premiums (HBO etc.) are intentionally not here, they live in the higher genre blocks. */
+  static final String[] MAJORS = ("espn|espn2|cnn|foxnews|msnbc|cnbc|tnt|tbs|usa|usanetwork|fx|fxx|amc|hgtv|foodnetwork|food|discovery|discoverychannel|tlc|lifetime|ae|history|historychannel|comedycentral|mtv|vh1|nickelodeon|nick|cartoonnetwork|disneychannel|bravo|e|syfy|trutv|travelchannel|animalplanet|nationalgeographic|natgeo|fs1|nflnetwork|weatherchannel|cspan|paramountnetwork|freeform|hallmarkchannel|tvland|bet|oxygen|ifc|adultswim").split("[|]");
+  static int major(LiveData.Channel ch) {
+    String n = normalize(ch.name);
+    for (int i = 0; i < MAJORS.length; i++) if (MAJORS[i].equals(n)) return i;
+    return -1;
+  }
   static boolean events(LiveData.Channel ch) {
     String g = normalize(ch.group);
     return g.equals("liveevents") || g.equals("liveevent") || g.endsWith("liveevents");
