@@ -50,12 +50,12 @@ public class ActualActivityTest {
  @Test public void pageRecordOwnsActivePageAndDestroysOnSwitch(){
    org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);
    PageRecord home=a.page;assertNotNull(home);assertEquals("home",home.id);assertTrue(home.active);assertFalse(home.destroyed);
-   assertSame(a.content.getChildAt(0),home.view);assertSame(a.favGrid,home.favGrid);assertSame(a.dockRow1,home.dockRow1);assertNotNull(home.favGrid);
+   assertSame(a.pager.getChildAt(0),home.view);assertSame(a.favGrid,home.favGrid);assertSame(a.dockRow1,home.dockRow1);assertNotNull(home.favGrid);
    int gen=home.generation;
    a.select("books");PageRecord books=a.page;
    assertNotSame(home,books);assertEquals("books",books.id);assertEquals(gen+1,books.generation);assertTrue(books.active);
    assertTrue(home.destroyed);assertFalse(home.active);assertNull(home.favGrid);assertNull(home.dockRow1);
-   assertSame(a.content.getChildAt(0),books.view);assertEquals(1,a.content.getChildCount());assertEquals("books",a.cur);
+   assertSame(a.pager.getChildAt(0),books.view);assertEquals(1,a.pager.getChildCount());assertEquals("books",a.cur);
    a.select("home");assertEquals("home",a.page.id);assertNotSame(home,a.page);assertNotNull(a.favGrid);assertSame(a.favGrid,a.page.favGrid);
    assertTrue(books.destroyed);
    a.page.destroy(a);a.page.destroy(a);assertTrue(a.page.destroyed);
@@ -182,5 +182,75 @@ public class ActualActivityTest {
     PageRecord n=a.buildRecord("books");View root=n.view;
     for(int i=0;i<100&&hasText(root,"Scanning...");i++){Thread.sleep(50);Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();}
     assertFalse("offscreen scan finished",hasText(root,"Scanning..."));assertFalse(n.active);
+  }
+
+  long tm=0;
+  boolean ev(int act,float x,float y){tm+=10;MotionEvent e=MotionEvent.obtain(0,tm,act,x,y,0);boolean r=a.pager.dispatchTouchEvent(e);e.recycle();return r;}
+  void drag(float x0,float y0,float dx,float dy,boolean up){ev(MotionEvent.ACTION_DOWN,x0,y0);int n=12;for(int k=1;k<=n;k++)ev(MotionEvent.ACTION_MOVE,x0+dx*k/n,y0+dy*k/n);if(up)ev(MotionEvent.ACTION_UP,x0+dx,y0+dy);}
+  void idle(int ms){Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms));}
+  void tabs3(String start){a.tabs.clear();a.tabs.add("home");a.tabs.add("books");a.tabs.add("apps");a.select(start);layout();}
+  @Test public void touchDragShowsBothRootsTranslatedThenCancelRestores() throws Exception {
+    org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);tabs3("books");
+    View av=a.page.view;float w=a.pager.getWidth();assertTrue(w>0);
+    drag(600,300,-300,0,false);PageRecord inc=a.pager.incoming();assertNotNull(inc);assertEquals(2,a.pager.getChildCount());
+    assertEquals(-300f,av.getTranslationX(),1f);assertEquals(w-300f,inc.view.getTranslationX(),1f);
+    assertFalse(inc.active);assertSame(av,a.page.view);assertSame(inc,a.incoming);
+    assertEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS,((ViewGroup)inc.view).getDescendantFocusability());
+    assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,inc.view.getImportantForAccessibility());
+    tm+=600;ev(MotionEvent.ACTION_MOVE,300,300);ev(MotionEvent.ACTION_MOVE,300,300);ev(MotionEvent.ACTION_UP,300,300);idle(400);
+    assertNull("incoming",a.pager.incoming());assertTrue("destroyed",inc.destroyed);assertEquals("kids",1,a.pager.getChildCount());assertEquals("books",a.cur);assertEquals(0f,av.getTranslationX(),0f);assertNull(a.incoming);
+  }
+  @Test public void touchCommitPromotesActualNeighborAndDestroysOld() throws Exception {
+    org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);tabs3("books");
+    PageRecord old=a.page;drag(1000,300,-800,0,false);PageRecord inc=a.pager.incoming();View iv=inc.view;assertNotNull(inc);
+    ev(MotionEvent.ACTION_UP,200,300);idle(400);
+    assertEquals("apps",a.cur);assertSame(inc,a.page);assertSame(iv,a.page.view);assertTrue(inc.active);assertTrue(old.destroyed);assertEquals(1,a.pager.getChildCount());
+    assertEquals(0f,iv.getTranslationX(),0f);assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO,iv.getImportantForAccessibility());assertNull(a.incoming);
+    drag(1000,300,500,0,false);assertNotNull(a.pager.incoming());ev(MotionEvent.ACTION_UP,1500,300);idle(400);assertEquals("books",a.cur);
+  }
+  @Test public void touchEdgeHasNoIncomingAndReverseSwapsNeighbor() throws Exception {
+    org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);tabs3("home");
+    drag(600,300,300,0,false);assertNull(a.pager.incoming());assertEquals(75f,a.page.view.getTranslationX(),1f);assertEquals(1,a.pager.getChildCount());ev(MotionEvent.ACTION_UP,900,300);idle(400);assertEquals(0f,a.page.view.getTranslationX(),0f);
+    tabs3("books");ev(MotionEvent.ACTION_DOWN,600,300);for(int k=1;k<=6;k++)ev(MotionEvent.ACTION_MOVE,600-k*50,300);PageRecord apps=a.pager.incoming();assertEquals("apps",apps.id);
+    for(int k=1;k<=12;k++)ev(MotionEvent.ACTION_MOVE,300+k*50,300);PageRecord home=a.pager.incoming();assertEquals("home",home.id);assertTrue(apps.destroyed);assertEquals(2,a.pager.getChildCount());
+    ev(MotionEvent.ACTION_CANCEL,900,300);idle(400);assertEquals("books",a.cur);assertTrue(home.destroyed);assertEquals(1,a.pager.getChildCount());assertEquals(0f,a.page.view.getTranslationX(),0f);
+  }
+  @Test public void tabTapAndRotationRebuildDuringDragLeaveSinglePage() throws Exception {
+    org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);tabs3("books");
+    drag(600,300,-300,0,false);PageRecord inc=a.pager.incoming();assertNotNull(inc);
+    a.select("home");assertTrue(inc.destroyed);assertNull(a.pager.incoming());assertEquals(1,a.pager.getChildCount());assertEquals("home",a.cur);assertEquals(0f,a.page.view.getTranslationX(),0f);
+    ev(MotionEvent.ACTION_UP,300,300);
+    tabs3("books");drag(600,300,-300,0,false);PageRecord inc2=a.pager.incoming();assertNotNull(inc2);
+    TabPager oldPager=a.pager;a.build();layout();assertTrue(inc2.destroyed);assertNull(a.incoming);assertNotSame(oldPager,a.pager);assertEquals(1,a.pager.getChildCount());assertEquals("books",a.cur);assertTrue(a.page.active);
+    tabs3("books");drag(600,300,-900,0,false);PageRecord inc3=a.pager.incoming();ev(MotionEvent.ACTION_UP,0,300);a.select("home");idle(400);assertEquals("home",a.cur);assertEquals(1,a.pager.getChildCount());assertTrue(inc3.destroyed||inc3.active==false||a.page==inc3);
+  }
+  @Test public void touchPagingDoesNotChangeDpadAndStripFollows() throws Exception {
+    org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);tabs3("books");
+    a.tabRow.getChildAt(1).requestFocus();
+    a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_RIGHT));a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_DPAD_RIGHT));
+    assertEquals("books",a.cur);assertFalse(a.pager.busy());
+    drag(600,300,-320,0,false);TabPagerProbe.assertProgress(a);ev(MotionEvent.ACTION_UP,280,300);idle(400);
+  }
+  static class TabPagerProbe{static void assertProgress(MainActivity a){assertTrue(a.tabRow instanceof MainActivity.TabRow);MainActivity.TabRow r=(MainActivity.TabRow)a.tabRow;assertEquals(1,r.dir);assertEquals(320f/a.pager.getWidth(),r.frac,0.02f);}}
+  @Test public void hostedChildDisallowInterceptWinsAndVerticalDoesNotPage() throws Exception {
+    org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);tabs3("books");
+    drag(600,300,0,-400,true);assertNull(a.pager.incoming());assertFalse(a.pager.busy());
+    drag(600,300,-120,-100,true);assertNull(a.pager.incoming());
+    final boolean[] got={false};
+    View eater=new View(a){public boolean onTouchEvent(MotionEvent e){got[0]=true;if(e.getActionMasked()==MotionEvent.ACTION_DOWN)getParent().requestDisallowInterceptTouchEvent(true);return true;}};
+    a.pager.addView(eater,new FrameLayout.LayoutParams(-1,-1));layout();
+    drag(600,300,-400,0,true);assertTrue(got[0]);assertNull(a.pager.incoming());assertEquals("books",a.cur);
+    a.pager.removeView(eater);
+  }
+  @Test public void liveGuideTouchHorizontalPagesNotTimePanAndVerticalStays() throws Exception {
+    org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);
+    LiveData.Channel c=new LiveData.Channel();c.id="c1";c.name="One";c.url="http://x/";c.number="1";LiveData.channels.clear();LiveData.channels.add(c);LiveData.loading=false;LiveData.ready=true;
+    a.tabs.clear();a.tabs.add("home");a.tabs.add("livetv");a.tabs.add("apps");a.select("livetv");layout();
+    a.page.pendingSort.get(10,java.util.concurrent.TimeUnit.SECONDS);Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();layout();
+    assertNotNull(a.guidePager);HorizontalScrollView hs=(HorizontalScrollView)a.guidePager.getTag();
+    drag(700,200,-300,0,false);assertNotNull("horizontal touch pages",a.pager.incoming());assertEquals(0,hs.getScrollX());ev(MotionEvent.ACTION_CANCEL,400,200);idle(400);
+    assertEquals(0,hs.getScrollX());assertEquals("livetv",a.cur);
+    drag(700,100,0,-300,true);assertNull(a.pager.incoming());assertEquals("livetv",a.cur);assertTrue(a.guidePager.canScrollVertically(1)||a.guidePager.getScrollY()>=0);
+    LiveData.channels.clear();
   }
 }

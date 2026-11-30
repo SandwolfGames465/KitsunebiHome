@@ -21,6 +21,7 @@ public class MainActivity extends Activity {
   static final int ORANGE = 0xffff9900, DARK = 0xff232f3e, GRAY = 0xffe3e6e6;
   SharedPreferences sp;
   LinearLayout root, tabRow, content, hint;
+  TabPager pager; PageRecord incoming; HorizontalScrollView tabScroll;
   String cur = "home";
   GuidePager guidePager;
   PageRecord page, building; int pageGen;
@@ -178,12 +179,14 @@ public class MainActivity extends Activity {
     if (id == sp.getInt("searchWidget", -1)) return true; // header search slot owns this host view
     PageRecord r = owner();
     if (page != null && page != r && page.alive() && page.widgetIds.contains(id)) return true;
+    if (incoming != null && incoming != r && incoming.alive() && incoming.widgetIds.contains(id)) return true;
     if (r == null) return false;
     if (r.widgetIds.contains(id)) return true;
     r.widgetIds.add(id); return false;
   }
 
   void build() {
+    if (pager != null) pager.abort();
     land = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
     root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
     root.setBackgroundColor(0);
@@ -206,13 +209,14 @@ public class MainActivity extends Activity {
     // tab row
     LinearLayout tr = new LinearLayout(this); tr.setOrientation(LinearLayout.HORIZONTAL);
     tr.setGravity(Gravity.CENTER_VERTICAL);
-    HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false);
-    tabRow = new LinearLayout(this); hs.addView(tabRow);
+    HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false); tabScroll = hs;
+    tabRow = new TabRow(this); hs.addView(tabRow);
     tr.addView(hs, new LinearLayout.LayoutParams(0, -2, 1));
     root.addView(tr, new LinearLayout.LayoutParams(-1, -2));
     content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL);
     content.setClipChildren(true);
     content.addOnLayoutChangeListener(new View.OnLayoutChangeListener() { public void onLayoutChange(View x, int l, int t, int r, int b, int ol, int ot, int or, int ob) { x.setClipBounds(new Rect(0, 0, r - l, b - t)); }});
+    pager = new TabPager(this); content.addView(pager, new LinearLayout.LayoutParams(-1, -1));
     root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
     hint = new LinearLayout(this); hint.setBackgroundColor(DARK);
     root.addView(hint, new LinearLayout.LayoutParams(-1, -2));
@@ -234,6 +238,30 @@ public class MainActivity extends Activity {
     return id.substring(0, 1).toUpperCase() + id.substring(1);
   }
 
+  String neighbor(int d) { int i = tabs.indexOf(cur) + d; return tabs.indexOf(cur) >= 0 && i >= 0 && i < tabs.size() ? tabs.get(i) : null; }
+  /** Pager progress: underline and tab strip follow the finger; dir 0 means idle on the current tab. */
+  void tabProgress(int d, float frac) {
+    if (!(tabRow instanceof TabRow)) return;
+    TabRow r = (TabRow) tabRow; r.dir = d; r.frac = frac; r.invalidate();
+    int a = r.indexOf(cur), b = d == 0 ? a : r.indexOf(neighbor(d));
+    if (a < 0 || b < 0 || tabScroll == null) return;
+    View va = r.getChildAt(a), vb = r.getChildAt(b);
+    float c = (va.getLeft() + va.getWidth() / 2f) * (1 - frac) + (vb.getLeft() + vb.getWidth() / 2f) * frac;
+    tabScroll.scrollTo(Math.max(0, Math.round(c - tabScroll.getWidth() / 2f)), 0);
+  }
+  class TabRow extends LinearLayout {
+    int dir; float frac; Paint bar = new Paint(); { bar.setColor(ORANGE); }
+    TabRow(Context c) { super(c); setWillNotDraw(false); }
+    int indexOf(String id) { for (int i = 0; id != null && i < getChildCount(); i++) if (id.equals(getChildAt(i).getTag())) return i; return -1; }
+    @Override protected void dispatchDraw(Canvas c) {
+      super.dispatchDraw(c);
+      int i = indexOf(cur); if (i < 0) return;
+      int j = dir == 0 ? i : indexOf(neighbor(dir)); if (j < 0) j = i;
+      View a = getChildAt(i), b = getChildAt(j); float f = j == i ? 0 : frac;
+      float l = a.getLeft() * (1 - f) + b.getLeft() * f, r = a.getRight() * (1 - f) + b.getRight() * f;
+      c.drawRect(l + dp(8), getHeight() - dp(3), r - dp(8), getHeight(), bar);
+    }
+  }
   void refreshTabs() {
     tabRow.removeAllViews();
     for (final String id : tabs) {
@@ -242,7 +270,7 @@ public class MainActivity extends Activity {
       boolean on = id.equals(cur);
       t.setTextColor(on ? ORANGE : 0xffffffff); shadow(t); t.setTypeface(null, on ? Typeface.BOLD : Typeface.NORMAL);
       t.setPadding(dp(14), dp(10), dp(14), dp(8));
-      t.setBackground(on ? new LayerDrawable(new Drawable[]{focusBg(0), underline()}) : focusBg(0));
+      t.setBackground(focusBg(0));
       t.setFocusable(true); t.setClickable(true); t.setTag(id);
       t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { select(id); }});
       t.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { tabMenu(id); return true; }});
@@ -297,11 +325,12 @@ public class MainActivity extends Activity {
     int oldFocus = root.getDescendantFocusability();
     if (fromTab) root.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
     try {
+    pager.abort();
     PageRecord old = page;
     if (old != null) { old.destroy(this); unbind(old); }
-    cur = id; refreshTabs(); content.removeAllViews();
+    cur = id; refreshTabs();
     PageRecord rec = buildRecord(id); page = rec; View v = rec.view;
-    content.addView(v, new LinearLayout.LayoutParams(-1, -1));
+    pager.setPage(v);
     bind(rec); rec.activate(this);
     } finally { if (fromTab) root.setDescendantFocusability(oldFocus); }
     if (fromTab) {
@@ -1082,7 +1111,8 @@ public class MainActivity extends Activity {
   @Override protected void onStart() { super.onStart(); registerRemoved(); try { host.startListening(); } catch (Exception e) {} }
   @Override protected void onStop() { super.onStop(); try { host.stopListening(); } catch (Exception e) {} stopTick(); }
   @Override protected void onPause() { if (foreground == this) foreground = null; super.onPause(); }
-  @Override protected void onDestroy() { if (page != null) page.destroy(this); unregisterRemoved(); super.onDestroy(); }
+  @Override protected void onDestroy() {
+    if (pager != null) pager.abort(); if (page != null) page.destroy(this); unregisterRemoved(); super.onDestroy(); }
   @Override protected void onResume() { super.onResume(); SecureSettingsAccess.ensure(this); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
   @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {
     LastInput.note(this, e); return super.dispatchGenericMotionEvent(e);

@@ -261,7 +261,7 @@ class LiveGuide {
     long now = System.currentTimeMillis(); final long t0 = GuideTimeline.floorSlot(now);
     final GuidePager vs = new GuidePager(a, rowH + 2); setPager(a, rec, vs); LinearLayout both = new LinearLayout(a); vs.addView(both);
     LinearLayout names = new LinearLayout(a); names.setOrientation(LinearLayout.VERTICAL); both.addView(names, new LinearLayout.LayoutParams(chW, -2));
-    final HorizontalScrollView hs = new HorizontalScrollView(a); vs.setTag(hs); both.addView(hs, new LinearLayout.LayoutParams(0, -2, 1));
+    final HorizontalScrollView hs = new HorizontalScrollView(a) { @Override public boolean onTouchEvent(android.view.MotionEvent e) { return false; } @Override public boolean onInterceptTouchEvent(android.view.MotionEvent e) { return false; } }; vs.setTag(hs); both.addView(hs, new LinearLayout.LayoutParams(0, -2, 1));
     LinearLayout rows = new LinearLayout(a); rows.setOrientation(LinearLayout.VERTICAL);
     final FrameLayout gridFrame = new FrameLayout(a); gridFrame.addView(rows, new FrameLayout.LayoutParams(-2, -2)); hs.addView(gridFrame, new FrameLayout.LayoutParams(-2, -2));
     final List<LinearLayout> chCells = new ArrayList<LinearLayout>();
