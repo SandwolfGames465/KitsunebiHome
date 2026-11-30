@@ -49,6 +49,7 @@ public class MainActivity extends Activity {
     UpdaterController.get(this);
     Accent.refresh(this); Accent.watch(this, new Accent.Changed() { public void run() { if (!isFinishing() && !isDestroyed()) accentChanged(); }});
     sp = getSharedPreferences("k", 0);
+    SearchIndex.get(this).start();
     awm = AppWidgetManager.getInstance(this);
     host = new AppWidgetHost(this, 1024);
     widgetsOk = detectWidgets();
@@ -821,14 +822,7 @@ public class MainActivity extends Activity {
   }
 
   void openSearch() {
-    final EditText e = new EditText(this); e.setSingleLine();
-    new OsdDialog.Builder(this).setTitle("Search").setView(e).setPositiveButton("Go", new DialogInterface.OnClickListener() {
-      public void onClick(DialogInterface d, int w) {
-        String q = e.getText().toString().trim(); if (q.length() == 0) return;
-        loadApps(); PackageManager pm = getPackageManager();
-        for (ApplicationInfo a : allApps) if (a.loadLabel(pm).toString().toLowerCase().contains(q.toLowerCase())) { launch(a.packageName); return; }
-        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://duckduckgo.com/?q=" + Uri.encode(q)))); } catch (Exception x) {}
-      }}).show();
+    SearchPanel.show(this);
   }
 
   // ---- widgets ----

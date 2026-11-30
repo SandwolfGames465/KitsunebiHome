@@ -1,0 +1,11 @@
+Stock search combines installed apps, public launcher shortcuts, and local/shared/SD/USB file metadata. DuckDuckGo is the default web engine; Google is selectable. Results collected initially are relevance sorted. Later batches append without moving existing rows or focus. A new query intentionally starts a new result generation.
+
+Web autocomplete is off by default. Enabling it explicitly permits typed queries to be sent to the selected HTTPS suggestion service. Disabling it cancels queued work and active connections and rejects late results. Direct web search remains available without autocomplete. External search widgets are unchanged.
+
+The private SQLite index stores metadata, never file contents. Launch recovery, package/media/mount events, directory observers, manual reindex, and a best-effort five-day JobScheduler job refresh it. Inaccessible directories preserve their previous rows. Current permission, existence, canonical containment, package installation and hidden-app state are rechecked before display/open. Shared scans retain independent/manual and job ownership; stopping the final job owner cancels its traversal without clearing last-good rows.
+
+Only permitted shared storage and explicitly granted local ExternalStorageProvider trees are scanned. No NAS or cloud document providers, app-private data, Android/data, Android/obb, hidden directories, symlinks or virtual documents are included. Indexing has bounded time, directory, file, tree and row budgets; incomplete scans are reported, not called exhaustive. Scoped-storage devices can explicitly grant a local folder. No automatic all-files grant is performed.
+
+Published app shortcuts require documented LauncherApps shortcut-host access on API25+. Another launcher's private shortcut database is not read. Below API25, app and file search remain available. Search file grants use a nonexported read-only provider with canonical/descriptor and regular-file checks; the existing FilesProvider is unchanged.
+
+Validation uses tests/universal_search_test.py with real production sources, SQLite and Robolectric, fake HTTPS, and real host filesystem symlinks. These are host tests, not device UI/storage acceptance. The two reviewed privacy/job-cancellation races have explicit regression coverage.
