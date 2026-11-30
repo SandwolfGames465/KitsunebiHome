@@ -129,6 +129,12 @@ final class LauncherControls {
     action(a, body, d, "Launcher wallpaper", new Runnable() { public void run() { a.wallpaper.menu(); }});
     toggle(a, body, "Force app wallpaper", "wallForce", new Runnable() { public void run() { a.wallpaper.refresh(false); }});
     toggle(a, body, "Hide Games from Apps", "hideGamesFromApps", new Runnable() { public void run() { a.select(a.cur); }});
+    if (a.widgetsOk) {
+      for (java.util.Map.Entry<String, String> location : WidgetButtons.locations(a.tabs).entrySet()) {
+        toggle(a, body, "Hide + Add widget on " + location.getValue(), WidgetButtons.key(location.getKey()),
+          new Runnable() { public void run() { a.select(a.cur); }});
+      }
+    }
     toggle(a, body, "Recents row on Home", "showRecents", new Runnable() { public void run() { a.select(a.cur); }});
     action(a, body, d, "Add tab", new Runnable() { public void run() { a.addTab(); }});
     action(a, body, d, "Remove or reorder tabs", new Runnable() { public void run() { manageTabs(a); }});
