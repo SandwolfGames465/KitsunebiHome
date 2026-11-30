@@ -6,7 +6,7 @@ b=(src/"PlayerBanner.java").read_text(); a=(src/"PlayerActivity.java").read_text
 assert 'SAT_LABEL = "SAT over IP"' in b and "showSat(live)" in b
 assert b.count("setFormat(floatingFormat, v, au)")==1 and "setFormat(format, v, au)" in b
 assert "banner.setLive(live)" in a and "t.setText(SAT_LABEL)" in b
-assert "chip.setVisibility(chip.getChildCount() == 0 ? View.GONE" in b and "[...]" not in b
+assert "formatSlot.setVisibility(format.getChildCount() == 0 ? View.GONE" in b and "[...]" not in b
 d=tempfile.mkdtemp()
 Path(d,"T.java").write_text("""
 package com.android.cts.kitsunebihome;
