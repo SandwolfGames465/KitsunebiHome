@@ -110,6 +110,15 @@ public final class RemoteProfiles {
   /** Density-sized glyph badge, suitable for compound drawables. Set its contentDescription separately. */
   public static Drawable drawable(Context c, String buttonId, int color) {
     final String text = glyph(c, buttonId);
+    int rid = text.isEmpty() ? 0 : c.getResources().getIdentifier("ri_" + buttonId, "drawable", c.getPackageName());
+    if (rid != 0) {
+      Drawable v = c.getDrawable(rid);
+      if (v != null) {
+        v = v.mutate(); v.setTint(color);
+        final int vs = Math.round(48 * c.getResources().getDisplayMetrics().density);
+        v.setBounds(0, 0, vs, vs); return v;
+      }
+    }
     final int size = Math.round(48 * c.getResources().getDisplayMetrics().density);
     Drawable icon = new Drawable() {
       final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
