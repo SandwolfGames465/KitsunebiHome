@@ -16,7 +16,7 @@ final class LastInput {
 
   static boolean valid(String kind) {
     return "touch".equals(kind) || "none".equals(kind) || "generic".equals(kind)
-        || "gamepad".equals(kind) || "firetv".equals(kind)
+        || ControllerHints.known(kind) || "gamepad".equals(kind) || "firetv".equals(kind)
         || "googletv".equals(kind) || "onn_old".equals(kind);
   }
   static String kind(Context c) {
@@ -27,6 +27,7 @@ final class LastInput {
   private static boolean has(int sources, int source) { return (sources & source) == source; }
   static String classify(String remote, int sources, boolean touch, boolean virtual, boolean key) {
     if (touch) return "touch";
+    if (!virtual && ControllerHints.known(remote)) return remote;
     // Real remote identity wins over misleading GAMEPAD/JOYSTICK source flags.
     if ("firetv".equals(remote) || "googletv".equals(remote) || "onn_old".equals(remote)) return remote;
     if ("generic".equals(remote)) return "generic";
@@ -87,7 +88,8 @@ final class LastInput {
     boolean touch = e instanceof MotionEvent && (has(source, InputDevice.SOURCE_TOUCHSCREEN)
         || has(source, InputDevice.SOURCE_STYLUS));
     int sources = source | (device == null ? 0 : device.getSources());
-    String remote = RemoteProfiles.matchDevice(c, device);
+    String family = ControllerHints.family(device);
+    String remote = family.isEmpty() ? RemoteProfiles.matchDevice(c, device) : family;
     String next = classify(remote, sources, touch, device == null || device.isVirtual(), e instanceof KeyEvent);
     // Keep player input writes away from the launcher settings snapshot.
     SharedPreferences prefs = c.getSharedPreferences("last_input", 0);
@@ -102,6 +104,7 @@ final class LastInput {
   }
   static String hints(Context c) {
     String k = kind(c);
+    if (ControllerHints.known(k)) return ControllerHints.hints(k);
     if ("gamepad".equals(k)) return "(A) Select   (B) Back   (X) Libraries   (Y) View Options   (Menu) Options";
     if ("generic".equals(k)) return "● Select   ↶ Back";
     if ("firetv".equals(k) || "googletv".equals(k) || "onn_old".equals(k)) {

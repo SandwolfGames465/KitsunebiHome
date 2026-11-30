@@ -22,6 +22,8 @@ public class Context {
   public final Pref prefs; private final Pref settings; private final String assets;
   public Context(String path,String a) { prefs=new Pref(path); settings=new Pref(path+".settings"); assets=a; }
   public android.content.res.Resources getResources() { return null; }
+  public String getPackageName() { return "com.android.cts.kitsunebihome"; }
+  public android.graphics.drawable.Drawable getDrawable(int id) { return null; }
   public SharedPreferences getSharedPreferences(String s,int m) {
     if (s.equals("last_input")) return prefs;
     if (s.equals("k")) return settings;
@@ -53,6 +55,7 @@ public class InputDevice {
   public InputDevice(String n,int v,int s,boolean virt) { name=n; vendor=v; sources=s; virtual=virt; }
   public String getName() { return name; }
   public int getVendorId() { return vendor; }
+  public int getProductId() { return 0; }
   public int getSources() { return sources; }
   public boolean isVirtual() { return virtual; }
 }""",
@@ -82,6 +85,7 @@ public class KeyEvent extends InputEvent {
   public KeyEvent(InputDevice x,int s,int id,long t) { this(x,s,id,t,KEYCODE_DPAD_CENTER); }
   public KeyEvent(InputDevice x,int s,int id,long t,int keyCode) { super(x,s,id,t); code=keyCode; }
   public int getKeyCode() { return code; }
+  public static String keyCodeToString(int code) { return "KEYCODE_"+code; }
 }""",
 "android/view/MotionEvent.java":"""
 package android.view;
@@ -168,7 +172,7 @@ with tempfile.TemporaryDirectory() as d:
     tmp=Path(d); files=[]
     for name,text in stubs.items():
         p=tmp/name; p.parent.mkdir(parents=True,exist_ok=True);p.write_text(text);files.append(str(p))
-    subprocess.run(["javac","--release","8","-cp",f"{sdk}:{jsonjar}","-d",d,*files,str(src/"LastInput.java"),str(src/"RemoteProfiles.java")],check=True)
+    subprocess.run(["javac","--release","8","-cp",f"{sdk}:{jsonjar}","-d",d,*files,str(src/"LastInput.java"),str(src/"RemoteProfiles.java"),str(src/"ControllerHints.java")],check=True)
     cp=f"{d}:{jsonjar}:{sdk}"
     prefs=str(tmp/"prefs.properties")
     for phase in ("fire","restore-fire","touch","restore-touch"):

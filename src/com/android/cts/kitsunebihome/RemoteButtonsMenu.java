@@ -61,6 +61,8 @@ final class RemoteButtonsMenu extends android.content.ContextWrapper {
       }});
     }}));
     list.addView(txt("Artwork does not change learned keys. Choose older Onn manually when needed.",14,0xffbbbbbb));
+    String controllerLegend = ControllerHints.legend(LastInput.kind(this));
+    if (!controllerLegend.isEmpty()) list.addView(txt(controllerLegend,14,0xffbbbbbb));
     if (learnFor != null) {
       learnMsg = txt("Press the button for " + RemoteMap.LABELS[RemoteMap.idx(learnFor)] + ("back".equals(learnFor) ? ". Use Cancel to stop." : ". Back cancels."),18,ORANGE);
       list.addView(learnMsg);
