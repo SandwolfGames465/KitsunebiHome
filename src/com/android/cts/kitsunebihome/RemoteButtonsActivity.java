@@ -1,128 +1,23 @@
 package com.android.cts.kitsunebihome;
 
 import android.app.Activity;
-import android.content.Intent;
-import android.graphics.drawable.*;
 import android.os.Bundle;
-import android.provider.Settings;
 import android.view.*;
-import android.widget.*;
 
-/** Simple "Remote buttons" screen: enable each mapping and learn its key by pressing it. */
+/** Compatibility entry point. Settings navigation uses RemoteButtonsMenu directly. */
 public class RemoteButtonsActivity extends Activity {
-  static final int ORANGE = 0xffff9900, DARK = 0xff232f3e;
-  final RemoteLearning.KeyTail fallbackTail = new RemoteLearning.KeyTail();
-  LinearLayout list; String learnFor; TextView learnMsg;
-
-  int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
-
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
-    list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); list.setPadding(dp(16), dp(20), dp(16), dp(20));
-    setContentView(OsdDialog.page(this, list, 560)); render();
+    RemoteButtonsMenu.show(this);
+    finish();
   }
-  @Override protected void onResume() { super.onResume(); render(); }
-  @Override protected void onPause() { super.onPause(); RemoteLearning.cancel(); learnFor = null; }
-
-  TextView btn(String label, View.OnClickListener c) {
-    TextView t = new TextView(this); t.setText(label); t.setTextColor(ORANGE); t.setTextSize(16); t.setPadding(dp(14), dp(10), dp(14), dp(10));
-    t.setFocusable(true); t.setClickable(true); t.setOnClickListener(c);
-    StateListDrawable sl = new StateListDrawable(); GradientDrawable f = new GradientDrawable(); f.setColor(0x33ff9900); f.setStroke(dp(2), ORANGE); f.setCornerRadius(dp(8));
-    sl.addState(new int[]{android.R.attr.state_focused}, f); sl.addState(new int[]{}, new ColorDrawable(0)); t.setBackground(sl); return t;
-  }
-  TextView txt(String s, int size, int color) { TextView t = new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color); return t; }
-
-  void render() {
-    list.removeAllViews();
-    list.addView(txt("Remote buttons", 26, 0xffffffff));
-    TextView intro = txt("Pick an action, learn its key, then enable it. Menu means item options (hold / Start); gear 83 means OSD. Input/star, Free TV and app shortcuts stay unmapped until you choose. Use the accessibility service for system keys and mouse mode.", 15, 0xffdddddd);
-    intro.setPadding(0, dp(6), 0, dp(8)); list.addView(intro);
-    boolean svc = HomeKeyService.enabled(this);
-    list.addView(txt("Service: " + (svc ? "ON" : "OFF"), 16, svc ? 0xff66dd66 : 0xffff8866));
-    if (!svc) list.addView(txt("Limited learning without the accessibility service. Enable it for full remote-button learning.", 15, 0xffff8866));
-    if (!svc) list.addView(btn("Open Accessibility settings", new View.OnClickListener() { public void onClick(View v) {
-      try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); } catch (Throwable t) {} }}));
-    list.addView(btn("Remote artwork: " + RemoteProfiles.label(this), new View.OnClickListener() { public void onClick(View v) {
-      new OsdDialog.Builder(RemoteButtonsActivity.this).setTitle("Remote artwork").setItems(RemoteProfiles.labels(),
-        new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d,int which) {
-          RemoteProfiles.select(RemoteButtonsActivity.this,RemoteProfiles.ids()[which]); render();
-        }}).setNegativeButton("Cancel",null).show();
-    }}));
-    list.addView(txt("Artwork does not change learned keys. Choose older Onn manually when needed.",14,0xffbbbbbb));
-    if (learnFor != null) {
-      learnMsg = txt("Press the button for " + RemoteMap.LABELS[RemoteMap.idx(learnFor)] + ("back".equals(learnFor) ? ". Use Cancel to stop." : ". Back cancels."),18,ORANGE);
-      list.addView(learnMsg);
-      TextView cancel = btn("Cancel learning", new View.OnClickListener() { public void onClick(View v) { learnFor = null; RemoteLearning.cancel(); render(); }});
-      list.addView(cancel); cancel.requestFocus();
-    }
-    for (int i = 0; i < RemoteMap.NAMES.length; i++) {
-      final String n = RemoteMap.NAMES[i];
-      LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(12), dp(10), dp(12), dp(10));
-      GradientDrawable g = new GradientDrawable(); g.setColor(0x33000000); g.setCornerRadius(dp(8)); card.setBackground(g);
-      TextView label = txt(RemoteMap.LABELS[i],18,0xffffffff);
-      if (!RemoteProfiles.glyph(this,n).isEmpty()) {
-        label.setCompoundDrawables(RemoteProfiles.drawable(this,n,0xffff9900),null,null,null);
-        label.setCompoundDrawablePadding(dp(8));
-      }
-      card.addView(label);
-      TextView h = txt(RemoteMap.HELP[i], 14, 0xffbbbbbb); h.setPadding(0, dp(2), 0, dp(6)); card.addView(h);
-      final boolean on = RemoteMap.enabled(this, n);
-      card.addView(txt("Key: " + RemoteMap.describe(this, n), 14, 0xffdddddd));
-      card.addView(btn("Action: " + RemoteMap.actionLabel(this,n), new View.OnClickListener() { public void onClick(View v) {
-        new OsdDialog.Builder(RemoteButtonsActivity.this).setTitle("Button action").setItems(RemoteMap.ACTION_LABELS,
-          new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d,int which) {
-            RemoteMap.setAction(RemoteButtonsActivity.this,n,RemoteMap.ACTIONS[which]); render();
-          }}).setNegativeButton("Cancel",null).show();
-      }}));
-      LinearLayout row = new LinearLayout(this);
-      row.addView(btn(on ? "Enabled: ON" : "Enabled: OFF", new View.OnClickListener() { public void onClick(View v) {
-        if (!on && !RemoteMap.configured(RemoteButtonsActivity.this, n)) { Toast.makeText(RemoteButtonsActivity.this, "Learn a button first", Toast.LENGTH_SHORT).show(); return; }
-        RemoteMap.setEnabled(RemoteButtonsActivity.this, n, !on); render(); }}));
-      row.addView(btn("Learn", new View.OnClickListener() { public void onClick(View v) { beginLearn(n); }}));
-      if (RemoteMap.DEF_CODE[i] != 0) row.addView(btn("Default", new View.OnClickListener() { public void onClick(View v) {
-        RemoteMap.set(RemoteButtonsActivity.this, n, RemoteMap.DEF_ON[RemoteMap.idx(n)], RemoteMap.DEF_CODE[RemoteMap.idx(n)]); render(); }}));
-      card.addView(row);
-      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(10); list.addView(card, lp);
-    }
-  }
-
-  void beginLearn(String name) {
-    learnFor = name;
-    if (HomeKeyService.enabled(this)) RemoteLearning.begin(new RemoteLearning.Listener() {
-      public void captured(KeyEvent event) { finishLearn(event); }
-    });
-    else RemoteLearning.cancel();
-    render();
-  }
-
-  void finishLearn(KeyEvent e) {
-    String name = learnFor;
-    RemoteLearning.cancel(); learnFor = null;
-    if (name == null) return;
-    if (e.getKeyCode() != KeyEvent.KEYCODE_BACK || "back".equals(name)) {
-      boolean saved = RemoteMap.learn(this, name, e);
-      Toast.makeText(this, saved ? "Learned " + RemoteMap.describe(this, name) :
-        "Could not save this button. Try again; Android must provide a key code or scan code.", Toast.LENGTH_LONG).show();
-    }
-    render();
-  }
-
   @Override public boolean dispatchKeyEvent(KeyEvent e) {
-    LastInput.note(this, e);
-    if (fallbackTail.consume(e)) return true;
-    // Enabled services capture before the system handles keys. Activity capture is
-    // strictly a fallback; it cannot receive all remote/system buttons.
-    if (learnFor == null || HomeKeyService.enabled(this)) return super.dispatchKeyEvent(e);
-    if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
-      fallbackTail.remember(e); finishLearn(e);
-    }
-    return true;
+    LastInput.note(this,e); return super.dispatchKeyEvent(e);
   }
-  @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {
-    LastInput.note(this, e); return super.dispatchGenericMotionEvent(e);
+  @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
+    LastInput.note(this,e); return super.dispatchGenericMotionEvent(e);
   }
-  @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
-    LastInput.note(this, e); return super.dispatchTouchEvent(e);
+  @Override public boolean dispatchTouchEvent(MotionEvent e) {
+    LastInput.note(this,e); return super.dispatchTouchEvent(e);
   }
-
 }

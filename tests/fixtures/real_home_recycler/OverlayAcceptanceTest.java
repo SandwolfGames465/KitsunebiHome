@@ -185,4 +185,55 @@ public class OverlayAcceptanceTest {
     } finally {org.robolectric.shadows.ShadowProcess.setProcessName("");}
   }
 
+
+  @Test public void permissionsAndRemoteAreInternalOverlayScreens() {
+    LauncherControls.general(app); row("Permissions");
+    OsdDialog permissions=top();
+    java.util.List<String> labels=new java.util.ArrayList<String>(); collectLabels(permissions.getWindow().getDecorView(), labels);
+    for(PermActivity.Item item:PermActivity.permissionItems(app)) assertTrue(item.title,labels.contains(item.title));
+    assertNoActivity(); permissions.dismiss();
+    LauncherControls.general(app); row("Remote buttons");
+    OsdDialog remote=top();
+    assertNotNull(row(remote.getWindow().getDecorView(),"Remote artwork:"));
+    row(remote.getWindow().getDecorView(),"Remote artwork:").performClick();
+    OsdDialog artwork=top(); assertEquals(OsdWindow.type(app),artwork.getWindow().getAttributes().type);
+    row(artwork.getWindow().getDecorView(),RemoteProfiles.labels()[0]).performClick();
+    row(remote.getWindow().getDecorView(),"Action:").performClick();
+    OsdDialog actions=top(); row(actions.getWindow().getDecorView(),RemoteMap.ACTION_LABELS[0]).performClick();
+    assertNoActivity();
+  }
+  static void collectLabels(View v,java.util.List<String> out) {
+    if(v instanceof TextView)out.add(((TextView)v).getText().toString());
+    if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++)collectLabels(((ViewGroup)v).getChildAt(i),out);
+  }
+  @Test public void overlayRemoteLearningFallbackCapturesAndSwallowsTail() {
+    RemoteButtonsMenu menu=new RemoteButtonsMenu(app); menu.open(); menu.beginLearn("settings");
+    long t=android.os.SystemClock.uptimeMillis();
+    android.view.KeyEvent down=new android.view.KeyEvent(t,t,android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.KEYCODE_F9,0);
+    assertTrue(menu.dialog.dispatchKeyEvent(down));
+    assertNull(menu.learnFor); assertEquals(KeyEvent.KEYCODE_F9,RemoteMap.code(app,"settings"));
+    assertTrue(menu.dialog.dispatchKeyEvent(new android.view.KeyEvent(t,t+1,android.view.KeyEvent.ACTION_UP,android.view.KeyEvent.KEYCODE_F9,0)));
+    menu.beginLearn("settings"); menu.dialog.dismiss(); assertFalse(RemoteLearning.active()); assertNull(menu.learnFor);
+    assertNoActivity();
+  }
+  @Test public void overlayRemoteLearningServicePathAndPermissionsExplicitGrant() {
+    HomeKeyService service=Robolectric.buildService(HomeKeyService.class).create().get(); service.onServiceConnected();
+    RemoteButtonsMenu menu=new RemoteButtonsMenu(app); menu.open(); menu.beginLearn("settings"); assertTrue(RemoteLearning.active());
+    RemoteLearning.capture(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.KEYCODE_F10));
+    assertNull(menu.learnFor); assertEquals(KeyEvent.KEYCODE_F10,RemoteMap.code(app,"settings")); assertNoActivity();
+    menu.dialog.dismiss(); service.onUnbind(new Intent());
+    PermissionMenu perms=new PermissionMenu(app); perms.open(); assertNoActivity();
+    assertTrue(perms.request("usage")); Intent grant=shadowOf((android.app.Application)app).getNextStartedActivity();
+    assertNotNull(grant); assertEquals(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS,grant.getAction());
+    assertNull(grant.getComponent()); assertNull(shadowOf((android.app.Application)app).getNextStartedActivity());
+  }
+
+  void assertNoActivity(){assertNull(shadowOf(app).getNextStartedActivity()); assertNull(MainActivity.foreground);}
+  View row(View root,String prefix) {
+    if(root instanceof TextView && ((TextView)root).getText().toString().startsWith(prefix))return root;
+    if(root instanceof ViewGroup)for(int i=0;i<((ViewGroup)root).getChildCount();i++){
+      View v=row(((ViewGroup)root).getChildAt(i),prefix); if(v!=null)return v;
+    }
+    return null;
+  }
 }

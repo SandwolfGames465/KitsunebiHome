@@ -28,6 +28,14 @@ public class PermActivity extends Activity {
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
     first = getIntent().getBooleanExtra("first", false);
+    items = permissionItems(this);
+    list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); list.setPadding(dp(16), dp(20), dp(16), dp(20));
+    setContentView(OsdDialog.page(this, list, 560));
+    render();
+  }
+
+  static List<Item> permissionItems(Context c) {
+    List<Item> items = new ArrayList<Item>();
     int api = Build.VERSION.SDK_INT;
     Item[] all = {
       new Item("storage", "Storage / all files access", 23, 99, "Used to create the /sdcard/Kitsunebi folders (Music, Audiobooks, Movies, Books) and to show the files you drop in them automatically in the Music, Audiobooks and Video tabs. Without it the folders are not created and nothing shows up automatically. You can still add files and folders yourself with the Add buttons. On Android 11 and up this opens the All files access page, where you turn KitsunebiHome on."),
@@ -37,14 +45,12 @@ public class PermActivity extends Activity {
       new Item("notif", "Notification access", 18, 99, "Used by the optional Recommendations tab to show legacy recommendation notifications on older Android TV. It only looks for recommendation notifications and does not store or send anything. Without it only the newer Watch Next rows can appear. This opens a Settings list where you switch KitsunebiHome on."),
       new Item("write", "Modify system settings", 23, 99, "Lets the video and Live TV players adjust screen brightness, like a brightness control while watching and an optional dynamic contrast effect that shifts brightness with the picture (off by default). Without it, brightness stays wherever your system has it."),
       new Item("homekey", "Home button (accessibility service)", 16, 99, "Optional, for Android TV and Google TV boxes where the stock launcher can't be replaced. Lets Kitsunebi Home open when you press Home and stops any video playing in its players. It only watches the Home key, reads no screen content, and every other button is passed through untouched. Opens Settings > Accessibility, where you turn on Kitsunebi Home button. Off by default. If your device never delivers the Home key to apps, nothing breaks."),
-      new Item("overlay", "Display over other apps (optional)", 23, 99, "Optional. Lets the gear key open the KitsunebiHome menu on top of other apps. Without it the gear key only works inside KitsunebiHome. This opens a Settings page where you switch KitsunebiHome on. It never asks by itself."),
-      new Item("wss", "Softmod Settings (ADB only)", 1, 99, "Optional. Granted only from a computer over ADB, never from this screen. When granted, the ★ Softmod Settings entry appears in the menu, with status bar icon and ADB toggles. Kitsunebi Home also turns its own Home button accessibility service back on after boots and updates, keeping every other accessibility service you already use. Without it nothing here changes and you enable the service by hand in Settings.").adb("adb shell pm grant " + getPackageName() + " android.permission.WRITE_SECURE_SETTINGS"),
-      new Item("dump", "Diagnostics (ADB only)", 1, 99, "Optional, for diagnostic state output only. No feature needs it. Granted only from a computer over ADB. Without it nothing changes.").adb("adb shell pm grant " + getPackageName() + " android.permission.DUMP"),
+      new Item("overlay", "Display over other apps (optional)", 23, 99, "Optional. Lets the gear key open the KitsunebiHome menu on top of other apps. A connected accessibility service can also host the overlay without this grant. This opens a Settings page where you switch KitsunebiHome on. It never asks by itself."),
+      new Item("wss", "Softmod Settings (ADB only)", 1, 99, "Optional. Granted only from a computer over ADB, never from this screen. When granted, the ★ Softmod Settings entry appears in the menu, with status bar icon and ADB toggles. Kitsunebi Home also turns its own Home button accessibility service back on after boots and updates, keeping every other accessibility service you already use. Without it nothing here changes and you enable the service by hand in Settings.").adb("adb shell pm grant " + c.getPackageName() + " android.permission.WRITE_SECURE_SETTINGS"),
+      new Item("dump", "Diagnostics (ADB only)", 1, 99, "Optional, for diagnostic state output only. No feature needs it. Granted only from a computer over ADB. Without it nothing changes.").adb("adb shell pm grant " + c.getPackageName() + " android.permission.DUMP"),
       new Item("net", "Network state", 1, 99, "Used to check Wi-Fi and mobile connection state for the Live TV guide and the power control widget. Android grants this automatically when you install, so there is nothing to approve.")};
     for (Item i : all) if (api >= i.min && api <= i.max) items.add(i);
-    list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); list.setPadding(dp(16), dp(20), dp(16), dp(20));
-    setContentView(OsdDialog.page(this, list, 560));
-    render();
+    return items;
   }
 
   boolean granted(String id) {

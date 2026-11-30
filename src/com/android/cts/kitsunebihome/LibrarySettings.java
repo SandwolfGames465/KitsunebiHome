@@ -77,7 +77,7 @@ final class LibrarySettings {
         boolean ok = true; for (String kind : KINDS) { File f = defaultFolder(kind); if (!f.isDirectory() && !f.mkdirs()) ok = false; }
         Toast.makeText(a, ok ? "Default folders ready" : "Storage access needed. Open Permissions.", Toast.LENGTH_LONG).show();
       }}).setNeutralButton("Permissions", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
-        a.startActivity(new Intent(a, PermActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        PermissionMenu.show(a);
       }}).setNegativeButton("Done", null).show();
   }
 }

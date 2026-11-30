@@ -152,11 +152,11 @@ final class LauncherControls {
     acts.add(new Runnable() { public void run() { sp(a).edit().putBoolean(key, !on).apply(); LauncherSync.changed(a); if (after != null) after.run(); }});
   }
 
-  /** General Settings as a Context-only OSD list. Everything that needs an Activity is an explicit external launch. */
+  /** Internal configuration stays in Context-only overlay windows. */
   static void general(final Context a) {
     final List<String> labels = new ArrayList<String>(); final List<Runnable> acts = new ArrayList<Runnable>();
-    labels.add("Permissions"); acts.add(new Runnable() { public void run() { external(a, PermActivity.class); }});
-    labels.add("Remote buttons"); acts.add(new Runnable() { public void run() { external(a, RemoteButtonsActivity.class); }});
+    labels.add("Permissions"); acts.add(new Runnable() { public void run() { PermissionMenu.show(a); }});
+    labels.add("Remote buttons"); acts.add(new Runnable() { public void run() { RemoteButtonsMenu.show(a); }});
     toggleRow(a, labels, acts, "Debug overlay", "debugOverlay", false, new Runnable() { public void run() { PlayerActivity p = RemoteActions.player(); if (p != null) p.updateBanner(); }});
     toggleRow(a, labels, acts, "Volume normalization", AudioNormalization.KEY, true, new Runnable() { public void run() { Toast.makeText(a, "Applies the next time playback opens", Toast.LENGTH_SHORT).show(); }});
     if (StatusIp.offered(a)) toggleRow(a, labels, acts, "Show IP on Status Bar", StatusIp.KEY, false, null);
@@ -342,7 +342,7 @@ final class LauncherControls {
     String[] o = new String[n]; for (int i = 0; i < n; i++) o[i] = MainActivity.DMODES[i];
     new OsdDialog.Builder(a).setTitle("Period").setSingleChoiceItems(o, sp(a).getInt("dataMode", 0), new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       sp(a).edit().putInt("dataMode", w).apply(); d.dismiss(); LauncherSync.changed(a);
-      if (w > 0 && !usageAllowed(a)) { Toast.makeText(a, "Allow usage access in Permissions", Toast.LENGTH_LONG).show(); external(a, PermActivity.class); }
+      if (w > 0 && !usageAllowed(a)) { Toast.makeText(a, "Allow usage access in Permissions", Toast.LENGTH_LONG).show(); PermissionMenu.show(a); }
     }}).show();
   }
   static boolean usageAllowed(Context a) {

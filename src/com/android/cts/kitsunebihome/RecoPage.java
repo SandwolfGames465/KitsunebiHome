@@ -30,7 +30,7 @@ final class RecoPage {
     if (legacy.isEmpty()) l.addView(empty);
     if (Build.VERSION.SDK_INT >= 26) {
       if (a.checkSelfPermission("android.permission.READ_TV_LISTINGS") != PackageManager.PERMISSION_GRANTED) {
-        l.addView(link(a, "Allow TV listings access in Permissions (tap here).", new View.OnClickListener() { public void onClick(View v) { a.startActivity(new Intent(a, PermActivity.class)); }}), 0);
+        l.addView(link(a, "Allow TV listings access in Permissions (tap here).", new View.OnClickListener() { public void onClick(View v) { PermissionMenu.show(a); }}), 0);
       } else {
         final PageRecord rec = a.owner();
         final ContentResolver cr = a.getContentResolver();

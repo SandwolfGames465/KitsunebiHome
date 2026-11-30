@@ -118,9 +118,9 @@ public class OsdDialog extends Dialog {
   }
 
   /** Centered orange panel page for Activity screens. content is placed in a measure-bounded scroll. Returns the root to pass to setContentView. */
-  static View page(android.app.Activity a, View content, int maxWidthDp) {
+  static View page(Context a, View content, int maxWidthDp) {
     float d = a.getResources().getDisplayMetrics().density;
-    a.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xb0000000));
+    if (a instanceof android.app.Activity) ((android.app.Activity)a).getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xb0000000));
     android.widget.FrameLayout frame = new android.widget.FrameLayout(a);
     Panel panel = new Panel(a, (int) (a.getResources().getDisplayMetrics().heightPixels * 0.92f));
     int p = (int) (8 * d); panel.setPadding(p, p, p, p);
