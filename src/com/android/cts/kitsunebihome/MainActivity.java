@@ -540,11 +540,7 @@ public class MainActivity extends Activity {
     loadApps();
     LinearLayout p = new LinearLayout(this); p.setOrientation(LinearLayout.VERTICAL);
     LinearLayout top = new LinearLayout(this); top.setPadding(dp(12), dp(4), dp(12), dp(4)); top.setGravity(Gravity.CENTER_VERTICAL);
-    if (games) {
-      final CheckBox cb = new CheckBox(this); cb.setText("Hide Games from Home"); cb.setChecked(sp.getBoolean("hideGames", false));
-      cb.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton b, boolean c) { sp.edit().putBoolean("hideGames", c).apply(); }});
-      top.addView(cb);
-    } else {
+    if (!games) {
       if (openFolder != null) {
         TextView back = new TextView(this); back.setText("< " + openFolder); back.setTextSize(18); back.setFocusable(true); back.setBackground(focusBg(0)); back.setPadding(dp(8), dp(8), dp(8), dp(8));
         back.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { openFolder = null; select(cur); }});
@@ -564,8 +560,8 @@ public class MainActivity extends Activity {
     for (String n : folderNames()) inFolder.addAll(folderApps(n));
     for (ApplicationInfo a : allApps) {
       if (games) { if (isGame(a)) l.add(a); }
-      else if (openFolder != null) { if (folderApps(openFolder).contains(a.packageName)) l.add(a); }
-      else if (!isGame(a) && !inFolder.contains(a.packageName)) l.add(a);
+      else if (openFolder != null) { if (folderApps(openFolder).contains(a.packageName) && (!isGame(a) || !sp.getBoolean("hideGamesFromApps", true))) l.add(a); }
+      else if ((!isGame(a) || !sp.getBoolean("hideGamesFromApps", true)) && !inFolder.contains(a.packageName)) l.add(a);
     }
     p.addView(grid(l), new LinearLayout.LayoutParams(-1, 0, 1));
     return p;
@@ -906,7 +902,7 @@ public class MainActivity extends Activity {
     return super.dispatchKeyEvent(e);
   }
   @Override public boolean onKeyDown(int k, KeyEvent e) {
-    if (k == KeyEvent.KEYCODE_BUTTON_X) { if (cur.equals("video") || cur.equals("music") || cur.equals("audiobooks")) addMedia(cur); else Toast.makeText(this, "Open Video, Music or Audiobooks to add media", Toast.LENGTH_SHORT).show(); return true; }
+    if (k == KeyEvent.KEYCODE_BUTTON_X) { LibrarySettings.show(this); return true; }
     if (k == KeyEvent.KEYCODE_BUTTON_Y) { Toast.makeText(this, "View Options: not implemented yet", Toast.LENGTH_SHORT).show(); return true; }
     if (k == KeyEvent.KEYCODE_BUTTON_A) { View f = getCurrentFocus(); if (f != null) { f.performClick(); return true; } }
     if (k == KeyEvent.KEYCODE_BUTTON_B) { onBackPressed(); return true; }

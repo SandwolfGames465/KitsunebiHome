@@ -56,7 +56,7 @@ final class LastInput {
   }
   static String hints(Context c) {
     String k = kind(c);
-    if ("gamepad".equals(k)) return "(A) Select   (B) Back   (X) Add Media   (Y) View Options   (Menu) Options";
+    if ("gamepad".equals(k)) return "(A) Select   (B) Back   (X) Libraries   (Y) View Options   (Menu) Options";
     if ("generic".equals(k)) return "● Select   ↶ Back";
     if ("firetv".equals(k) || "googletv".equals(k) || "onn_old".equals(k)) {
       // Older/newer Onn artwork is a family-specific preference, not permission

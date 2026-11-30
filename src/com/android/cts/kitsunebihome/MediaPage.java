@@ -16,14 +16,10 @@ class MediaPage {
   static View build(final MainActivity a, final String kind) {
     ScrollView sc = new ScrollView(a); LinearLayout l = new LinearLayout(a); l.setOrientation(LinearLayout.VERTICAL); l.setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(8)); sc.addView(l);
     final List<String> uris = new ArrayList<String>(), titles = new ArrayList<String>();
-    TextView addB = new TextView(a); addB.setText(kind.equals("video") ? "+ Add media" : "+ Add folder"); addB.setTextSize(a.land ? 20 : 16); addB.setTextColor(0xffff9900); addB.setShadowLayer(4f, 0f, 1.5f, 0xcc000000);
-    addB.setPadding(a.dp(12), a.dp(12), a.dp(12), a.dp(12)); addB.setFocusable(true); addB.setClickable(true); addB.setBackground(a.focusBg(0x88000000));
-    addB.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { a.addMedia(kind); }});
-    l.addView(addB, new LinearLayout.LayoutParams(-1, -2));
     if (!kind.equals("video")) return folders(a, kind, l, sc);
     for (String e : a.sp.getString("lib_" + kind, "").split("\n")) { int t = e.indexOf('\t'); if (t > 0) { uris.add(e.substring(0, t)); titles.add(e.substring(t + 1)); } }
     final int nd = a.sp.getBoolean("default_" + kind, true) ? defaults(kind, uris, titles) : 0;
-    if (uris.isEmpty()) { TextView t = new TextView(a); t.setTextColor(0xffffffff); t.setShadowLayer(4f, 0f, 1.5f, 0xcc000000); t.setText("Your library is empty. Tap + Add media (or X on a controller) to choose files."); t.setPadding(a.dp(4), a.dp(16), a.dp(4), 0); l.addView(t); }
+    if (uris.isEmpty()) { TextView t = new TextView(a); t.setTextColor(0xffffffff); t.setShadowLayer(4f, 0f, 1.5f, 0xcc000000); t.setText("Your library is empty. Open Libraries & Paths from the menu (or press X) to add videos."); t.setPadding(a.dp(4), a.dp(16), a.dp(4), 0); l.addView(t); }
     for (int i = 0; i < uris.size(); i++) {
       final int ix = i; TextView t = new TextView(a); t.setText(titles.get(i)); t.setTextSize(a.land ? 20 : 16); t.setPadding(a.dp(12), a.dp(12), a.dp(12), a.dp(12));
       t.setFocusable(true); t.setClickable(true); t.setBackground(a.focusBg(0x88000000)); t.setTextColor(0xffffffff); t.setShadowLayer(4f, 0f, 1.5f, 0xcc000000);
@@ -79,7 +75,7 @@ class MediaPage {
     entries.addAll(defs);
     for (String e : a.sp.getString("lib_" + kind, "").split("\n")) { int t = e.indexOf('\t'); if (t > 0) entries.add(new String[]{e.substring(0, t), e.substring(t + 1)}); }
     if (entries.isEmpty()) { TextView t = new TextView(a); t.setTextColor(0xffffffff); t.setShadowLayer(4f, 0f, 1.5f, 0xcc000000);
-      t.setText(kind.equals("music") ? "Your library is empty. Tap + Add folder to choose a music folder." : "Your library is empty. Tap + Add folder (one folder per book).");
+      t.setText(kind.equals("music") ? "Your library is empty. Open Libraries & Paths from the menu (or press X) to add music folders." : "Your library is empty. Open Libraries & Paths from the menu (or press X), one folder per book.");
       t.setPadding(a.dp(4), a.dp(16), a.dp(4), 0); l.addView(t); return sc; }
     final TextView st = new TextView(a); st.setText("Scanning..."); st.setTextColor(0xffffffff); st.setShadowLayer(4f, 0f, 1.5f, 0xcc000000); st.setPadding(a.dp(4), a.dp(8), a.dp(4), 0); l.addView(st);
     new Thread(new Runnable() { public void run() {

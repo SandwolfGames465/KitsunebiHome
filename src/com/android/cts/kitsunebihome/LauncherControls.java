@@ -90,7 +90,7 @@ final class LauncherControls {
     final String pref = key;
     Switch sw = new Switch(a); sw.setText(label); sw.setTextSize(16); sw.setTextColor(0xffffffff);
     sw.setMinHeight(a.dp(56)); sw.setPadding(a.dp(16), a.dp(8), a.dp(16), a.dp(8));
-    sw.setFocusable(true); sw.setBackground(a.focusBg(0)); sw.setChecked(a.sp.getBoolean(key, false));
+    sw.setFocusable(true); sw.setBackground(a.focusBg(0)); sw.setChecked(a.sp.getBoolean(key, "hideGamesFromApps".equals(key)));
     body.addView(sw, new LinearLayout.LayoutParams(-1, -2));
     sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
       public void onCheckedChanged(CompoundButton b, boolean value) {
@@ -128,6 +128,7 @@ final class LauncherControls {
     }});
     action(a, body, d, "Launcher wallpaper", new Runnable() { public void run() { a.wallpaper.menu(); }});
     toggle(a, body, "Force app wallpaper", "wallForce", new Runnable() { public void run() { a.wallpaper.refresh(false); }});
+    toggle(a, body, "Hide Games from Apps", "hideGamesFromApps", new Runnable() { public void run() { a.select(a.cur); }});
     toggle(a, body, "Recents row on Home", "showRecents", new Runnable() { public void run() { a.select(a.cur); }});
     action(a, body, d, "Add tab", new Runnable() { public void run() { a.addTab(); }});
     action(a, body, d, "Remove or reorder tabs", new Runnable() { public void run() { manageTabs(a); }});
@@ -210,6 +211,7 @@ final class LauncherControls {
           Toast.makeText(a, LiveData.status, Toast.LENGTH_LONG).show();
           if (a.cur.equals("livetv")) a.select(a.cur);
         }}); }});
+        if (a.cur.equals("livetv")) a.select("livetv");
       }
       if (w == 2) favorites(a);
       if (w == 3) a.select("livetv");
