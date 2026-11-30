@@ -130,6 +130,9 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     });
     setContentView(root); showInfo();
     if (Build.VERSION.SDK_INT >= 33) BackCallback.register(this);
+    initVlc();
+  }
+  void initVlc() {
     try {
       ArrayList<String> options = new ArrayList<String>();
       options.add("--network-caching=" + (live ? liveBuffer.cacheMs : 1500)); options.add("--audio-time-stretch");
@@ -137,7 +140,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       PlayerLog.attach(vlc.getInstance());
       mp = new MediaPlayer(vlc); mp.getVLCVout().addCallback(this);
       Log.i(TAG, "VLC initialized; waiting for output surface");
-    } catch (RuntimeException | LinkageError ex) { setStatus("Error: VLC initialization failed (" + ex.getClass().getSimpleName() + ")", true); }
+    } catch (RuntimeException | LinkageError ex) { setStatus("Error: VLC initialization failed (" + ex.getClass().getSimpleName() + "). Press Play to retry.", true); }
   }
 
   @Override protected void onStart() {
@@ -491,12 +494,18 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (!error) h.postDelayed(hide, 4000);
   }
   boolean retryFailed() {
-    if (!error || destroyed || retrying || uris == null) return false;
+    if (!PlayerRetry.canRetry(error, destroyed, retrying, uris == null ? 0 : uris.length)) return false;
+    if (mp == null) {
+      String last = playbackStatus;
+      initVlc();
+      if (mp == null) { setStatus(last.contains("Press Play to retry") ? last : last + " Press Play to retry.", true); showInfo(); return true; }
+      if (active) { inspectVideoTrack(); h.removeCallbacks(tick); h.post(tick); h.removeCallbacks(formatPoll); h.postDelayed(formatPoll, FORMAT_POLL_MS); }
+    }
     tune(index); return true;
   }
   void toggle() {
-    if (mp == null) return;
     if (error) { retryFailed(); return; }
+    if (mp == null) return;
     userPaused = mp.isPlaying();
     if (userPaused) mp.pause(); else if (ready) mp.play();
     showInfo();
@@ -524,11 +533,11 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_BUTTON_A:
         if (event.getRepeatCount() == 0) {
           if (live && !digits.isEmpty()) { h.removeCallbacks(commitDigits); commitDigits.run(); }
-          else if (live && error) { retryFailed(); }
+          else if (PlayerRetry.routes(key, event.getRepeatCount(), live, error)) { retryFailed(); }
           else if (live) showInfo(); else toggle();
         } return true;
       case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: if (event.getRepeatCount() == 0) toggle(); return true;
-      case KeyEvent.KEYCODE_MEDIA_PLAY: if (error) { retryFailed(); } else if (mp != null) { { userPaused = false; if (ready) mp.play(); showInfo(); }} return true;
+      case KeyEvent.KEYCODE_MEDIA_PLAY: if (event.getRepeatCount() != 0) return true; if (error) { retryFailed(); } else if (mp != null) { { userPaused = false; if (ready) mp.play(); showInfo(); }} return true;
       case KeyEvent.KEYCODE_MEDIA_PAUSE: if (mp != null) { userPaused = true; mp.pause(); showInfo(); } return true;
       case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
         if (!live && mp != null) mp.setTime(mp.getTime() + 10000); showInfo(); return true;

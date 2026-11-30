@@ -1,0 +1,18 @@
+package com.android.cts.kitsunebihome;
+
+import android.view.KeyEvent;
+
+final class PlayerRetry {
+  private PlayerRetry() {}
+  static boolean isRetryKey(int key) {
+    return key == KeyEvent.KEYCODE_MEDIA_PLAY || key == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+      || key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER;
+  }
+  static boolean canRetry(boolean error, boolean destroyed, boolean retrying, int uriCount) {
+    return error && !destroyed && !retrying && uriCount > 0;
+  }
+  /** True when this key press must be consumed as a failed-stream retry (first press only). */
+  static boolean routes(int key, int repeat, boolean live, boolean error) {
+    return repeat == 0 && error && isRetryKey(key) && (live || key == KeyEvent.KEYCODE_MEDIA_PLAY || key == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+  }
+}
