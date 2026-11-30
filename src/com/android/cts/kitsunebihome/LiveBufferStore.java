@@ -17,12 +17,14 @@ import java.util.Map;
 final class LiveBufferStore {
   static final String FILE = "live_buffer";
   static final long STALE_MS = 7L * 24 * 3600 * 1000;
+  static final double MAX_BPS = 1e9; // 1 GB/s sanity cap
+  static double clamp(double v) { return Double.isNaN(v) || v < 0 ? 0 : Math.min(v, MAX_BPS); }
   static final int MAX_ENTRIES = 512, PRUNE_TO = 448;
 
   /** target ms, stream bytes/s, speed bytes/s (EWMA), last update wall-clock ms. */
   static final class Entry {
     int targetMs; double streamBps, speedBps; long ts;
-    String encode() { return targetMs + "," + Math.round(streamBps) + "," + Math.round(speedBps) + "," + ts; }
+    String encode() { return targetMs + "," + Math.round(clamp(streamBps)) + "," + Math.round(clamp(speedBps)) + "," + ts; }
     static Entry decode(String s, long now) {
       if (s == null) return null;
       try {
@@ -33,13 +35,15 @@ final class LiveBufferStore {
         e.speedBps = Double.parseDouble(p[2]); e.ts = Long.parseLong(p[3]);
         if (now - e.ts > STALE_MS || e.ts > now + 86400000L) return null;
         if (e.targetMs < 0 || e.targetMs > LiveBufferPolicy.CAP_MS) e.targetMs = 0;
-        if (!(e.streamBps >= 0) || !(e.speedBps >= 0)) return null;
+        if (Double.isNaN(e.streamBps) || Double.isNaN(e.speedBps)) return null;
+        e.streamBps = clamp(e.streamBps); e.speedBps = clamp(e.speedBps);
         return e;
       } catch (RuntimeException ex) { return null; }
     }
   }
   static double ewma(double old, double sample) {
     if (!(sample > 0) || Double.isInfinite(sample)) return old;
+    sample = clamp(sample);
     return old > 0 ? old * 0.7 + sample * 0.3 : sample;
   }
   /** Conservative speed: keep the lower of EWMA and the new sample so one burst can't trust a server. */
