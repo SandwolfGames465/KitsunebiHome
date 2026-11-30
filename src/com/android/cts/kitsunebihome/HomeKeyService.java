@@ -45,16 +45,17 @@ public class HomeKeyService extends AccessibilityService {
     }
     int k = e.getKeyCode(); boolean up = e.getAction() == KeyEvent.ACTION_UP;
     String a = RemoteMap.actionFor(this, e);
-    if (a != null) {
-      if (a.equals("mouse") && Build.VERSION.SDK_INT < 24) return false;
-      if (up) {
-        try {
-          if (a.equals("home")) open(null);
-          else if (a.equals("guide")) open("livetv");
-          else if (a.equals("settings")) { Intent i = new Intent(this, MainActivity.class); i.putExtra("showOsd", true); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP); startActivity(i); }
-          else if (a.equals("mouse")) { if (mouse) exitMouse(); else enterMouse(); }
-        } catch (Throwable t) {}
-      }
+    if ("mouse".equals(a)) {
+      if (Build.VERSION.SDK_INT < 24) return false;
+      if (up && !e.isCanceled()) { if (mouse) exitMouse(); else enterMouse(); }
+      return true;
+    }
+    // Cursor navigation wins over learned navigation mappings while in mouse mode.
+    boolean cursorKey = k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN ||
+      k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT ||
+      k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER;
+    if (!(mouse && cursorKey) && RemoteActions.canHandle(a)) {
+      if (up && !e.isCanceled()) try { RemoteActions.run(this, a); } catch (RuntimeException t) {}
       return true;
     }
     if (!mouse) return false;

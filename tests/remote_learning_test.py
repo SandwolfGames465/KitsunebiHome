@@ -65,6 +65,41 @@ public class RemoteLearningTest {
   static void ok(boolean b) { checks++; if(!b) throw new AssertionError("check "+checks); }
   public static void main(String[] args) {
     Context c = new Context(new java.io.File(args[0]));
+    // Defaults and off-by-default keys from the three requested remotes.
+    ok(RemoteMap.NAMES.length == RemoteMap.LABELS.length);
+    ok(RemoteMap.NAMES.length == RemoteMap.DEF_ACTION.length);
+    ok(!RemoteMap.enabled(c,"inputs") && !RemoteMap.configured(c,"inputs"));
+    ok(RemoteMap.actionFor(c,e(178,0,5,0,1,A)) == null);
+    ok("options".equals(RemoteMap.actionFor(c,e(82,0,5,0,1,A))));
+    ok("settings".equals(RemoteMap.action(c,"settings")));
+    ok("channel_up".equals(RemoteMap.actionFor(c,e(166,0,5,0,1,A))));
+    ok("channel_down".equals(RemoteMap.actionFor(c,e(167,0,5,0,1,A))));
+    ok("guide".equals(RemoteMap.actionFor(c,e(170,0,5,0,1,A))));
+    ok(!RemoteMap.enabled(c,"free_tv") && "system".equals(RemoteMap.action(c,"free_tv")));
+    for (String app : new String[]{"youtube","netflix","disney","paramount"})
+      ok(!RemoteMap.enabled(c,app) && "system".equals(RemoteMap.action(c,app)));
+    // Input can be learned without implicitly enabling it.
+    ok(RemoteMap.learn(c,"inputs",e(178,0,5,0,1,A)));
+    ok(!RemoteMap.enabled(c,"inputs"));
+    RemoteMap.setEnabled(c,"inputs",true);
+    ok("inputs".equals(RemoteMap.actionFor(c,e(178,0,5,0,1,A))));
+    RemoteMap.setEnabled(c,"inputs",false);
+    // Back is learnable, not a reserved cancellation key.
+    ok(RemoteMap.learn(c,"back",e(4,0,5,0,1,A)));
+    RemoteMap.setAction(c,"back","info"); RemoteMap.setEnabled(c,"back",true);
+    ok("info".equals(RemoteMap.actionFor(c,e(4,0,5,0,1,A))));
+    RemoteMap.setEnabled(c,"back",false);
+    // App shortcuts only intercept after the user chooses an action and enables.
+    ok(RemoteMap.learn(c,"youtube",e(289,0,5,0,1,A)));
+    RemoteMap.setEnabled(c,"youtube",true);
+    ok(RemoteMap.actionFor(c,e(289,0,5,0,1,A)) == null);
+    RemoteMap.setAction(c,"youtube","guide");
+    ok("guide".equals(RemoteMap.actionFor(c,e(289,0,5,0,1,A))));
+    RemoteMap.setAction(c,"youtube","unrecognized");
+    ok("guide".equals(RemoteMap.action(c,"youtube")));
+    RemoteMap.cache = null;
+    ok("guide".equals(RemoteMap.actionFor(c,e(289,0,5,0,1,A))));
+    RemoteMap.setEnabled(c,"youtube",false);
     KeyEvent unknown = e(0,701,5,0,1,A);
     ok(RemoteMap.learn(c,"mouse",unknown));
     ok(RemoteMap.configured(c,"mouse"));

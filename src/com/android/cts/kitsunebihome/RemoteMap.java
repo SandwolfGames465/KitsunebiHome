@@ -8,15 +8,14 @@ import org.json.JSONObject;
 
 /** Remappable button settings, stored in the user copy of the remote profiles data file (files/remote_profiles.json). */
 public class RemoteMap {
-  static final String[] NAMES = {"home", "mouse", "settings", "guide"};
-  static final String[] LABELS = {"Home button", "Profile / person button: Mouse mode", "Settings / gear button (Notification key)", "Guide button"};
-  static final String[] HELP = {
-    "Opens Kitsunebi Home and stops playing video.",
-    "Toggles Mouse mode: D-pad moves an on-screen cursor, Center taps. Press the button again to exit. Back works normally.",
-    "Opens the Kitsunebi controls panel (System Settings is its first item).",
-    "Opens the Live TV guide."};
-  static final int[] DEF_CODE = {3, 0, 83, 172};
-  static final boolean[] DEF_ON = {true, false, false, false};
+  static final String[] NAMES = {"home", "mouse", "settings", "guide", "inputs", "live", "menu", "channel_up", "channel_down", "power", "mic", "back", "up", "down", "left", "right", "select", "volume_up", "volume_down", "mute", "free_tv", "youtube", "netflix", "disney", "paramount", "rewind", "play_pause", "fast_forward"};
+  static final String[] LABELS = {"Home", "Profile / person", "Gear / notification", "Guide", "Input / star", "TV / Live bookmark", "Menu", "Channel +", "Channel minus", "Power", "Microphone", "Back", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "D-pad center", "Volume +", "Volume minus", "Mute", "Free TV", "YouTube", "Netflix", "Disney+", "Paramount+", "Rewind", "Play / pause", "Fast forward"};
+  static final String[] HELP = {"Opens Kitsunebi Home and stops video.", "Toggle cursor mode. D-pad moves, Center clicks.", "Opens the launcher controls panel.", "Opens Live TV.", "Same function on both Onn remotes. Learn its received key to map it. Off by default.", "Opens Live TV.", "Opens options for the focused item, like holding it or controller Start.", "Next channel while Live TV is playing. Otherwise passes through.", "Previous channel while Live TV is playing. Otherwise passes through.", "System behavior unless explicitly mapped. Some remotes send this only to the TV.", "System voice behavior unless mapped and Android delivers its key.", "System Back unless explicitly mapped. Use Cancel to stop learning.", "Normal navigation unless mapped.", "Normal navigation unless mapped.", "Normal navigation unless mapped.", "Normal navigation unless mapped.", "Normal selection unless mapped.", "System volume unless mapped. IR-only presses cannot be learned.", "System volume unless mapped. IR-only presses cannot be learned.", "System mute unless mapped.", "System app shortcut unless explicitly mapped.", "System app shortcut unless explicitly mapped.", "System app shortcut unless explicitly mapped.", "System app shortcut unless explicitly mapped.", "System app shortcut unless explicitly mapped.", "Player transport unless explicitly mapped.", "Player transport unless explicitly mapped.", "Player transport unless explicitly mapped."};
+  static final int[] DEF_CODE = {3, 0, 83, 172, 0, 170, 82, 166, 167, 26, 0, 4, 19, 20, 21, 22, 23, 24, 25, 164, 0, 0, 0, 0, 0, 89, 85, 90};
+  static final boolean[] DEF_ON = {true, false, false, false, false, true, true, true, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false};
+  static final String[] DEF_ACTION = {"home", "mouse", "settings", "guide", "inputs", "guide", "options", "channel_up", "channel_down", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system", "system"};
+  static final String[] ACTIONS = {"options", "system", "home", "mouse", "settings", "guide", "inputs", "channel_up", "channel_down", "info", "play_pause", "rewind", "fast_forward"};
+  static final String[] ACTION_LABELS = {"Focused item options (hold / Start)", "Leave to system / normal player behavior", "Home", "Mouse mode", "Launcher controls OSD", "Live TV", "Video Inputs panel", "Channel up (Live TV only)", "Channel down (Live TV only)", "Program info", "Play / pause", "Rewind", "Fast forward"};
   static JSONObject cache;
 
   static synchronized JSONObject root(Context c) {
@@ -46,7 +45,7 @@ public class RemoteMap {
   }
   static synchronized void set(Context c, String name, boolean on, int code) {
     try {
-      JSONObject e = new JSONObject(); e.put("enabled", on); e.put("code", code);
+      JSONObject e = new JSONObject(); e.put("enabled", on); e.put("code", code); e.put("action", DEF_ACTION[idx(name)]);
       save(c, name, e);
     } catch (Exception t) {}
   }
@@ -77,11 +76,27 @@ public class RemoteMap {
       for (String other : NAMES)
         if (!other.equals(name) && bindingMatches(c, other, event)) setEnabled(c, other, false);
       JSONObject e = new JSONObject();
-      e.put("enabled", enabled(c, name)); e.put("code", event.getKeyCode());
+      e.put("enabled", enabled(c, name)); e.put("action", action(c, name)); e.put("code", event.getKeyCode());
       e.put("scanCode", event.getScanCode()); e.put("deviceId", event.getDeviceId());
       e.put("deviceName", deviceName(event)); e.put("deviceDescriptor", descriptor(event));
       save(c, name, e); return true;
     } catch (Exception t) { return false; }
+  }
+  static String action(Context c, String name) {
+    JSONObject e = entry(c, name); return e == null ? DEF_ACTION[idx(name)] : e.optString("action", DEF_ACTION[idx(name)]);
+  }
+  static synchronized void setAction(Context c, String name, String action) {
+    boolean valid = false; for (String a : ACTIONS) if (a.equals(action)) valid = true;
+    if (!valid) return;
+    try {
+      JSONObject e = entry(c, name);
+      if (e == null) { e = new JSONObject(); e.put("code", code(c,name)); e.put("enabled", enabled(c,name)); }
+      e.put("action", action); save(c,name,e);
+    } catch (Exception t) {}
+  }
+  static String actionLabel(Context c, String name) {
+    String a = action(c,name); for (int i=0;i<ACTIONS.length;i++) if(ACTIONS[i].equals(a)) return ACTION_LABELS[i];
+    return "Leave to system";
   }
   static boolean configured(Context c, String name) {
     JSONObject e = entry(c, name);
@@ -102,7 +117,7 @@ public class RemoteMap {
   /** UNKNOWN codes match only the learned scan code and input device. */
   static String actionFor(Context c, KeyEvent event) {
     for (String n : NAMES) if (enabled(c, n)) {
-      if (bindingMatches(c, n, event)) return n;
+      if (bindingMatches(c, n, event)) { String a = action(c, n); return a.equals("system") ? null : a; }
     }
     return null;
   }

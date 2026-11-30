@@ -18,6 +18,7 @@ import java.io.*;
 import java.util.*;
 
 public class MainActivity extends Activity {
+  static MainActivity foreground;
   static final int ORANGE = 0xffff9900, DARK = 0xff232f3e, GRAY = 0xffe3e6e6;
   SharedPreferences sp;
   LinearLayout root, tabRow, content, hint;
@@ -43,6 +44,8 @@ public class MainActivity extends Activity {
     for (String s : t.split(",")) if (s.length() > 0 && (widgetsOk || !(s.equals("widgets") || s.startsWith("w:")))) tabs.add(s);
     loadGameList();
     build();
+    Intent launch = getIntent();
+    if (launch != null && (launch.hasExtra("showOsd") || launch.hasExtra("showInputs") || launch.hasExtra("openTab"))) onNewIntent(launch);
     if (!sp.getBoolean("permOnboarded", false)) { sp.edit().putBoolean("permOnboarded", true).apply(); startActivity(new Intent(this, PermActivity.class).putExtra("first", true)); }
   }
 
@@ -884,17 +887,7 @@ public class MainActivity extends Activity {
     return false;
   }
   String remoteSet() {
-    try {
-      java.io.InputStream in = getAssets().open("remote_profiles.json"); byte[] b = new byte[in.available()]; in.read(b); in.close();
-      org.json.JSONArray a = new org.json.JSONObject(new String(b, "UTF-8")).getJSONArray("profiles");
-      for (int id : InputDevice.getDeviceIds()) {
-        InputDevice d = InputDevice.getDevice(id); if (d == null || d.isVirtual()) continue;
-        for (int i = 0; i < a.length(); i++) { org.json.JSONObject p = a.getJSONObject(i);
-          org.json.JSONArray vs = p.getJSONArray("vendorIds"); for (int j = 0; j < vs.length(); j++) if (vs.getInt(j) == d.getVendorId()) return p.getString("iconSet");
-          org.json.JSONArray ns = p.getJSONArray("btNameContains"); for (int j = 0; j < ns.length(); j++) if (d.getName().toLowerCase().contains(ns.getString(j).toLowerCase()) && (d.getSources() & InputDevice.SOURCE_KEYBOARD) != 0) return p.getString("iconSet"); }
-      }
-    } catch (Exception e) {}
-    return null;
+    String id = RemoteProfiles.selected(this); return "auto".equals(id) ? null : id;
   }
   void updateHint() {
     hint.removeAllViews(); String rs = remoteSet(); boolean gp = gamepad();
@@ -902,15 +895,19 @@ public class MainActivity extends Activity {
     hint.setVisibility(View.VISIBLE);
     TextView t = new TextView(this); t.setTextColor(0xffffffff); t.setPadding(dp(12), dp(6), dp(12), dp(6));
     String s = gp ? "(A) Select   (B) Back   (X) Add Media   (Y) View Options   (Menu) Options" : "";
-    if (rs != null) s += (s.length() > 0 ? "   |   " : "") + "Remote icon set: " + rs;
+    if (rs != null) s += (s.length() > 0 ? "   |   " : "") + RemoteProfiles.hints(this);
     t.setText(s); hint.addView(t);
+  }
+  @Override public boolean dispatchKeyEvent(KeyEvent e) {
+    if (RemoteActions.dispatch(this,e)) return true;
+    return super.dispatchKeyEvent(e);
   }
   @Override public boolean onKeyDown(int k, KeyEvent e) {
     if (k == KeyEvent.KEYCODE_BUTTON_X) { if (cur.equals("video") || cur.equals("music") || cur.equals("audiobooks")) addMedia(cur); else Toast.makeText(this, "Open Video, Music or Audiobooks to add media", Toast.LENGTH_SHORT).show(); return true; }
     if (k == KeyEvent.KEYCODE_BUTTON_Y) { Toast.makeText(this, "View Options: not implemented yet", Toast.LENGTH_SHORT).show(); return true; }
     if (k == KeyEvent.KEYCODE_BUTTON_A) { View f = getCurrentFocus(); if (f != null) { f.performClick(); return true; } }
     if (k == KeyEvent.KEYCODE_BUTTON_B) { onBackPressed(); return true; }
-    if (k == KeyEvent.KEYCODE_BUTTON_START || k == KeyEvent.KEYCODE_MENU) { View f = getCurrentFocus(); if (f != null && f.performLongClick()) return true; }
+    if (k == KeyEvent.KEYCODE_BUTTON_START) { View f = getCurrentFocus(); if (f != null && f.performLongClick()) return true; }
     if (k == KeyEvent.KEYCODE_GUIDE || k == KeyEvent.KEYCODE_TV) { if (!tabs.contains("livetv")) { tabs.add("livetv"); saveTabs(); } select("livetv"); return true; }
     return super.onKeyDown(k, e);
   }
@@ -919,12 +916,13 @@ public class MainActivity extends Activity {
     if (openFolder != null) { openFolder = null; select(cur); return; }
     if (!cur.equals("home")) select("home");
   }
-  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); openFolder = null; if (i.getBooleanExtra("showOsd", false)) { i.removeExtra("showOsd"); h.post(new Runnable() { public void run() { LauncherControls.showOsd(MainActivity.this); }}); return; } String ot = i.getStringExtra("openTab"); if (ot != null) { if (!tabs.contains(ot)) { tabs.add(ot); saveTabs(); } select(ot); } else select("home"); }
+  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); openFolder = null; if (i.getBooleanExtra("showInputs", false)) { i.removeExtra("showInputs"); h.post(new Runnable() { public void run() { HostInputs.show(MainActivity.this); }}); return; } if (i.getBooleanExtra("showOsd", false)) { i.removeExtra("showOsd"); h.post(new Runnable() { public void run() { LauncherControls.showOsd(MainActivity.this); }}); return; } String ot = i.getStringExtra("openTab"); if (ot != null) { if (!tabs.contains(ot)) { tabs.add(ot); saveTabs(); } select(ot); } else select("home"); }
   @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); build(); }
   @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) { if (rq == 10) { askedPhone = false; return; }
     if (rq == 9) { ensureDirs(); select(cur); return; }
     if ((rq == 7 || rq == 8) && (cur.equals("recommendations") || cur.equals("video") || cur.equals("music") || cur.equals("audiobooks"))) select(cur); }
   @Override protected void onStart() { super.onStart(); try { host.startListening(); } catch (Exception e) {} }
   @Override protected void onStop() { super.onStop(); try { host.stopListening(); } catch (Exception e) {} stopTick(); }
-  @Override protected void onResume() { super.onResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
+  @Override protected void onPause() { if (foreground == this) foreground = null; super.onPause(); }
+  @Override protected void onResume() { super.onResume(); foreground = this; if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
 }

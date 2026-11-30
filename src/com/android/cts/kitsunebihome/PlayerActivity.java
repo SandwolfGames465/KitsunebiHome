@@ -380,6 +380,10 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (digits.length() >= 8) digits = "";
     digits += value; h.removeCallbacks(commitDigits); h.postDelayed(commitDigits, 2000); showInfo();
   }
+  @Override public boolean dispatchKeyEvent(KeyEvent event) {
+    if (RemoteActions.dispatch(this,event)) return true;
+    return super.dispatchKeyEvent(event);
+  }
   @Override public boolean onKeyDown(int key, KeyEvent event) {
     if (live && key >= KeyEvent.KEYCODE_0 && key <= KeyEvent.KEYCODE_9) {
       if (event.getRepeatCount() == 0) digit(key - KeyEvent.KEYCODE_0); return true;
@@ -388,7 +392,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       if (event.getRepeatCount() == 0) digit(key - KeyEvent.KEYCODE_NUMPAD_0); return true;
     }
     switch (key) {
-      case KeyEvent.KEYCODE_MENU: if (event.getRepeatCount() == 0) showDiagnostics(); return true;
+      case KeyEvent.KEYCODE_BUTTON_START: if (event.getRepeatCount() == 0) RemoteActions.run(this,"options"); return true;
       case KeyEvent.KEYCODE_INFO:
         if (event.getRepeatCount() == 1) showDiagnostics(); else if (event.getRepeatCount() == 0) showInfo(); return true;
       case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_BUTTON_A:

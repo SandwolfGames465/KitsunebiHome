@@ -1,0 +1,64 @@
+package com.android.cts.kitsunebihome;
+
+import android.content.Context;
+import android.content.Intent;
+import android.view.KeyEvent;
+
+/** The same action routing for the optional service and foreground activities. */
+final class RemoteActions {
+  static PlayerActivity player() {
+    PlayerActivity p = PlayerActivity.current;
+    return p != null && p.active && !p.destroyed ? p : null;
+  }
+  static android.app.Activity optionsActivity() {
+    PlayerActivity p = player();
+    if (p != null && p.hasWindowFocus()) return p;
+    MainActivity a = MainActivity.foreground;
+    return a != null && a.hasWindowFocus() ? a : null;
+  }
+  static boolean canHandle(String action) {
+    if (action == null || action.equals("system")) return false;
+    if (action.equals("options")) return optionsActivity() != null;
+    PlayerActivity p = player();
+    if (action.equals("channel_up") || action.equals("channel_down")) return p != null && p.live;
+    if (action.equals("info") || action.equals("play_pause") || action.equals("rewind") || action.equals("fast_forward")) return p != null;
+    return action.equals("home") || action.equals("settings") || action.equals("guide") || action.equals("inputs");
+  }
+  static void run(Context c, String action) {
+    if (action.equals("options")) {
+      android.app.Activity a = optionsActivity();
+      if (a != null) {
+        android.view.View focused = a.getCurrentFocus();
+        if (focused != null) focused.performLongClick();
+        else if (a instanceof PlayerActivity) ((PlayerActivity)a).root.performLongClick();
+      }
+      return;
+    }
+    PlayerActivity p = player();
+    if (p != null) {
+      if (action.equals("channel_up")) { if (p.live) p.go(1); return; }
+      if (action.equals("channel_down")) { if (p.live) p.go(-1); return; }
+      if (action.equals("info")) { p.showInfo(); return; }
+      if (action.equals("play_pause")) { p.toggle(); return; }
+      if (action.equals("rewind") || action.equals("fast_forward")) {
+        if (!p.live && p.mp != null) p.mp.setTime(Math.max(0, p.mp.getTime() + (action.equals("rewind") ? -10000 : 10000)));
+        p.showInfo(); return;
+      }
+    }
+    if (!canHandle(action)) return;
+    if (action.equals("home") || action.equals("guide")) PlayerActivity.stopCurrent();
+    Intent i = new Intent(c, MainActivity.class);
+    if (action.equals("guide")) i.putExtra("openTab", "livetv");
+    else if (action.equals("inputs")) i.putExtra("showInputs", true);
+    else if (action.equals("settings")) i.putExtra("showOsd", true);
+    else i.putExtra("goHome", true);
+    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    c.startActivity(i);
+  }
+  static boolean dispatch(Context c, KeyEvent event) {
+    String action = RemoteMap.actionFor(c,event);
+    if (!canHandle(action)) return false;
+    if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) run(c,action);
+    return true;
+  }
+}
