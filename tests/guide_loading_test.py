@@ -90,6 +90,59 @@ public class LoadingTest {
    for(int n:requests)ok(n==1);
    for(int i=1;i<=3;i++){final String p="Playlist "+i+"/3",x="XMLTV slot "+i+"/3";
     ok(stages.stream().anyMatch(s->s.startsWith(p)));ok(stages.stream().anyMatch(s->s.startsWith(x)));}
+
+   // The done callback must observe the already-written EPG snapshot.
+   File cache=new File(c.getFilesDir(),"live_cache.tsv");
+   ok(cache.isFile());
+   LiveData.channels.clear();LiveData.progs.clear();LiveData.loadCache(c);
+   ok(LiveData.channels.size()==3&&LiveData.progs.size()==3);
+   ok("Now".equals(LiveData.nowNext(LiveData.channels.get(0).id,System.currentTimeMillis())[0].title));
+   // Simulate a fresh :player process with all statics cleared.
+   LiveData.channels.clear();LiveData.progs.clear();
+   LiveData.Channel rich=new LiveData.Channel();rich.id="rich";rich.slot=2;
+   rich.name="日本語";rich.url="https://example.test/live|User-Agent=Pipe";rich.number="103.2";
+   rich.userAgent="Agent";rich.referrer="https://ref.test/";
+   rich.headers.put("X-Test","token");rich.options.put("network-caching","3000");
+   rich.properties.put("inputstream","adaptive");rich.warning="test warning";
+   // Null string fields used to break the entire cache write.
+   rich.logo=null;rich.group=null;rich.tvgId=null;
+   LiveData.channels.add(rich);
+   long now=System.currentTimeMillis();
+   LiveData.Prog current=new LiveData.Prog();current.start=now-60000;current.stop=now+60000;
+   current.title="日本語\nline\ttab \"quoted\"";
+   LiveData.Prog next=new LiveData.Prog();next.start=current.stop;next.stop=now+36*3600000L;
+   next.title="Next";
+   LiveData.progs.put(rich.id,Arrays.asList(current,next));LiveData.saveCache(c);
+   byte[] complete=java.nio.file.Files.readAllBytes(cache.toPath());
+   LiveData.channels.clear();LiveData.progs.clear();LiveData.loadCache(c);
+   LiveData.Channel restored=LiveData.byId("rich");
+   ok(restored!=null&&restored.slot==2&&restored.name.equals(rich.name));
+   ok(restored.url.equals(rich.url)&&restored.number.equals("103.2"));
+   ok(restored.userAgent.equals(rich.userAgent)&&restored.referrer.equals(rich.referrer));
+   ok(restored.headers.equals(rich.headers)&&restored.options.equals(rich.options));
+   ok(restored.properties.equals(rich.properties)&&restored.warning.equals(rich.warning));
+   ok(restored.logo.equals("")&&restored.group.equals("")&&restored.tvgId.equals(""));
+   LiveData.Prog[] nn=LiveData.nowNext("rich",now);
+   ok(nn[0].title.equals(current.title)&&nn[1].title.equals("Next"));
+   ok(nn[0].start==current.start&&nn[0].stop==current.stop&&nn[1].stop==next.stop);
+   // A failed snapshot leaves the previous complete file untouched, and no temp files.
+   current.title=String.join("",Collections.nCopies(4097,"x"));
+   LiveData.progs.put("rich",Arrays.asList(current));LiveData.saveCache(c);
+   ok(Arrays.equals(complete,java.nio.file.Files.readAllBytes(cache.toPath())));
+   ok(c.getFilesDir().listFiles((dir,name)->name.endsWith(".tmp")).length==0);
+   // Older 7, 10 and 11 column versions stay readable.
+   String baseRow="old\t1\tLegacy\t\tgroup\tid\thttps://example.test/old";
+   for(String suffix:new String[]{"","\t7\tUA\tREF","\t7\tUA\tREF\t{\"headers\":{\"X-Test\":\"old\"}}"}) {
+    java.nio.file.Files.write(cache.toPath(),(baseRow+suffix+"\n").getBytes("UTF-8"));
+    LiveData.channels.clear();LiveData.progs.clear();LiveData.loadCache(c);
+    ok(LiveData.channels.size()==1&&LiveData.byId("old")!=null&&LiveData.progs.isEmpty());
+    if(!suffix.isEmpty())ok(LiveData.byId("old").number.equals("7"));
+    if(suffix.contains("headers"))ok("old".equals(LiveData.byId("old").headers.get("X-Test")));
+   }
+   // Corrupt optional EPG cannot erase otherwise playable cached channels.
+   java.nio.file.Files.write(cache.toPath(),(baseRow+"\t7\tUA\tREF\t{}\tbad-json\n").getBytes("UTF-8"));
+   LiveData.channels.clear();LiveData.progs.clear();LiveData.loadCache(c);
+   ok(LiveData.byId("old")!=null&&LiveData.progs.isEmpty());
    c.prefs.put("live_epg_2",base+"/missing");
    CountDownLatch failedDone=new CountDownLatch(1);LiveData.load(c,()->failedDone.countDown());waitFor(failedDone);
    ok(LiveData.ready&&!LiveData.loading);ok(LiveData.channels.size()==3&&LiveData.progs.size()==2);

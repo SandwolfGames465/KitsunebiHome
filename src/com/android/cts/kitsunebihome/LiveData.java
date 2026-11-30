@@ -221,11 +221,58 @@ public class LiveData {
     String s = nn[0] != null ? "Now: " + nn[0].title : "Now: no info"; if (nn[1] != null) s += "  |  Next " + f.format(new Date(nn[1].start)) + ": " + nn[1].title; return s;
   }
 
-  // channel list cache so deep links (preview channel) can resolve a channel id without a network round trip
-  static void saveCache(Context c) {
-    try { PrintWriter w = new PrintWriter(new OutputStreamWriter(new FileOutputStream(new File(c.getFilesDir(), "live_cache.tsv")), "UTF-8"));
-      synchronized (channels) { for (Channel ch : channels) w.println(ch.id + "\t" + ch.slot + "\t" + t(ch.name) + "\t" + t(ch.logo) + "\t" + t(ch.group) + "\t" + t(ch.tvgId) + "\t" + t(ch.url) + "\t" + t(ch.number) + "\t" + t(ch.userAgent) + "\t" + t(ch.referrer) + "\t" + metadata(ch)); }
-      w.close(); } catch (Exception e) {}
+  // Shared with the dedicated player process. Replace only complete UTF-8 snapshots.
+  static final long MAX_CACHE_BYTES = 64L * 1024 * 1024;
+  static final int MAX_PROGRAMS = 4096;
+  static synchronized void saveCache(Context c) {
+    File temp = null;
+    try {
+      temp = File.createTempFile("live_cache", ".tmp", c.getFilesDir());
+      try (BufferedWriter w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(temp), "UTF-8"))) {
+        synchronized (channels) { for (Channel ch : channels) {
+          String line = t(ch.id) + "\t" + ch.slot + "\t" + t(ch.name) + "\t" + t(ch.logo) + "\t" + t(ch.group) + "\t" + t(ch.tvgId) + "\t" + t(ch.url) + "\t" + t(ch.number) + "\t" + t(ch.userAgent) + "\t" + t(ch.referrer) + "\t" + metadata(ch) + "\t" + programSnapshot(ch.id);
+          if (line.length() > 4 * 1024 * 1024) throw new IOException("Guide cache row too large");
+          w.write(line);
+          w.newLine();
+          // Flush also exposes disk-full errors; never replace a valid cache on failure.
+          w.flush();
+          if (temp.length() > MAX_CACHE_BYTES) throw new IOException("Guide cache too large");
+        } }
+      }
+      if (!temp.renameTo(new File(c.getFilesDir(), "live_cache.tsv"))) throw new IOException("Guide cache rename failed");
+    } catch (Exception ignored) {
+    } finally { if (temp != null && temp.exists()) temp.delete(); }
+  }
+  static String programSnapshot(String id) throws JSONException, IOException {
+    JSONArray result = new JSONArray();
+    synchronized (progs) {
+      List<Prog> list = progs.get(id);
+      if (list != null) {
+        if (list.size() > MAX_PROGRAMS) throw new IOException("Too many cached programs");
+        for (Prog p : list) {
+          if (p == null || p.stop <= p.start) continue;
+          if (p.title != null && p.title.length() > 4096) throw new IOException("Program title too long");
+          JSONArray entry = new JSONArray();
+          entry.put(p.start); entry.put(p.stop); entry.put(p.title == null ? "" : p.title);
+          // Descriptions are optional. Omit them to bound the cross-process snapshot.
+          result.put(entry);
+        }
+      }
+    }
+    return result.toString();
+  }
+  static List<Prog> readPrograms(String json) throws JSONException {
+    JSONArray array = new JSONArray(json);
+    if (array.length() > MAX_PROGRAMS) throw new JSONException("Too many cached programs");
+    List<Prog> result = new ArrayList<Prog>();
+    for (int i = 0; i < array.length(); i++) {
+      JSONArray entry = array.getJSONArray(i);
+      Prog p = new Prog(); p.start = entry.getLong(0); p.stop = entry.getLong(1);
+      p.title = entry.getString(2);
+      if (p.title.length() > 4096 || p.stop <= p.start) continue;
+      result.add(p);
+    }
+    return result;
   }
   static String metadata(Channel ch) {
     try { JSONObject obj = new JSONObject();
@@ -248,12 +295,30 @@ public class LiveData {
       if (key.length() <= 100 && value instanceof String) out.put(key, PlaybackRequest.header((String) value));
     }
   }
-  static String t(String s) { return s.replace('\t', ' ').replace('\r', ' ').replace('\n', ' '); }
-  public static void loadCache(Context c) {
+  static String t(String s) { return s == null ? "" : s.replace('\t', ' ').replace('\r', ' ').replace('\n', ' '); }
+  public static synchronized void loadCache(Context c) {
     if (!channels.isEmpty()) return;
-    try { BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(new File(c.getFilesDir(), "live_cache.tsv")), "UTF-8")); String l; List<Channel> o = new ArrayList<Channel>();
-      while ((l = r.readLine()) != null) { String[] f = l.split("\t", -1); if (f.length < 7) continue; Channel ch = new Channel(); ch.id = f[0]; ch.slot = Integer.parseInt(f[1]); ch.name = f[2]; ch.logo = f[3]; ch.group = f[4]; ch.tvgId = f[5]; ch.url = f[6]; if (f.length >= 10) { ch.number = f[7]; ch.userAgent = PlaybackRequest.header(f[8]); ch.referrer = PlaybackRequest.header(f[9]); } if (f.length >= 11) readMetadata(f[10], ch); o.add(ch); }
-      r.close(); channels.addAll(o); } catch (Exception e) {}
+    File cache = new File(c.getFilesDir(), "live_cache.tsv");
+    if (cache.length() > MAX_CACHE_BYTES) return;
+    List<Channel> loaded = new ArrayList<Channel>();
+    Map<String, List<Prog>> programs = new HashMap<String, List<Prog>>();
+    try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(cache), "UTF-8"))) {
+      String line;
+      while ((line = r.readLine()) != null) {
+        if (line.length() > 4 * 1024 * 1024) return;
+        String[] f = line.split("\t", -1); if (f.length < 7) continue;
+        Channel ch = new Channel(); ch.id = f[0]; ch.slot = Integer.parseInt(f[1]);
+        ch.name = f[2]; ch.logo = f[3]; ch.group = f[4]; ch.tvgId = f[5]; ch.url = f[6];
+        if (f.length >= 10) { ch.number = f[7]; ch.userAgent = PlaybackRequest.header(f[8]); ch.referrer = PlaybackRequest.header(f[9]); }
+        if (f.length >= 11) readMetadata(f[10], ch);
+        if (f.length >= 12) {
+          try { programs.put(ch.id, readPrograms(f[11])); } catch (JSONException ignored) {}
+        }
+        loaded.add(ch);
+      }
+      synchronized (progs) { progs.putAll(programs); }
+      channels.addAll(loaded);
+    } catch (Exception ignored) {}
   }
   public static Channel byId(String id) { synchronized (channels) { for (Channel c : channels) if (c.id.equals(id)) return c; } return null; }
 }
