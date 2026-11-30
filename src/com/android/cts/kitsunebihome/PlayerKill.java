@@ -19,10 +19,19 @@ final class PlayerKill {
       } finally { in.close(); }
     } catch (Throwable t) { return null; }
   }
-  /** Immediate. Returns false (and does nothing) outside the :player process. */
-  static boolean kill(Context c) {
-    if (!isPlayerProcess(processName(c), c.getPackageName())) return false;
-    android.os.Process.killProcess(android.os.Process.myPid());
+  interface Sys { String processName(); String pkg(); int myPid(); void kill(int pid); }
+  static Sys sys(final Context c) {
+    return new Sys() {
+      public String processName() { return PlayerKill.processName(c); }
+      public String pkg() { return c.getPackageName(); }
+      public int myPid() { return android.os.Process.myPid(); }
+      public void kill(int pid) { android.os.Process.killProcess(pid); }
+    };
+  }
+  /** Immediate. Kills self only inside the exact pkg:player process; otherwise does nothing and returns false. */
+  static boolean kill(Sys s) {
+    if (!isPlayerProcess(s.processName(), s.pkg())) return false;
+    s.kill(s.myPid());
     return true;
   }
   /** Picks the exact pkg:player pid owned by uid, never the caller. Returns -1 if none. */

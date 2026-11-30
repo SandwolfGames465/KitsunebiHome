@@ -564,7 +564,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     }
   }
   @Override public void onBackPressed() { hardExit(); }
-  void hardExit() { if (!PlayerKill.kill(this)) finish(); }
+  void hardExit() { if (PlayerKill.kill(PlayerKill.sys(this))) return; finish(); }
   @Override public void onConfigurationChanged(Configuration config) {
     super.onConfigurationChanged(config);
     if (root != null && banner != null) {
@@ -585,21 +585,22 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     super.onResume();
     if (active && !destroyed) { h.removeCallbacks(formatPoll); h.postDelayed(formatPoll, FORMAT_POLL_MS); }
   }
+  @Override protected void onUserLeaveHint() {
+    if (current == this) { hardExit(); return; }
+    super.onUserLeaveHint();
+  }
   @Override protected void onStop() {
     if (current == this && !isChangingConfigurations()) { hardExit(); return; }
     active = false; h.removeCallbacksAndMessages(null); hideFormat.run(); digits = ""; backAt = 0;
-    if (mp != null) { mp.pause(); mp.getVLCVout().detachViews(); }
     ready = false;
     if (!fixedTV && getRequestedOrientation() != initialOrientation) setRequestedOrientation(initialOrientation);
     super.onStop();
   }
   @Override protected void onDestroy() {
+    if (current == this) { hardExit(); }
     if (cornerClock != null) cornerClock.detach();
     destroyed = true; active = false; generation++; h.removeCallbacksAndMessages(null);
     if (current == this) current = null;
-    if (mp != null) { mp.setEventListener(null); mp.stop(); mp.getVLCVout().removeCallback(this); mp.getVLCVout().detachViews(); mp.release(); mp = null; }
-    closeDescriptor();
-    if (vlc != null) { PlayerLog.detach(vlc.getInstance()); vlc.release(); }
     if (!fixedTV && getRequestedOrientation() != initialOrientation) setRequestedOrientation(initialOrientation);
     super.onDestroy();
   }
