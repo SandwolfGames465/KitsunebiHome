@@ -53,4 +53,6 @@
 <receiver android:name=".RebootAlarmReceiver" android:exported="false"/>
 <receiver android:name=".RebootRearmReceiver" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/></intent-filter></receiver>
 <receiver android:name=".UpdaterInstallReceiver" android:exported="false"/>
+<service android:name=".UpdaterJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false"/>
+<receiver android:name=".UpdaterScheduleReceiver" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/></intent-filter></receiver>
 </application></manifest>

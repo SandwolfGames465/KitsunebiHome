@@ -1,0 +1,152 @@
+package com.android.cts.kitsunebihome;
+
+import android.content.Context;
+import android.os.Looper;
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.*;
+import static org.junit.Assert.*;
+import org.junit.runner.RunWith;
+import org.robolectric.*;
+import org.robolectric.annotation.*;
+
+/** Offline orchestration only. No APK install, root/ADB request, reboot or device mutation. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk={21,28,34},manifest=Config.NONE)
+public class UpdaterOrchestrationTest {
+    Context context;UpdaterStore store;
+    static final String PKG="org.example.updateme";
+    @Before public void setup()throws Exception {
+        context=RuntimeEnvironment.getApplication();
+        delete(context.getNoBackupFilesDir());context.getNoBackupFilesDir().mkdirs();
+        store=new UpdaterStore(context);
+    }
+    static void delete(File f){if(f.isDirectory()){File[] files=f.listFiles();if(files!=null)for(File c:files)delete(c);}f.delete();}
+    static class Fake implements UpdaterRunner.Dependencies {
+        boolean play,busy,afterVerifyBusy;int installs,verifies,rechecks,closed;
+        public long now(){return 1800000000000L;}
+        public boolean play(String pkg){return play;}
+        public void recover(){}
+        public boolean busy(){return busy;}
+        public UpdaterRunner.Verified verify(File f,UpdaterStore.Entry e,UpdaterSources.Candidate c)throws Exception {
+            assertTrue(f.exists());verifies++;if(afterVerifyBusy)busy=true;
+            return new UpdaterRunner.Verified(){
+                public void recheck(){rechecks++;}
+                public void close(){closed++;}
+            };
+        }
+        public String install(UpdaterRunner.Verified v,String backend){installs++;return "Fake confirmed";}
+    }
+    static class Http implements UpdaterHttp.Transport {
+        int requests;boolean fail;String metadata;Map<String,String> lastHeaders;
+        public UpdaterHttp.Response get(String url,Map<String,String> headers)throws IOException {
+            requests++;lastHeaders=new HashMap<>(headers);
+            if(fail)throw new IOException("offline");
+            String body=url.contains("api.github.com")?metadata:"fake APK bytes";
+            return new UpdaterHttp.Response(200,Collections.singletonMap("ETag","etag-1"),
+                new ByteArrayInputStream(body.getBytes("UTF-8")));
+        }
+    }
+    void run(final Fake fake,final Http http)throws Exception {
+        ExecutorService executor=Executors.newSingleThreadExecutor();
+        try{executor.submit(new Callable<Void>(){public Void call()throws Exception{
+            UpdaterRunner.run(context,PKG,true,fake,http);return null;
+        }}).get(10,TimeUnit.SECONDS);}finally{executor.shutdownNow();}
+    }
+    void direct()throws Exception{store.put(UpdaterStore.Entry.direct(PKG,"https://example.org/app.apk"));}
+    @Test public void defaultsOffAndSelfSourceStable()throws Exception {
+        assertFalse(store.nightlyEnabled());store.ensureSelf(context.getPackageName());
+        UpdaterStore.Entry e=store.entries().get(0);assertEquals("SandwolfGames465",e.owner);
+        assertEquals("KitsunebiHome",e.repo);String revision=e.revision;
+        store.ensureSelf(context.getPackageName());assertEquals(revision,store.entries().get(0).revision);
+    }
+    @Test public void directIsVerifiedAndPrivateFileDeleted()throws Exception {
+        direct();Fake fake=new Fake();Http http=new Http();run(fake,http);
+        assertEquals(1,http.requests);assertEquals(1,fake.verifies);assertEquals(1,fake.rechecks);
+        assertEquals(1,fake.installs);assertEquals(1,fake.closed);
+        assertEquals(0,new File(context.getNoBackupFilesDir(),"updater-downloads").list().length);
+        assertEquals("Fake confirmed",store.read().entries.get(PKG).status);
+    }
+    @Test public void playAlwaysSkipsBeforeNetwork()throws Exception {
+        direct();Fake fake=new Fake();fake.play=true;Http http=new Http();run(fake,http);
+        assertEquals(0,http.requests);assertEquals(0,fake.installs);
+        assertTrue(store.read().entries.get(PKG).status.contains("Play"));
+    }
+    @Test public void busyDefersWithoutDownloadOrQueue()throws Exception {
+        direct();Fake fake=new Fake();fake.busy=true;Http http=new Http();run(fake,http);
+        assertEquals(0,http.requests);assertEquals(0,fake.installs);
+        assertTrue(store.read().entries.get(PKG).status.contains("Deferred"));
+    }
+    @Test public void busyAfterVerifyNeverDispatchesAndClosesCandidate()throws Exception {
+        direct();Fake fake=new Fake();fake.afterVerifyBusy=true;Http http=new Http();run(fake,http);
+        assertEquals(1,fake.verifies);assertEquals(0,fake.installs);assertEquals(1,fake.closed);
+        assertEquals(0,new File(context.getNoBackupFilesDir(),"updater-downloads").list().length);
+    }
+    @Test public void githubExceptionPersistsSharedBudgetAndAttempt()throws Exception {
+        store.put(UpdaterStore.Entry.github(PKG,"example","repo",""));
+        Fake fake=new Fake();Http http=new Http();http.fail=true;run(fake,http);
+        UpdaterStore.State read=new UpdaterStore(context).read();
+        assertEquals(1,read.budget.attempts.size());
+        assertEquals(fake.now(),read.entries.get(PKG).github.lastAttempt);
+        assertTrue(read.entries.get(PKG).github.nextBackgroundAt>fake.now());
+        run(fake,http);assertEquals(1,http.requests);
+        assertEquals(1,new UpdaterStore(context).read().budget.attempts.size());
+    }
+    @Test public void cacheCandidateAndEtagRoundTrip()throws Exception {
+        store.put(UpdaterStore.Entry.github(PKG,"example","repo",""));
+        store.edit(new UpdaterStore.Edit(){public void apply(UpdaterStore.State s)throws Exception{
+            UpdaterSources.GithubCache g=s.entries.get(PKG).github;
+            g.sourceKey="example/repo\n";g.etag="test-etag";g.lastAttempt=7;g.nextBackgroundAt=11;g.retryAt=13;
+            g.candidate=new UpdaterSources.Candidate("https://example.org/latest.apk","latest.apk","v2",-1,20,null);
+            s.budget.attempts.add(7L);s.budget.blockedUntil=21;
+        }});
+        UpdaterStore.State s=new UpdaterStore(context).read();UpdaterSources.GithubCache g=s.entries.get(PKG).github;
+        assertEquals("test-etag",g.etag);assertEquals(7,g.lastAttempt);assertEquals(11,g.nextBackgroundAt);
+        assertEquals(13,g.retryAt);assertEquals("latest.apk",g.candidate.name);assertEquals(21,s.budget.blockedUntil);
+    }
+    @Test public void sourceReplacementResetsCacheButNotBudgetOrRollback()throws Exception {
+        store.put(UpdaterStore.Entry.github(PKG,"example","repo",""));
+        store.edit(new UpdaterStore.Edit(){public void apply(UpdaterStore.State s){
+            s.budget.attempts.add(10L);s.budget.blockedUntil=30;
+            s.fdroidTimestamps.put("https://repo.example/repo\npin",100L);
+            s.entries.get(PKG).github.etag="old";
+        }});
+        store.put(UpdaterStore.Entry.github(PKG,"example","other",""));
+        UpdaterStore.State s=store.read();assertNull(s.entries.get(PKG).github.etag);
+        assertEquals(30,s.budget.blockedUntil);assertEquals(Long.valueOf(100),s.fdroidTimestamps.get("https://repo.example/repo\npin"));
+        store.remove(PKG);assertEquals(1,store.read().fdroidTimestamps.size());
+    }
+    @Test public void pinRequiresApprovalAndSurvivesRestart()throws Exception {
+        try{UpdaterStore.Entry.fdroid(PKG,"https://example.org/repo",null);fail();}catch(IOException expected){}
+        String pin="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        store.put(UpdaterStore.Entry.fdroid(PKG,"https://example.org/repo/index-v2.json",pin));
+        UpdaterStore.Entry e=new UpdaterStore(context).read().entries.get(PKG);
+        assertEquals(pin,e.approvedPin);assertEquals("https://example.org/repo",e.url);
+    }
+    @Test public void corruptionNeverResetsBudget()throws Exception {
+        try(FileOutputStream out=new FileOutputStream(new File(context.getNoBackupFilesDir(),"updater-store.json"))){
+            out.write("{broken".getBytes("UTF-8"));
+        }
+        try{store.read();fail("corruption accepted");}catch(Exception expected){}
+    }
+    @Test public void nextUsesLocalCalendarAndSkipsDstGap()throws Exception {
+        TimeZone zone=TimeZone.getTimeZone("America/New_York");
+        GregorianCalendar before=new GregorianCalendar(zone);before.clear();before.set(2027,Calendar.MARCH,13,12,0);
+        GregorianCalendar after=new GregorianCalendar(zone);after.setTimeInMillis(UpdaterSchedule.next(before.getTimeInMillis(),zone));
+        assertEquals(15,after.get(Calendar.DAY_OF_MONTH));assertEquals(2,after.get(Calendar.HOUR_OF_DAY));
+        assertEquals(0,after.get(Calendar.MINUTE));
+    }
+    @Test public void nextAfterOccurrenceNeverReturnsSameDay()throws Exception {
+        TimeZone zone=TimeZone.getTimeZone("UTC");GregorianCalendar before=new GregorianCalendar(zone);
+        before.clear();before.set(2027,Calendar.JANUARY,2,2,0);
+        GregorianCalendar after=new GregorianCalendar(zone);after.setTimeInMillis(UpdaterSchedule.next(before.getTimeInMillis(),zone));
+        assertEquals(3,after.get(Calendar.DAY_OF_MONTH));assertEquals(2,after.get(Calendar.HOUR_OF_DAY));
+    }
+    @Test public void mainThreadIsRefusedBeforeAnyNetwork()throws Exception {
+        direct();Http http=new Http();
+        assertEquals(Looper.getMainLooper(),Looper.myLooper());
+        try{UpdaterRunner.run(context,PKG,true,new Fake(),http);fail();}catch(IllegalStateException expected){}
+        assertEquals(0,http.requests);
+    }
+}
