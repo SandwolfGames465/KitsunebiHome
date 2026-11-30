@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+import subprocess,tempfile
+from pathlib import Path
+repo=Path(__file__).resolve().parents[1]
+d=repo/"src/com/android/cts/kitsunebihome"
+t=tempfile.mkdtemp()
+(Path(t)/"T.java").write_text('''package com.android.cts.kitsunebihome;import java.util.*;
+public class T{static int n;static void eq(Object a,Object b){n++;if(!a.equals(b))throw new AssertionError(a+" != "+b);}
+public static void main(String[] x){
+eq(TabOrder.resolve(null,false,false,true).toString(),"[home, apps, livetv, games, books, music, video, audiobooks, widgets]");
+eq(TabOrder.resolve(null,false,false,false).toString(),"[home, apps, livetv, games, books, music, video, audiobooks]");
+eq(TabOrder.resolve(null,false,true,true).toString(),"[home, apps, livetv, games, books, music, video, audiobooks, recommendations, widgets]");
+eq(TabOrder.resolve(TabOrder.LEGACY,false,false,true).toString(),"[home, apps, livetv, games, books, music, video, audiobooks, widgets]");
+eq(TabOrder.resolve(TabOrder.LEGACY_NO_WIDGETS,false,false,false).toString(),"[home, apps, livetv, games, books, music, video, audiobooks]");
+eq(TabOrder.resolve(TabOrder.LEGACY,true,false,true).toString(),"[home, books, video, games, apps, music, audiobooks, livetv, widgets]");
+eq(TabOrder.resolve("home,music,w:3,widgets",false,false,true).toString(),"[home, music, w:3, widgets]");
+eq(TabOrder.resolve("home,music,w:3,widgets",false,false,false).toString(),"[home, music]");
+int L=FocusPolicy.LEFT,R=FocusPolicy.RIGHT,U=FocusPolicy.UP,D=FocusPolicy.DOWN;
+// 7 items, 3 cols: rows [0 1 2][3 4 5][6]
+eq(FocusPolicy.move(0,7,3,L),FocusPolicy.STAY);eq(FocusPolicy.move(2,7,3,R),3);eq(FocusPolicy.move(6,7,3,R),FocusPolicy.STAY);
+eq(FocusPolicy.move(1,7,3,U),FocusPolicy.EXIT_UP);eq(FocusPolicy.move(4,7,3,U),1);eq(FocusPolicy.move(4,7,3,D),6);
+eq(FocusPolicy.move(6,7,3,D),FocusPolicy.EXIT_DOWN);eq(FocusPolicy.move(3,7,3,D),6);eq(FocusPolicy.move(5,7,3,D),6);eq(FocusPolicy.move(0,7,3,D),3);
+eq(FocusPolicy.move(0,0,3,D),FocusPolicy.NONE);eq(FocusPolicy.move(9,7,3,D),FocusPolicy.NONE);eq(FocusPolicy.move(0,7,3,1),FocusPolicy.NONE);
+// full walk down every column never drops focus before the end
+for(int c=0;c<3;c++){int p=c;int g=0;while(true){int q=FocusPolicy.move(p,7,3,D);if(q<0){eq(q,FocusPolicy.EXIT_DOWN);break;}p=q;if(++g>10)throw new AssertionError("loop");}eq(p>=3,true);}
+// rapid presses rebase on pending
+FocusPolicy.Pending pe=new FocusPolicy.Pending();eq(pe.base(2),2);pe.set(5);eq(pe.base(2),5);
+eq(pe.resolve(false),false);eq(pe.pos,5);eq(pe.resolve(true),true);pe.clear();eq(pe.base(2),2);
+pe.set(9);for(int i=0;i<5;i++)pe.resolve(false);eq(pe.pos,-1);
+System.out.println("TabOrder+FocusPolicy "+n+" checks pass");}}''')
+subprocess.check_call(["javac","--release","8","-d",t,str(d/"TabOrder.java"),str(d/"FocusPolicy.java"),str(Path(t)/"T.java")])
+subprocess.check_call(["java","-cp",t,"com.android.cts.kitsunebihome.T"])
+
+a=(d/"AppsGrid.java").read_text()
+assert "FocusPolicy.EXIT_DOWN) { pending.clear(); return null; }" in a
+assert "if (!rv.hasFocus()) { pending.clear(); return; }" in a
+assert "onViewDetachedFromWindow(View v) { pending.clear(); }" in a
+print("Apps pending focus requests clear on exit, detach, and focus loss")

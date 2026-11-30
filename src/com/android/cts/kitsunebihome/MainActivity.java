@@ -40,9 +40,8 @@ public class MainActivity extends Activity {
     sp = getSharedPreferences("k", 0);
     awm = AppWidgetManager.getInstance(this);
     host = new AppWidgetHost(this, 1024);
-    String t = sp.getString("tabs", "home,books,video,games,apps,music,audiobooks,livetv,widgets");
     widgetsOk = detectWidgets();
-    for (String s : t.split(",")) if (s.length() > 0 && (widgetsOk || !(s.equals("widgets") || s.startsWith("w:")))) tabs.add(s);
+    tabs.addAll(TabOrder.resolve(sp.getString("tabs", null), sp.getBoolean("tabsCustomized", false), sp.getBoolean("recoEnabled", false), widgetsOk));
     loadGameList();
     build();
     Intent launch = getIntent();
@@ -63,7 +62,7 @@ public class MainActivity extends Activity {
   void saveTabs() {
     StringBuilder sb = new StringBuilder();
     for (String s : tabs) { if (sb.length() > 0) sb.append(','); sb.append(s); }
-    sp.edit().putString("tabs", sb.toString()).apply();
+    sp.edit().putString("tabs", sb.toString()).putBoolean("tabsCustomized", true).apply();
   }
 
   void loadGameList() {
@@ -127,7 +126,7 @@ public class MainActivity extends Activity {
     search.setText("  Search Device, Web...");
     search.setTextColor(0xffffffff); shadow(search); search.setTextSize(16);
     search.setGravity(Gravity.CENTER_VERTICAL);
-    search.setBackground(focusBg(0x66000000)); search.setFocusable(true); search.setClickable(true);
+    search.setBackground(focusBg(0x66000000)); search.setFocusable(true); search.setFocusableInTouchMode(false); search.setClickable(true);
     search.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { openSearch(); }});
     LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, dp(land ? 56 : 44));
     sl.setMargins(dp(16), dp(10), dp(16), dp(6));
@@ -176,7 +175,7 @@ public class MainActivity extends Activity {
       t.setTextColor(on ? ORANGE : 0xffffffff); shadow(t); t.setTypeface(null, on ? Typeface.BOLD : Typeface.NORMAL);
       t.setPadding(dp(14), dp(10), dp(14), dp(8));
       t.setBackground(on ? new LayerDrawable(new Drawable[]{focusBg(0), underline()}) : focusBg(0));
-      t.setFocusable(true); t.setClickable(true);
+      t.setFocusable(true); t.setClickable(true); t.setTag(id);
       t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { select(id); }});
       t.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { tabMenu(id); return true; }});
       tabRow.addView(t);
@@ -230,6 +229,11 @@ public class MainActivity extends Activity {
   }
 
   public void select(String id) {
+    // Tab-triggered switch: keep focus on the selected tab button (never fall to Search).
+    final boolean fromTab = tabRow != null && tabRow.hasFocus();
+    int oldFocus = root.getDescendantFocusability();
+    if (fromTab) root.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+    try {
     cur = id; dockAvoidance = null; refreshTabs(); content.removeAllViews(); stopTick();
     View v;
     if (id.equals("home")) v = homePage();
@@ -242,47 +246,13 @@ public class MainActivity extends Activity {
     else if (id.startsWith("w:")) v = widgetFull(Integer.parseInt(id.substring(2)));
     else v = stub(id);
     content.addView(v, new LinearLayout.LayoutParams(-1, -1));
+    } finally { if (fromTab) root.setDescendantFocusability(oldFocus); }
+    if (fromTab) {
+      for (int i = 0; i < tabRow.getChildCount(); i++) { View tv = tabRow.getChildAt(i); if (id.equals(tv.getTag())) { tv.requestFocus(); break; } }
+    }
   }
 
-  View recoPage() {
-    LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setPadding(dp(16), dp(12), dp(16), dp(12));
-    if (!sp.getBoolean("recoEnabled", false)) { TextView t = new TextView(this); t.setTextColor(0xffffffff); shadow(t); t.setText("Recommendations are disabled. Add the tab from + to enable."); l.addView(t); return l; }
-    boolean any = false;
-    if (!RecoListener.enabled(this)) {
-      TextView t = new TextView(this); t.setText("Grant notification access to show legacy recommendations (tap here)."); t.setTextColor(ORANGE); t.setFocusable(true); t.setBackground(focusBg(0)); t.setPadding(dp(8), dp(8), dp(8), dp(8));
-      t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { try { startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); } catch (Exception e) { Toast.makeText(MainActivity.this, "Unavailable on this device", Toast.LENGTH_SHORT).show(); } }});
-      l.addView(t);
-    }
-    for (final RecoListener.Item it : RecoListener.items) { any = true;
-      TextView t = new TextView(this); t.setText(it.title + (it.text.length() > 0 ? "\n" + it.text : "")); t.setTextSize(land ? 18 : 15); t.setPadding(dp(10), dp(10), dp(10), dp(10)); t.setFocusable(true); t.setClickable(true); t.setBackground(focusBg(0xffffffff));
-      t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { try { if (it.pi != null) it.pi.send(); } catch (Exception e) {} }});
-      l.addView(t); }
-    if (Build.VERSION.SDK_INT >= 26) {
-      if (checkSelfPermission("android.permission.READ_TV_LISTINGS") != PackageManager.PERMISSION_GRANTED) {
-        TextView tp = new TextView(this); tp.setText("Allow TV listings access in Permissions (tap here)."); tp.setTextColor(ORANGE); tp.setFocusable(true); tp.setBackground(focusBg(0)); tp.setPadding(dp(8), dp(8), dp(8), dp(8));
-        tp.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { startActivity(new Intent(MainActivity.this, PermActivity.class)); }}); l.addView(tp);
-      } else {
-        Uri[] us = {android.media.tv.TvContract.WatchNextPrograms.CONTENT_URI, android.media.tv.TvContract.PreviewPrograms.CONTENT_URI};
-        String[] lab = {"Watch Next: ", "Preview: "};
-        for (int k = 0; k < us.length; k++) {
-          android.database.Cursor c = null;
-          try {
-            c = getContentResolver().query(us[k], new String[]{"_id", "title", "intent_uri"}, null, null, null);
-            int n = 0;
-            while (c != null && c.moveToNext() && n++ < 40) {
-              any = true; final String iu = c.getString(2); String ti = c.getString(1);
-              TextView t = new TextView(this); t.setText(lab[k] + (ti == null ? "(untitled)" : ti)); t.setTextSize(land ? 18 : 15); t.setPadding(dp(10), dp(10), dp(10), dp(10)); t.setFocusable(true); t.setClickable(true); t.setBackground(focusBg(0xffffffff));
-              t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { try { if (iu != null) startActivity(Intent.parseUri(iu, Intent.URI_INTENT_SCHEME)); } catch (Exception x) {} }});
-              l.addView(t);
-            }
-          } catch (Throwable x) { /* provider or permission missing: skip silently */ }
-          finally { if (c != null) c.close(); }
-        }
-      }
-    }
-    if (!any) { TextView t = new TextView(this); t.setTextColor(0xffffffff); shadow(t); t.setText("No recommendations available on this device."); l.addView(t); }
-    ScrollView s = new ScrollView(this); s.addView(l); return s;
-  }
+  View recoPage() { return RecoPage.build(this); }
 
   View stub(String id) {
     TextView t = new TextView(this); t.setGravity(Gravity.CENTER); t.setTextSize(18); t.setPadding(dp(24), dp(24), dp(24), dp(24));
@@ -307,8 +277,11 @@ public class MainActivity extends Activity {
     if (widgetsOk) for (int id : intList("homew")) { View v = widgetBox(id, "homew", 110); if (v != null) wl.addView(v); }
     TextView add = new TextView(this); add.setText("+ Add widget"); add.setTextColor(0xffffffff); shadow(add); add.setPadding(dp(8), dp(6), dp(8), dp(6)); add.setFocusable(true); add.setBackground(focusBg(0));
     add.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { addChoice(); }});
-    if (widgetsOk || !HostInputs.detected(this).isEmpty()) wl.addView(add);
-    ScrollView ws = new ScrollView(this); ws.setClipChildren(true); ws.addView(wl);
+    boolean canAdd = widgetsOk || !HostInputs.detected(this).isEmpty();
+    if (canAdd && WidgetButtons.shown(this, "home")) wl.addView(add);
+    if (canAdd) { wl.setLongClickable(true); wl.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { addChoice(); return true; }}); }
+    ScrollView ws = new ScrollView(this); ws.setClipChildren(true); ws.addView(wl); ws.setFillViewport(true);
+    if (canAdd) { ws.setLongClickable(true); ws.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { addChoice(); return true; }}); }
     p.addView(ws, new LinearLayout.LayoutParams(-1, 0, 0.9f));
     // recents
     HorizontalScrollView rs = new HorizontalScrollView(this); rs.setHorizontalScrollBarEnabled(false);
@@ -563,7 +536,7 @@ public class MainActivity extends Activity {
       else if (openFolder != null) { if (folderApps(openFolder).contains(a.packageName) && (!isGame(a) || !sp.getBoolean("hideGamesFromApps", true))) l.add(a); }
       else if ((!isGame(a) || !sp.getBoolean("hideGamesFromApps", true)) && !inFolder.contains(a.packageName)) l.add(a);
     }
-    p.addView(grid(l), new LinearLayout.LayoutParams(-1, 0, 1));
+    p.addView(!games && !l.isEmpty() ? AppsGrid.build(this, l, cols()) : grid(l), new LinearLayout.LayoutParams(-1, 0, 1));
     return p;
   }
 
@@ -716,7 +689,15 @@ public class MainActivity extends Activity {
   }
   View widgetFull(int id) { View v = hostView(id); if (v == null) { TextView t = new TextView(this); t.setText("Widget unavailable"); return t; }
     LPFrame f = new LPFrame(this); f.addView(v, new FrameLayout.LayoutParams(-1, -1)); final int wid = id;
-    f.cb = new Runnable() { public void run() { widgetMenu(wid, "tab"); }}; return f; }
+    f.cb = new Runnable() { public void run() { widgetMenu(wid, "tab"); }};
+    if (WidgetButtons.shown(this, "w:" + id)) {
+      TextView add = new TextView(this); add.setText("+ Add widget"); add.setTextColor(0xffffffff); shadow(add); add.setBackground(rr(0x88000000, 8));
+      add.setPadding(dp(10), dp(6), dp(10), dp(6)); add.setFocusable(true);
+      add.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { pickWidget(true); }});
+      FrameLayout.LayoutParams ap = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END); ap.setMargins(dp(8), dp(8), dp(8), dp(8));
+      f.addView(add, ap);
+    }
+    return f; }
   static class LPFrame extends FrameLayout {
     Runnable cb; boolean fired; float dx, dy; Runnable t;
     LPFrame(Context c) { super(c); }
@@ -739,9 +720,10 @@ public class MainActivity extends Activity {
   }
   void widgetMenu(final int id, final String key) {
     final boolean tab = key.equals("tab");
-    String[] o = tab ? new String[]{"Remove", "Move tab left", "Move tab right"} : new String[]{"Remove", "Taller", "Shorter", "Move up", "Move down"};
+    String[] o = tab ? new String[]{"Remove", "Move tab left", "Move tab right", "Add widget page..."} : new String[]{"Remove", "Taller", "Shorter", "Move up", "Move down"};
     new AlertDialog.Builder(this).setTitle("Widget").setItems(o, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       if (tab) {
+        if (w == 3) { pickWidget(true); return; }
         String tid = "w:" + id; int i = tabs.indexOf(tid);
         if (w == 0) { tabs.remove(tid); host.deleteAppWidgetId(id); if (cur.equals(tid)) cur = "home"; }
         if (w == 1 && i > 0) Collections.swap(tabs, i, i - 1);
@@ -774,8 +756,9 @@ public class MainActivity extends Activity {
     for (int id : intList("smallw")) { View v = widgetBox(id, "smallw", 80); if (v != null) l.addView(v); }
     TextView add = new TextView(this); add.setText("+ Add 4x1 widget"); add.setPadding(dp(8), dp(10), dp(8), dp(10)); add.setFocusable(true); add.setBackground(focusBg(0));
     add.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { addChoice(); }});
-    l.addView(add);
-    ScrollView s = new ScrollView(this); s.addView(l); return s;
+    if (WidgetButtons.shown(this, "widgets")) l.addView(add);
+    l.setLongClickable(true); l.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { addChoice(); return true; }});
+    ScrollView s = new ScrollView(this); s.addView(l, new FrameLayout.LayoutParams(-1, -2)); s.setFillViewport(true); return s;
   }
 
   TextView dataTv;

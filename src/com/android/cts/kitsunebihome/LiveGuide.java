@@ -235,4 +235,51 @@ class LiveGuide {
       } finally { if (cn != null) cn.disconnect(); }
     }});
   }
+
+  /** Tries each candidate (http/https/content/android.resource) in order; shows fallback if none decode. */
+  static void loadLogoCandidates(final android.app.Activity a, final java.util.List<String> urls, final android.graphics.drawable.Drawable fallback, final ImageView iv) {
+    final String tag = (urls == null || urls.isEmpty() ? "fb" : urls.get(0)) + "#" + System.identityHashCode(iv);
+    iv.setTag(tag); iv.setImageDrawable(fallback);
+    if (urls == null || urls.isEmpty()) return;
+    final java.util.List<String> list = new java.util.ArrayList<String>(urls);
+    for (String u : list) { Bitmap hit = logos.get(u); if (hit != null) { iv.setImageBitmap(hit); return; } }
+    logoWorker.execute(new Runnable() { public void run() {
+      for (final String u : list) {
+        if (a.isFinishing() || a.isDestroyed()) return;
+        final Bitmap bm = fetchBounded(a, u);
+        if (bm == null) continue;
+        logos.put(u, bm);
+        a.runOnUiThread(new Runnable() { public void run() {
+          if (tag.equals(iv.getTag()) && iv.isAttachedToWindow() && !a.isFinishing() && !a.isDestroyed()) iv.setImageBitmap(bm);
+        }});
+        return;
+      }
+    }});
+  }
+
+  static Bitmap fetchBounded(android.content.Context c, String u) {
+    String low = u.toLowerCase(java.util.Locale.US);
+    if (!(low.startsWith("http://") || low.startsWith("https://") || low.startsWith("content://") || low.startsWith("android.resource://"))) return null;
+    HttpURLConnection cn = null;
+    try {
+      InputStream raw;
+      if (low.startsWith("http")) { cn = (HttpURLConnection) new URL(u).openConnection(); cn.setConnectTimeout(8000); cn.setReadTimeout(8000); raw = cn.getInputStream(); }
+      else raw = c.getContentResolver().openInputStream(android.net.Uri.parse(u));
+      if (raw == null) return null;
+      java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+      try (InputStream in = raw) {
+        byte[] chunk = new byte[8192]; int read;
+        while ((read = in.read(chunk)) != -1) { if (bytes.size() + read > MAX_LOGO_BYTES) return null; bytes.write(chunk, 0, read); }
+      }
+      byte[] enc = bytes.toByteArray();
+      BitmapFactory.Options o = new BitmapFactory.Options(); o.inJustDecodeBounds = true;
+      BitmapFactory.decodeByteArray(enc, 0, enc.length, o);
+      if (o.outWidth <= 0 || o.outHeight <= 0) return null;
+      o.inSampleSize = 1;
+      while (o.outWidth / o.inSampleSize > 128 || o.outHeight / o.inSampleSize > 128) o.inSampleSize *= 2;
+      o.inJustDecodeBounds = false;
+      return BitmapFactory.decodeByteArray(enc, 0, enc.length, o);
+    } catch (Exception | LinkageError e) { return null; }
+    finally { if (cn != null) cn.disconnect(); }
+  }
 }
