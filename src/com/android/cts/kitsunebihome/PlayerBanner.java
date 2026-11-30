@@ -3,6 +3,7 @@ package com.android.cts.kitsunebihome;
 import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.content.res.ColorStateList;
 import android.text.TextUtils;
 import android.view.*;
@@ -52,21 +53,24 @@ final class PlayerBanner {
     LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2); slp.topMargin = dp(6); middle.addView(status, slp);
     row.addView(middle, new LinearLayout.LayoutParams(0, -2, 1));
     format = formatText();
-    row.addView(format, new LinearLayout.LayoutParams(dp(wide ? 118 : 92), -2));
+    FrameLayout formatSlot = new FrameLayout(a);
+    formatSlot.addView(format, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.RIGHT));
+    row.addView(formatSlot, new LinearLayout.LayoutParams(dp(wide ? 118 : 92), -2));
     details = text(wide ? 13 : 11, false); details.setMaxLines(8); details.setTextColor(0xffd5e1ef);
     details.setPadding(dp(12), 0, dp(12), dp(8)); details.setVisibility(View.GONE);
     view.addView(details, new LinearLayout.LayoutParams(-1, -2));
     root.addView(view, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
-    floatingFormat = formatText(); floatingFormat.setBackgroundColor(0xe6101c2b);
-    floatingFormat.setPadding(dp(8), dp(4), dp(8), dp(4));
-    FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(dp(wide ? 134 : 108), -2, Gravity.TOP | Gravity.RIGHT);
-    fp.topMargin = dp(11); fp.rightMargin = dp(wide ? 14 : 2);
+    floatingFormat = formatText();
+    FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.RIGHT);
+    fp.topMargin = dp(15); fp.rightMargin = dp(wide ? 22 : 10);
     floatingFormat.setVisibility(View.GONE); root.addView(floatingFormat, fp);
     setFormat("[...]", "Audio ...");
   }
   TextView formatText() {
-    TextView t = text(wide ? 17 : 13, true); t.setGravity(Gravity.RIGHT);
+    TextView t = text(wide ? 14 : 12, true); t.setGravity(Gravity.RIGHT);
     t.setMaxLines(2); t.setFocusable(false); t.setClickable(false);
+    GradientDrawable chip = new GradientDrawable(); chip.setColor(0xb5000000); chip.setCornerRadius(dp(3));
+    t.setBackground(chip); t.setPadding(dp(5), dp(2), dp(5), dp(2));
     return t;
   }
   void setFormat(String video, String audio) {
