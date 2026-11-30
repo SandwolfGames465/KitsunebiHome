@@ -9,8 +9,10 @@ import java.util.List;
 final class AudioNormalization {
   static final String KEY = "audioNormalization";
 
+  static boolean enabled(Context c) { return c.getSharedPreferences("k", 0).getBoolean(KEY, true); }
+
   static void addOptions(Context c, List<String> opts) {
-    if (!c.getSharedPreferences("k", 0).getBoolean(KEY, true)) return;
+    if (!enabled(c)) return;
     opts.add("--audio-filter=compressor");
     opts.add("--compressor-makeup-gain=12");
     opts.add("--compressor-ratio=4");
