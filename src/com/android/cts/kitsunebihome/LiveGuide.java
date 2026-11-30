@@ -99,14 +99,14 @@ class LiveGuide {
     LinearLayout th = new LinearLayout(a); SimpleDateFormat f = new SimpleDateFormat("h:mm a", Locale.US);
     for (int i = 0; i < HOURS * 2; i++) { TextView t = new TextView(a); t.setTextColor(0xff222222); t.setText(f.format(new Date(t0 + i * 30 * 60000L))); t.setPadding(a.dp(6), 0, 0, 0); t.setGravity(Gravity.CENTER_VERTICAL); t.setBackgroundColor(i % 2 == 0 ? 0xffeeeeee : 0xffe2e2e2); th.addView(t, new LinearLayout.LayoutParams(Math.round(30 * ppm), a.dp(32))); }
     rows.addView(th);
-    final String[] uris = new String[chs.size()], titles = new String[chs.size()], subs = new String[chs.size()];
-    for (int i = 0; i < chs.size(); i++) { uris[i] = chs.get(i).url; titles[i] = chs.get(i).name; subs[i] = LiveData.nowNextText(chs.get(i).id); }
+    final String[] uris = new String[chs.size()], titles = new String[chs.size()], subs = new String[chs.size()], ids = new String[chs.size()];
+    for (int i = 0; i < chs.size(); i++) { ids[i] = chs.get(i).id; uris[i] = chs.get(i).url; titles[i] = chs.get(i).name; subs[i] = LiveData.nowNextText(chs.get(i).id); }
     for (int i = 0; i < chs.size(); i++) {
       final int ix = i; final LiveData.Channel ch = chs.get(i);
       LinearLayout cc = new LinearLayout(a); cc.setGravity(Gravity.CENTER_VERTICAL); cc.setPadding(a.dp(4), 0, a.dp(4), 0); cc.setFocusable(true); cc.setClickable(true); cc.setBackground(a.focusBg(0xff0B2A5B));
       ImageView iv = new ImageView(a); cc.addView(iv, new LinearLayout.LayoutParams(a.dp(36), a.dp(36))); loadLogo(a, ch.logo, iv);
       TextView nm = new TextView(a); nm.setText((fav.contains(ch.id) ? "\u2605 " : "") + ch.name); nm.setTextColor(0xffffffff); nm.setMaxLines(2); nm.setEllipsize(TextUtils.TruncateAt.END); nm.setTextSize(a.land ? 15 : 12); nm.setPadding(a.dp(4), 0, 0, 0); cc.addView(nm);
-      View.OnClickListener play = new View.OnClickListener() { public void onClick(View v) { Intent in = new Intent(a, PlayerActivity.class); in.putExtra("uris", uris); in.putExtra("titles", titles); in.putExtra("subs", subs); in.putExtra("index", ix); in.putExtra("live", true); a.startActivity(in); }};
+      View.OnClickListener play = new View.OnClickListener() { public void onClick(View v) { Intent in = new Intent(a, PlayerActivity.class); in.putExtra("uris", uris); in.putExtra("channel_ids", ids); in.putExtra("titles", titles); in.putExtra("subs", subs); in.putExtra("index", ix); in.putExtra("live", true); a.startActivity(in); }};
       View.OnLongClickListener favl = new View.OnLongClickListener() { public boolean onLongClick(View v) {
         boolean on = LiveData.toggleFav(a, ch.id); Toast.makeText(a, on ? "Added to favorites" : "Removed from favorites", Toast.LENGTH_SHORT).show();
         new Thread(new Runnable() { public void run() { final long made = TvPublish.publish(a); if (made >= 0) a.runOnUiThread(new Runnable() { public void run() { TvPublish.requestBrowsable(a, made); }}); }}).start();
@@ -131,13 +131,14 @@ class LiveGuide {
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Math.max(2, Math.round(w) - 2), h); lp.setMargins(1, 1, 1, 1); t.setLayoutParams(lp); return t;
   }
 
-  static void loadLogo(final MainActivity a, final String url, final ImageView iv) {
+  static void loadLogo(final android.app.Activity a, final String url, final ImageView iv) {
+    iv.setTag(url); iv.setImageDrawable(null);
     if (url == null || !url.startsWith("http")) return;
     Bitmap b = logos.get(url); if (b != null) { iv.setImageBitmap(b); return; }
     new Thread(new Runnable() { public void run() {
       try { HttpURLConnection cn = (HttpURLConnection) new URL(url).openConnection(); cn.setConnectTimeout(8000); cn.setReadTimeout(8000);
         InputStream in = cn.getInputStream(); BitmapFactory.Options o = new BitmapFactory.Options(); o.inSampleSize = 2; final Bitmap bm = BitmapFactory.decodeStream(in, null, o); in.close();
-        if (bm != null) { logos.put(url, bm); a.runOnUiThread(new Runnable() { public void run() { iv.setImageBitmap(bm); }}); } } catch (Throwable e) {}
+        if (bm != null) { logos.put(url, bm); a.runOnUiThread(new Runnable() { public void run() { if (url.equals(iv.getTag()) && !a.isFinishing()) iv.setImageBitmap(bm); }}); } } catch (Throwable e) {}
     }}).start();
   }
 }

@@ -14,7 +14,7 @@ public class LiveData {
   /** The single constant for the number of playlist slots (forks may change it here). */
   public static final int SLOTS = 3;
 
-  public static class Channel { public String id, name, logo = "", group = "", url, tvgId = ""; public int slot; }
+  public static class Channel { public String id, name, logo = "", group = "", url, tvgId = "", number = "", userAgent = "", referrer = ""; public int slot; }
   public static class Prog { public long start, stop; public String title = "", desc = ""; }
 
   public static final List<Channel> channels = Collections.synchronizedList(new ArrayList<Channel>());
@@ -49,9 +49,16 @@ public class LiveData {
       l = l.trim(); if (l.length() == 0) continue;
       if (l.startsWith("#EXTM3U")) { String t = attr(l, "url-tvg"); if (t.length() == 0) t = attr(l, "x-tvg-url"); for (String s : t.split(",")) if (s.trim().length() > 0) epgUrls.add(s.trim()); }
       else if (l.startsWith("#EXTINF")) {
-        cur = new Channel(); cur.slot = slot; cur.tvgId = attr(l, "tvg-id"); cur.logo = attr(l, "tvg-logo"); cur.group = attr(l, "group-title");
+        cur = new Channel(); cur.slot = slot; cur.tvgId = attr(l, "tvg-id"); cur.logo = attr(l, "tvg-logo"); cur.group = attr(l, "group-title"); cur.number = attr(l, "tvg-chno");
         int c = l.lastIndexOf(','); cur.name = c >= 0 ? l.substring(c + 1).trim() : attr(l, "tvg-name");
         if (cur.name.length() == 0) cur.name = attr(l, "tvg-name");
+      } else if (l.startsWith("#EXTVLCOPT:") && cur != null) {
+        String opt = l.substring(11); int eq = opt.indexOf('=');
+        if (eq > 0) {
+          String key = opt.substring(0, eq).trim().toLowerCase(Locale.US), val = PlaybackRequest.header(opt.substring(eq + 1));
+          if (key.equals("http-user-agent")) cur.userAgent = val;
+          if (key.equals("http-referrer") || key.equals("http-referer")) cur.referrer = val;
+        }
       } else if (!l.startsWith("#") && cur != null) {
         cur.url = l; cur.id = Integer.toHexString((slot + "|" + (cur.tvgId.length() > 0 ? cur.tvgId : cur.name) + "|" + l).hashCode());
         if (cur.name.length() == 0) cur.name = l; out.add(cur); cur = null;
@@ -131,14 +138,14 @@ public class LiveData {
   // channel list cache so deep links (preview channel) can resolve a channel id without a network round trip
   static void saveCache(Context c) {
     try { PrintWriter w = new PrintWriter(new OutputStreamWriter(new FileOutputStream(new File(c.getFilesDir(), "live_cache.tsv")), "UTF-8"));
-      synchronized (channels) { for (Channel ch : channels) w.println(ch.id + "\t" + ch.slot + "\t" + t(ch.name) + "\t" + t(ch.logo) + "\t" + t(ch.group) + "\t" + t(ch.tvgId) + "\t" + ch.url); }
+      synchronized (channels) { for (Channel ch : channels) w.println(ch.id + "\t" + ch.slot + "\t" + t(ch.name) + "\t" + t(ch.logo) + "\t" + t(ch.group) + "\t" + t(ch.tvgId) + "\t" + t(ch.url) + "\t" + t(ch.number) + "\t" + t(ch.userAgent) + "\t" + t(ch.referrer)); }
       w.close(); } catch (Exception e) {}
   }
-  static String t(String s) { return s.replace('\t', ' '); }
+  static String t(String s) { return s.replace('\t', ' ').replace('\r', ' ').replace('\n', ' '); }
   public static void loadCache(Context c) {
     if (!channels.isEmpty()) return;
     try { BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(new File(c.getFilesDir(), "live_cache.tsv")), "UTF-8")); String l; List<Channel> o = new ArrayList<Channel>();
-      while ((l = r.readLine()) != null) { String[] f = l.split("\t", 7); if (f.length < 7) continue; Channel ch = new Channel(); ch.id = f[0]; ch.slot = Integer.parseInt(f[1]); ch.name = f[2]; ch.logo = f[3]; ch.group = f[4]; ch.tvgId = f[5]; ch.url = f[6]; o.add(ch); }
+      while ((l = r.readLine()) != null) { String[] f = l.split("\t", -1); if (f.length < 7) continue; Channel ch = new Channel(); ch.id = f[0]; ch.slot = Integer.parseInt(f[1]); ch.name = f[2]; ch.logo = f[3]; ch.group = f[4]; ch.tvgId = f[5]; ch.url = f[6]; if (f.length >= 10) { ch.number = f[7]; ch.userAgent = PlaybackRequest.header(f[8]); ch.referrer = PlaybackRequest.header(f[9]); } o.add(ch); }
       r.close(); channels.addAll(o); } catch (Exception e) {}
   }
   public static Channel byId(String id) { synchronized (channels) { for (Channel c : channels) if (c.id.equals(id)) return c; } return null; }
