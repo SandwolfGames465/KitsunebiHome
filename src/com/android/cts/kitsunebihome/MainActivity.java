@@ -882,6 +882,7 @@ public class MainActivity extends Activity {
     View v = null; int id = sp.getInt("searchWidget", -1);
     if (id >= 0 && widgetsOk) v = hostView(id, true);
     if (v != null) {
+      f.asShell();
       f.setBackground(searchPill(0)); // no backing pill behind a provider widget; focus outline only
       f.setClipToOutline(true);
       f.setOutlineProvider(new android.view.ViewOutlineProvider() { public void getOutline(View x, android.graphics.Outline o) { o.setRoundRect(0, 0, x.getWidth(), x.getHeight(), dp(24)); }});
@@ -899,26 +900,34 @@ public class MainActivity extends Activity {
     }}).show();
   }
   View widgetFull(int id) { View v = hostView(id); if (v == null) { TextView t = new TextView(this); t.setText("Widget unavailable"); return t; }
-    LPFrame f = new LPFrame(this); f.addView(v, new FrameLayout.LayoutParams(-1, -1)); final int wid = id;
+    LPFrame f = new LPFrame(this).asShell(); f.addView(v, new FrameLayout.LayoutParams(-1, -1)); final int wid = id;
+    FrameLayout outer = new FrameLayout(this); outer.addView(f, new FrameLayout.LayoutParams(-1, -1));
     f.cb = new Runnable() { public void run() { widgetMenu(wid, "tab"); }};
     if (WidgetButtons.shown(this, "w:" + id)) {
       TextView add = new TextView(this); add.setText("+ Add widget"); add.setTextColor(0xffffffff); shadow(add); add.setBackground(rr(0x88000000, 8));
       add.setPadding(dp(10), dp(6), dp(10), dp(6)); add.setFocusable(true);
       add.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { pickWidget(true); }});
       FrameLayout.LayoutParams ap = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END); ap.setMargins(dp(8), dp(8), dp(8), dp(8));
-      f.addView(add, ap);
+      outer.addView(add, ap);
     }
-    return f; }
+    return outer; }
   static class LPFrame extends FrameLayout {
     Runnable cb; boolean fired; float dx, dy; Runnable t;
     boolean entered; int pendingUp = -1;
-    LPFrame(Context c) { super(c); setFocusable(true); setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS); if (android.os.Build.VERSION.SDK_INT >= 26) setDefaultFocusHighlightEnabled(true); }
+    boolean shell, touching;
+    LPFrame(Context c) { super(c); }
+    /** Remote shell only for hosted widgets; the built-in default search keeps ordinary focus. */
+    LPFrame asShell() { shell = true; setFocusable(true); setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS); if (android.os.Build.VERSION.SDK_INT >= 26) setDefaultFocusHighlightEnabled(true); return this; }
+    void block() { touching = false; if (shell && !entered) setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS); }
     static boolean enterKey(int k) { return k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_BUTTON_A; }
     static boolean exitKey(int k) { return k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B; }
     /** Shell is one remote stop. A/OK enters the widget, B/Back leaves it. Touch is untouched. */
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
+      if (!shell) return super.dispatchKeyEvent(e);
       int k = e.getKeyCode();
       if (e.getAction() == KeyEvent.ACTION_UP && k == pendingUp) { pendingUp = -1; return true; }
+      if (e.getAction() == KeyEvent.ACTION_DOWN && k == pendingUp) return true; // held A/OK or B repeats belong to the first press
+      if (touching && !entered) { touching = false; setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS); if (hasFocus() && !isFocused()) requestFocus(); }
       if (e.getAction() == KeyEvent.ACTION_DOWN) {
         if (!entered && isFocused() && enterKey(k)) { pendingUp = k; enter(); return true; }
         if (entered && exitKey(k)) { pendingUp = k; exit(); return true; }
@@ -941,6 +950,10 @@ public class MainActivity extends Activity {
     void exit() { entered = false; setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS); requestFocus(); }
     @Override public void clearChildFocus(View child) { super.clearChildFocus(child); if (entered && !hasFocus()) post(new Runnable() { public void run() { if (entered && !hasFocus()) { entered = false; setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS); } }}); }
     @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); entered = false; pendingUp = -1; setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS); }
+    @Override public boolean dispatchTouchEvent(MotionEvent e) {
+      if (shell && !entered && e.getActionMasked() == MotionEvent.ACTION_DOWN) { touching = true; setDescendantFocusability(FOCUS_AFTER_DESCENDANTS); }
+      return super.dispatchTouchEvent(e);
+    }
     @Override public boolean onInterceptTouchEvent(MotionEvent e) {
       int a = e.getActionMasked();
       if (a == MotionEvent.ACTION_DOWN) { fired = false; dx = e.getX(); dy = e.getY(); cancelT(); t = new Runnable() { public void run() { fired = true; if (cb != null) cb.run(); }}; postDelayed(t, ViewConfiguration.getLongPressTimeout()); }
@@ -953,7 +966,7 @@ public class MainActivity extends Activity {
   }
   View widgetBox(int id, String key, int defDp) {
     View v = hostView(id); if (v == null) return unavailableIfDuplicate(id);
-    LPFrame f = new LPFrame(this); f.addView(v, new FrameLayout.LayoutParams(-1, -1));
+    LPFrame f = new LPFrame(this).asShell(); f.addView(v, new FrameLayout.LayoutParams(-1, -1));
     f.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(sp.getInt("wh_" + id, defDp))));
     final int wid = id; final String k = key;
     f.cb = new Runnable() { public void run() { widgetMenu(wid, k); }}; return f;

@@ -25,7 +25,7 @@ public class WidgetFocusApi34Test {
     row.measure(View.MeasureSpec.makeMeasureSpec(400,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(800,View.MeasureSpec.EXACTLY));row.layout(0,0,400,800);
   }
   MainActivity.LPFrame shell(boolean rich){
-    MainActivity.LPFrame f=new MainActivity.LPFrame(c);
+    MainActivity.LPFrame f=new MainActivity.LPFrame(c).asShell();
     AppWidgetHostView hv=new AppWidgetHostView(c);LinearLayout in=new LinearLayout(c);
     if(rich){b1=new Button(c);b2=new Button(c);edit=new EditText(c);in.addView(b1);in.addView(b2);in.addView(edit);b1.setOnClickListener(new View.OnClickListener(){public void onClick(View v){clicks++;}});}
     else{TextView t=new TextView(c);t.setClickable(true);t.setFocusable(false);t.setOnClickListener(new View.OnClickListener(){public void onClick(View v){clicks+=10;}});in.addView(t);}
@@ -70,5 +70,26 @@ public class WidgetFocusApi34Test {
   @Test public void pagesAreIsolated(){
     build();w1.requestFocus();w1.dispatchKeyEvent(k(KeyEvent.KEYCODE_DPAD_CENTER,KeyEvent.ACTION_DOWN));
     assertFalse(w2.entered);assertEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS,w2.getDescendantFocusability());
+  }
+  @Test public void touchDownAllowsEditTextFocusThenDpadIsNotTrapped(){
+    build();long t=1;
+    MotionEvent d=MotionEvent.obtain(t,t,MotionEvent.ACTION_DOWN,5,5,0);d.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+    w1.dispatchTouchEvent(d);d.recycle();
+    assertEquals(ViewGroup.FOCUS_AFTER_DESCENDANTS,w1.getDescendantFocusability());
+    assertTrue(edit.requestFocus());assertTrue(edit.hasFocus());
+    w1.dispatchKeyEvent(k(KeyEvent.KEYCODE_DPAD_DOWN,KeyEvent.ACTION_DOWN));
+    assertEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS,w1.getDescendantFocusability());assertFalse(w1.entered);
+  }
+  @Test public void heldOkRepeatsOpenOnceAndUpSwallowed(){
+    build();w2.requestFocus();
+    assertTrue(w2.dispatchKeyEvent(k(KeyEvent.KEYCODE_DPAD_CENTER,KeyEvent.ACTION_DOWN)));
+    assertTrue(w2.dispatchKeyEvent(k(KeyEvent.KEYCODE_DPAD_CENTER,KeyEvent.ACTION_DOWN)));
+    assertTrue(w2.dispatchKeyEvent(k(KeyEvent.KEYCODE_DPAD_CENTER,KeyEvent.ACTION_DOWN)));
+    assertEquals(10,clicks);
+    assertTrue(w2.dispatchKeyEvent(k(KeyEvent.KEYCODE_DPAD_CENTER,KeyEvent.ACTION_UP)));
+  }
+  @Test public void plainFrameIsNotAShell(){
+    build();MainActivity.LPFrame p=new MainActivity.LPFrame(c);
+    assertFalse(p.isFocusable());assertEquals(ViewGroup.FOCUS_BEFORE_DESCENDANTS,p.getDescendantFocusability());
   }
 }

@@ -328,7 +328,7 @@ public class ActualActivityTest {
     assertTrue(Integer.parseInt(want.get("a1"))<Integer.parseInt(want.get("n")));
     assertTrue("duplicate names keep playlist order",Integer.parseInt(want.get("a1"))<Integer.parseInt(want.get("a2")));
     assertTrue("unknowns after known",Integer.parseInt(want.get("z"))>Integer.parseInt(want.get("n")));
-    assertTrue("unknown tie by name",Integer.parseInt(want.get("q"))>Integer.parseInt(want.get("z"))||Integer.parseInt(want.get("q"))<Integer.parseInt(want.get("z")));
+    assertTrue("unknown tie by name",Integer.parseInt(want.get("q"))<Integer.parseInt(want.get("z")));
     LiveData.channels.clear();LiveData.channels.addAll(all);LiveData.loading=false;LiveData.ready=true;
     for(int mode=0;mode<3;mode++){
       a.sp.edit().putInt("liveGuideOrder",mode).apply();
