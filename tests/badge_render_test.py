@@ -12,16 +12,89 @@ import android.app.Activity; import android.view.*; import android.widget.*; imp
 import org.junit.runner.RunWith; import org.robolectric.*; import org.robolectric.annotation.*;
 @RunWith(RobolectricTestRunner.class) @Config(sdk=28,manifest=Config.NONE) @LooperMode(LooperMode.Mode.PAUSED) @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class BadgeRenderTest {
+
  static class TB extends PlayerBanner{ TB(Activity a,FrameLayout r){super(a,r);}
   @Override android.graphics.drawable.Drawable loadFlag(int id){
-   try{ for(java.lang.reflect.Field f:R.drawable.class.getFields()){ if(f.getInt(null)!=id)continue; String n=f.getName(); String repo=System.getProperty("repo.dir");
-     if(n.startsWith("audio_flag_")){ android.graphics.Bitmap bm=android.graphics.BitmapFactory.decodeFile(repo+"/res/drawable-nodpi/"+n+".png"); if(bm==null) throw new RuntimeException(n); return new android.graphics.drawable.BitmapDrawable(activity.getResources(),bm); }
-     String x=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(repo+"/res/drawable/"+n+".xml")));
-     java.util.regex.Matcher w=java.util.regex.Pattern.compile("android:width=\"(\\d+)dp").matcher(x), hh=java.util.regex.Pattern.compile("android:height=\"(\\d+)dp").matcher(x);
-     if(!w.find()||!hh.find()) throw new RuntimeException(n);
-     android.graphics.Bitmap bm=android.graphics.Bitmap.createBitmap(Integer.parseInt(w.group(1))*10,Integer.parseInt(hh.group(1))*10,android.graphics.Bitmap.Config.ARGB_8888); bm.eraseColor(0xffffffff);
-     return new android.graphics.drawable.BitmapDrawable(activity.getResources(),bm); }
-   }catch(Exception e){throw new RuntimeException(e);} throw new RuntimeException("no id "+id); } }
+   try {
+    android.content.res.AssetManager am=android.content.res.AssetManager.class.getDeclaredConstructor().newInstance();
+    android.content.res.AssetManager.class.getMethod("addAssetPath",String.class).invoke(am,System.getProperty("repo.dir")+"/out/base.apk");
+    android.content.res.Resources res=new android.content.res.Resources(am,activity.getResources().getDisplayMetrics(),activity.getResources().getConfiguration());
+    return res.getDrawable(id,null);
+   }catch(Exception e){throw new RuntimeException(e);}
+  }
+ }
+ static android.graphics.Bitmap render(android.graphics.drawable.Drawable d){
+  android.graphics.Bitmap bm=android.graphics.Bitmap.createBitmap(570,210,android.graphics.Bitmap.Config.ARGB_8888);
+  d.setBounds(0,0,570,210);d.draw(new android.graphics.Canvas(bm));return bm;
+ }
+
+ static int[] ink(android.graphics.Bitmap bm,int x0,int y0,int x1,int y1){
+  int left=bm.getWidth(),top=bm.getHeight(),right=-1,bot=-1;
+  for(int y=y0;y<y1;y++)for(int x=x0;x<x1;x++)if(android.graphics.Color.alpha(bm.getPixel(x,y))>128){
+   left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x);bot=Math.max(bot,y);
+  }
+  return new int[]{left,top,right,bot};
+ }
+ static void save(android.graphics.Bitmap bm,String name) throws Exception{
+  try(java.io.FileOutputStream o=new java.io.FileOutputStream(System.getProperty("badge.out")+"/"+name+".png")){bm.compress(android.graphics.Bitmap.CompressFormat.PNG,100,o);}
+ }
+ static final String[] CODECS={"AAC","AC3","DD+","EAC3","MP2","MP3","Opus","OPUS","PCM","FLAC","Vorbis","DTS"};
+ @Test public void actualVectorCapHeightAndOutline() throws Exception {
+  setup(); TB loader=new TB(a,new FrameLayout(a));
+  android.graphics.Bitmap ref=render(loader.loadFlag(R.drawable.video_flag_hdtv));
+  int[] cap=ink(ref,30,30,540,180),outer=ink(ref,0,0,570,210);
+  assertArrayEquals("HDTV reference cap geometry",new int[]{60,40,519,169},cap);
+  save(ref,"reference-hdtv");
+  for(String codec:CODECS){
+   int id=PlayerBanner.audioResource(codec+" Stereo");assertTrue(codec,id!=0);
+   android.graphics.drawable.Drawable d=loader.loadFlag(id);
+   assertTrue("real compiled Android vector",d instanceof android.graphics.drawable.VectorDrawable);
+   assertEquals(loader.loadFlag(R.drawable.video_flag_hdtv).getIntrinsicWidth(),d.getIntrinsicWidth());
+   assertEquals(loader.loadFlag(R.drawable.video_flag_hdtv).getIntrinsicHeight(),d.getIntrinsicHeight());
+   android.graphics.Bitmap bm=render(d);assertEquals(570,bm.getWidth());assertEquals(210,bm.getHeight());
+   int[] glyph=ink(bm,30,30,540,180);
+   assertEquals(codec+" cap top",40,glyph[1]);assertEquals(codec+" cap baseline",169,glyph[3]);
+   assertTrue(codec+" HDTV left inner padding",glyph[0]>=cap[0]);
+   assertTrue(codec+" HDTV right inner padding",glyph[2]<=cap[2]);
+   assertArrayEquals(codec+" identical outer box",outer,ink(bm,0,0,570,210));
+   // Every outer stroke pixel must be identical, not merely one sampled point.
+   for(int y=0;y<210;y++)for(int x=0;x<570;x++)if(x<30||x>=540||y<30||y>=180)
+    assertEquals(codec+" outline "+x+","+y,ref.getPixel(x,y),bm.getPixel(x,y));
+   assertEquals("clear gap above caps",0,android.graphics.Color.alpha(bm.getPixel(285,30)));
+   if(codec.equals("AC3")||codec.equals("DD+")||codec.equals("EAC3")){
+    // Double D and each of the five DOLBY letters retain the exact HDTV Y extent.
+    float fit=0.535714f;int[] starts={0,12,26,38,50,62,74};
+    for(int x:starts){
+     int[] letter=ink(bm,(int)Math.floor((6+x*fit)*10),30,(int)Math.ceil((6+(x+10)*fit)*10),180);
+     assertEquals(codec+" component "+x+" top",40,letter[1]);assertEquals(codec+" component "+x+" baseline",169,letter[3]);
+    }
+   }
+   save(bm,"audio-"+codec.replace("+","plus"));
+  }
+  assertEquals(0,PlayerBanner.audioResource("mystery"));assertEquals(0,PlayerBanner.audioResource(""));
+ }
+ void codecStacks() throws Exception{
+  setup();b.setLive(true);
+  for(String codec:CODECS){
+   b.setFormat("[HDTV]",codec+" Stereo");layout();
+   for(LinearLayout c:new LinearLayout[]{b.format,b.floatingFormat}){
+    assertEquals(3,c.getChildCount());assertTrue(c.getChildAt(0) instanceof TextView);
+    ImageView audio=(ImageView)c.getChildAt(1),video=(ImageView)c.getChildAt(2);
+    assertEquals("same HDTV box width",video.getWidth(),audio.getWidth());
+    assertEquals("same HDTV box height",video.getHeight(),audio.getHeight());
+    assertEquals(Math.round(20*b.scale*dens()),audio.getHeight());
+    android.graphics.Bitmap ab=android.graphics.Bitmap.createBitmap(audio.getWidth(),audio.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
+    audio.draw(new android.graphics.Canvas(ab));
+    android.graphics.Bitmap vb=android.graphics.Bitmap.createBitmap(video.getWidth(),video.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
+    video.draw(new android.graphics.Canvas(vb));
+    int[] ai=ink(ab,0,0,ab.getWidth(),ab.getHeight()),vi=ink(vb,0,0,vb.getWidth(),vb.getHeight());
+    assertArrayEquals("same scaled outside bounds",vi,ai);
+    save(ab,"stack-"+Math.round(b.scale*100)+"-"+codec.replace("+","plus")+(c==b.format?"-banner":"-solo"));
+   }
+  }
+ }
+ @Test @Config(qualifiers="w960dp-h540dp-xhdpi") public void codecsReferenceBannerAndSolo() throws Exception{codecStacks();}
+ @Test @Config(qualifiers="w569dp-h320dp-hdpi") public void codecsCompactBannerAndSolo() throws Exception{codecStacks();}
  PlayerBanner b; Activity a;
  void setup(){a=Robolectric.buildActivity(Activity.class).setup().get();FrameLayout r=new FrameLayout(a);a.setContentView(r);b=new TB(a,r);}
  void layout(){for(LinearLayout c:new LinearLayout[]{b.format,b.floatingFormat}){c.measure(View.MeasureSpec.UNSPECIFIED,View.MeasureSpec.UNSPECIFIED);c.layout(0,0,c.getMeasuredWidth(),c.getMeasuredHeight());c.getViewTreeObserver().dispatchOnPreDraw();}}
@@ -90,4 +163,5 @@ with tempfile.TemporaryDirectory(prefix='badge-render-') as tmp:
     pom=pom.replace('</dependencies>',''.join(dep(i,q) for i,q in enumerate(jars) if i>=n0)+'</dependencies>',1)
     (work/'pom.xml').write_text(pom)
     subprocess.check_call([mvn,'-o','-q','test'],cwd=work)
+    for report in (work/'target/surefire-reports').glob('*.txt'): print(report.read_text())
 print('badge render checks pass; PNG',out/'badges-live.png')

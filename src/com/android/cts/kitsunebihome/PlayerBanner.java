@@ -103,12 +103,17 @@ class PlayerBanner {
     String a = audio == null ? "" : audio; int sp = a.indexOf(' ');
     switch (sp < 0 ? a : a.substring(0, sp)) {
       case "AC3": return R.drawable.audio_flag_ac3;
+      case "EAC3":
       case "DD+": return R.drawable.audio_flag_eac3;
       case "DTS": return R.drawable.audio_flag_dts;
       case "AAC": return R.drawable.audio_flag_aac;
       case "MP2": return R.drawable.audio_flag_mp2;
       case "MP3": return R.drawable.audio_flag_mp3;
+      case "OPUS":
       case "Opus": return R.drawable.audio_flag_opus;
+      case "PCM": return R.drawable.audio_flag_pcm;
+      case "FLAC": return R.drawable.audio_flag_flac;
+      case "Vorbis": return R.drawable.audio_flag_vorbis;
       default: return 0;
     }
   }

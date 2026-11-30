@@ -48,6 +48,9 @@ public final class StreamFormatTest {
     ok(StreamFormat.audio("mp3",2).equals("MP3 Stereo"));
     ok(StreamFormat.audio("eac3",6).equals("DD+ 5.1"));
     ok(StreamFormat.audio("undf",2).isEmpty());
+    for(String pcm:new String[]{"pcm","s16l","s16b","s24l","s32b","u8","f32l","f64l"})
+      ok(StreamFormat.audio(pcm,2).equals("PCM Stereo"));
+    ok(StreamFormat.audio("vorbis",2).equals("Vorbis Stereo"));
     ok(StreamFormat.audio("flac",12).equals("FLAC 12 ch"));
     ok(!new StreamFormat().resolution(1920,1080)); // Channel/retry reset.
     ok(!f.resolution(1440,1080)); // Same tier, no popup.

@@ -53,7 +53,8 @@ final class StreamFormat {
     else if (c.equals("dts") || c.equals("dca")) c = "DTS";
     else if (c.equals("opus")) c = "Opus";
     else if (c.equals("flac")) c = "FLAC";
-    else if (c.equals("vorb")) c = "Vorbis";
+    else if (c.equals("pcm") || c.matches("[su](8|16[lb]|24[lb]|32[lb])") || c.equals("f32l") || c.equals("f64l")) c = "PCM";
+    else if (c.equals("vorb") || c.equals("vorbis")) c = "Vorbis";
     else return "";
     String layout;
     switch (channels) {
