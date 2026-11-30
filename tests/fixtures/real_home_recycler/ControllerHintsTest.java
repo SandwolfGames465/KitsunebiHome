@@ -59,7 +59,7 @@ public class ControllerHintsTest {
   @Test public void ds4ExactIdsAndLabelsNotDualsenseOrVendorOnly() {
     for(int p:new int[]{0x05c4,0x09cc,0x0ba0})
       assertEquals("ds4",ControllerHints.family(0x054c,p,gp,false));
-    for(int p:new int[]{0,0x0268,0x0ce6}) assertEquals("",ControllerHints.family(0x054c,p,gp,false));
+    for(int p:new int[]{0,0x0ce6}) assertEquals("",ControllerHints.family(0x054c,p,gp,false));
     assertEquals("",ControllerHints.family(0x1111,0x05c4,gp,false));
     assertEquals("",ControllerHints.family(0x054c,0x05c4,gp,true));
     assertEquals("Cross",ControllerHints.buttonName("ds4",KeyEvent.KEYCODE_BUTTON_A));
@@ -101,6 +101,27 @@ public class ControllerHintsTest {
     assertEquals(5,c.lines);assertEquals(1,c.circles);assertEquals(1,c.rects);
     assertEquals(android.graphics.Paint.Style.FILL,p.getStyle());assertEquals(0xff123456,p.getColor());
     assertTrue(ControllerGlyphs.decorate("(A) Select") instanceof String);
+  }
+
+  @Test public void ds3SelectStartPsStayDistinctFromDs4AndKeepMappings() {
+    assertEquals("ds3",ControllerHints.family(0x054c,0x0268,gp,false));
+    assertEquals("",ControllerHints.family(0x054c,0x0268,InputDevice.SOURCE_KEYBOARD,false));
+    assertEquals("",ControllerHints.family(0x054c,0x0268,gp,true));
+    assertEquals("SELECT",ControllerHints.buttonName("ds3",KeyEvent.KEYCODE_BUTTON_SELECT));
+    assertEquals("START",ControllerHints.buttonName("ds3",KeyEvent.KEYCODE_BUTTON_START));
+    assertEquals("PS",ControllerHints.buttonName("ds3",KeyEvent.KEYCODE_BUTTON_MODE));
+    assertEquals("Cross",ControllerHints.buttonName("ds3",KeyEvent.KEYCODE_BUTTON_A));
+    assertEquals("Circle",ControllerHints.buttonName("ds3",KeyEvent.KEYCODE_BUTTON_B));
+    assertEquals("Square",ControllerHints.buttonName("ds3",KeyEvent.KEYCODE_BUTTON_X));
+    assertEquals("Triangle",ControllerHints.buttonName("ds3",KeyEvent.KEYCODE_BUTTON_Y));
+    Application app=RuntimeEnvironment.getApplication();
+    app.getSharedPreferences("last_input",0).edit().putString(LastInput.PREF,"ds3").commit();
+    assertEquals("ds3",LastInput.kind(app));
+    assertTrue(LastInput.hints(app).contains("(START) Options"));
+    assertFalse(LastInput.hints(app).contains("OPTIONS"));
+    assertTrue(ControllerHints.legend("ds3").contains("SELECT / START / PS"));
+    assertEquals(LastInput.hints(app),ControllerGlyphs.decorate(LastInput.hints(app)).toString());
+    assertEquals("ds4",ControllerHints.family(0x054c,0x05c4,gp,false));
   }
 
   @Test @Config(sdk=34) public void lastEventIdentityNotOtherConnectedPadsControlsPersistedHints() throws Exception {

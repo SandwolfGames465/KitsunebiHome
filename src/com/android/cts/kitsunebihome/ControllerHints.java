@@ -11,7 +11,7 @@ import android.view.KeyEvent;
 final class ControllerHints {
   private ControllerHints() {}
   static boolean known(String family) {
-    return "xbox360".equals(family) || "xbox".equals(family) || "ds4".equals(family);
+    return "xbox360".equals(family) || "xbox".equals(family) || "ds4".equals(family) || "ds3".equals(family);
   }
   static String family(InputDevice device) {
     if (device == null) return "";
@@ -20,6 +20,7 @@ final class ControllerHints {
   static String family(int vendor, int product, int sources, boolean virtual) {
     if (virtual || ((sources & InputDevice.SOURCE_GAMEPAD) != InputDevice.SOURCE_GAMEPAD
         && (sources & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK)) return "";
+    if (vendor == 0x054c && product == 0x0268) return "ds3";
     if (vendor == 0x054c && (product == 0x05c4 || product == 0x09cc || product == 0x0ba0)) return "ds4";
     if (vendor == 0x045e) {
       switch (product) {
@@ -35,7 +36,7 @@ final class ControllerHints {
   }
   static String buttonName(String family, int key) {
     if (!known(family)) return KeyEvent.keyCodeToString(key);
-    if ("ds4".equals(family)) {
+    if ("ds4".equals(family) || "ds3".equals(family)) {
       switch (key) {
         case KeyEvent.KEYCODE_BUTTON_A: return "Cross";
         case KeyEvent.KEYCODE_BUTTON_B: return "Circle";
@@ -47,8 +48,8 @@ final class ControllerHints {
         case KeyEvent.KEYCODE_BUTTON_R2: return "R2";
         case KeyEvent.KEYCODE_BUTTON_THUMBL: return "L3";
         case KeyEvent.KEYCODE_BUTTON_THUMBR: return "R3";
-        case KeyEvent.KEYCODE_BUTTON_SELECT: return "SHARE";
-        case KeyEvent.KEYCODE_BUTTON_START: return "OPTIONS";
+        case KeyEvent.KEYCODE_BUTTON_SELECT: return "ds3".equals(family) ? "SELECT" : "SHARE";
+        case KeyEvent.KEYCODE_BUTTON_START: return "ds3".equals(family) ? "START" : "OPTIONS";
         case KeyEvent.KEYCODE_BUTTON_MODE: return "PS";
         default: return KeyEvent.keyCodeToString(key);
       }
@@ -72,6 +73,7 @@ final class ControllerHints {
   }
   static String hints(String family) {
     if (!known(family)) return "";
+    if ("ds3".equals(family)) return "(Cross) Select   (Circle) Back   (Square) Libraries   (Triangle) View Options   (START) Options";
     if ("ds4".equals(family)) return "(Cross) Select   (Circle) Back   (Square) Libraries   (Triangle) View Options   (OPTIONS) Options";
     return "(A) Select   (B) Back   (X) Libraries   (Y) View Options   ("
         + buttonName(family, KeyEvent.KEYCODE_BUTTON_START) + ") Options";
@@ -79,6 +81,7 @@ final class ControllerHints {
   /** Button names, not extra shortcuts. No unsupported action is advertised. */
   static String legend(String family) {
     if (!known(family)) return "";
+    if ("ds3".equals(family)) return "DualShock 3 button names\nSELECT / START / PS; L1 / R1; L2 / R2; L3 / R3 (stick presses). Android mappings are unchanged.";
     if ("ds4".equals(family)) return "DualShock 4 button names\nSHARE / OPTIONS / PS; L1 / R1; L2 / R2; L3 / R3 (stick presses). Android mappings are unchanged.";
     return ("xbox360".equals(family) ? "Xbox 360" : "Xbox One / Series")
         + " button names\n"
