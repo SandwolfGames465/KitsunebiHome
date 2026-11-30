@@ -19,6 +19,7 @@ class PlayerBanner {
   final FrameLayout formatSlot;
   Boolean lastRenderedLive; String renderedVideo, renderedAudio;
   final ImageView logo;
+  final TextView backBtn, infoBtn; final LinearLayout stationBox; boolean touchButtons;
   final ProgressBar progress;
   final Activity activity;
   final boolean wide; final float scale;
@@ -41,6 +42,9 @@ class PlayerBanner {
     view.addView(row, new LinearLayout.LayoutParams(-1, -2));
     LinearLayout station = new LinearLayout(a); station.setOrientation(LinearLayout.VERTICAL);
     LinearLayout top = new LinearLayout(a); top.setGravity(Gravity.CENTER_VERTICAL);
+    backBtn = touchButton("\u2190", "Back"); backBtn.setVisibility(View.GONE);
+    LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(44), dp(44)); blp.rightMargin = dp(6);
+    top.addView(backBtn, blp);
     number = text(wide ? 36 : 26, true); number.setTextColor(0xffffb54a); number.setMaxLines(1);
     top.addView(number, new LinearLayout.LayoutParams(-2, -2));
     logo = new ImageView(a); logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -49,7 +53,11 @@ class PlayerBanner {
     name = text(wide ? 17 : 13, true); name.setMaxLines(2); station.addView(name);
     clock = text(wide ? 14 : 12, false); clock.setTextColor(0xffc4c4c4); clock.setSingleLine();
     station.addView(clock);
+    stationBox = station;
     row.addView(station, new LinearLayout.LayoutParams(dp(wide ? 205 : 112), -2));
+    infoBtn = touchButton("i", "Program info"); infoBtn.setVisibility(View.GONE);
+    LinearLayout.LayoutParams ilp2 = new LinearLayout.LayoutParams(dp(44), dp(44)); ilp2.leftMargin = dp(4);
+    row.addView(infoBtn, ilp2);
     LinearLayout middle = new LinearLayout(a); middle.setOrientation(LinearLayout.VERTICAL);
     middle.setPadding(dp(12), 0, dp(8), 0);
     programme = text(wide ? 22 : 16, true); programme.setMaxLines(2); middle.addView(programme);
@@ -75,6 +83,22 @@ class PlayerBanner {
     fp.topMargin = dp(15); fp.rightMargin = dp(wide ? 22 : 10);
     floatingFormat.setVisibility(View.GONE); root.addView(floatingFormat, fp);
     setFormat("", "");
+  }
+  TextView touchButton(String label, String description) {
+    TextView t = new TextView(activity); t.setText(label); t.setTextColor(Color.WHITE); t.setGravity(Gravity.CENTER);
+    t.setTextSize(sp(22)); t.setTypeface(Typeface.DEFAULT_BOLD);
+    GradientDrawable bg = new GradientDrawable(); bg.setColor(0x66ffffff); bg.setCornerRadius(dp(22)); bg.setStroke(Math.max(1, dp(1)), 0xaaffffff);
+    t.setBackground(bg); t.setContentDescription(description); t.setClickable(true); t.setFocusable(false);
+    return t;
+  }
+  /** Touch mode on Live TV only: Back and program info appear and the station block shifts right. Otherwise GONE, no reserved space. */
+  void setTouchButtons(boolean on) {
+    if (touchButtons == on) return;
+    touchButtons = on;
+    int v = on ? View.VISIBLE : View.GONE;
+    backBtn.setVisibility(v); infoBtn.setVisibility(v);
+    ViewGroup.LayoutParams lp = stationBox.getLayoutParams();
+    lp.width = dp(wide ? 205 : 112) + (on ? dp(50) : 0); stationBox.setLayoutParams(lp);
   }
   static final int BADGE_DP = 20;
   /** Vertical right-aligned chip: SAT over IP, audio flag, video tier last, each BADGE_DP tall. */

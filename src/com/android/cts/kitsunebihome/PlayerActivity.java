@@ -365,7 +365,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     }
     captions = new CaptionController(CaptionSettings.store(this));
     captions.attach(capsPort());
-    banner = new PlayerBanner(this, root); root.setOnClickListener(new View.OnClickListener() {
+    banner = new PlayerBanner(this, root); wireBannerButtons(); root.setOnClickListener(new View.OnClickListener() {
       public void onClick(View v) { if (live) showManualInfo(); else toggle(); }
     });
     root.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { showDiagnostics(); return true; }});
@@ -774,6 +774,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (banner == null || channels == null) return;
     String title = titles != null && index < titles.length && titles[index] != null ? titles[index] : "Media";
     banner.update(channels[index], numbers[index], title, subs != null && index < subs.length ? subs[index] : "", live);
+    syncTouchButtons();
     updateStatusText();
     updateFormatBadge(); updateDiagnostics();
   }
@@ -954,6 +955,24 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (live) scheduleLiveBannerHide();
     else if (!error) h.postDelayed(hide, 4000);
   }
+  /** Touch buttons follow the persisted last-input kind, on Live TV only. */
+  void syncTouchButtons() {
+    if (banner == null) return;
+    banner.setTouchButtons(live && "touch".equals(LastInput.kind(this)));
+  }
+  void wireBannerButtons() {
+    banner.backBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { hardExit(); }});
+    banner.infoBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { showProgramInfo(); }});
+  }
+  void showProgramInfo() {
+    LiveData.Channel ch = channels == null || index >= channels.length ? null : channels[index];
+    LiveData.Prog[] nn = ch == null ? new LiveData.Prog[]{null, null} : LiveData.nowNext(ch.id, System.currentTimeMillis());
+    java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault());
+    String body = nn[0] == null ? "No programme information" : f.format(new java.util.Date(nn[0].start)) + " to " + f.format(new java.util.Date(nn[0].stop))
+        + "\n\n" + (nn[0].desc == null || nn[0].desc.isEmpty() ? "No description available." : nn[0].desc);
+    new OsdDialog.Builder(this).setTitle(nn[0] == null ? (titles != null && index < titles.length ? titles[index] : "Live TV") : nn[0].title)
+      .setMessage(body).setPositiveButton("Close", null).show();
+  }
   void showManualInfo() {
     if (live) bannerTiming.manualInfo(SystemClock.uptimeMillis());
     showInfo();
@@ -980,7 +999,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     digits += value; h.removeCallbacks(commitDigits); h.postDelayed(commitDigits, 2000); showManualInfo();
   }
   @Override public boolean dispatchKeyEvent(KeyEvent event) {
-    LastInput.note(this, event);
+    LastInput.note(this, event); syncTouchButtons();
     if (blankTail.consume(event)) return true;
     if (ccKeyHeld && event.getKeyCode() == KeyEvent.KEYCODE_CAPTIONS && event.getAction() == KeyEvent.ACTION_UP) { ccKeyHeld = false; return true; }
     if (blank) { if (event.getAction() == KeyEvent.ACTION_DOWN) { blankTail.remember(event); unblank(); } return true; }
@@ -1059,7 +1078,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     super.onConfigurationChanged(config);
     if (root != null && banner != null) {
       boolean wasVisible = banner.view.getVisibility() == View.VISIBLE;
-      banner.removeFrom(root); banner = new PlayerBanner(this, root);
+      banner.removeFrom(root); banner = new PlayerBanner(this, root); wireBannerButtons();
       if (wasVisible) showInfo();
       else { banner.view.setVisibility(View.GONE); updateFormatBadge(); syncFormatPopup(); }
       resizeVideo();
@@ -1098,10 +1117,10 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     super.onDestroy();
   }
   @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {
-    LastInput.note(this, e); return super.dispatchGenericMotionEvent(e);
+    LastInput.note(this, e); syncTouchButtons(); return super.dispatchGenericMotionEvent(e);
   }
   @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
-    LastInput.note(this, e);
+    LastInput.note(this, e); syncTouchButtons();
     int ta = e.getActionMasked();
     if (touchSwallow) { if (ta == android.view.MotionEvent.ACTION_UP || ta == android.view.MotionEvent.ACTION_CANCEL) touchSwallow = false; return true; }
     if (blank) { if (ta == android.view.MotionEvent.ACTION_DOWN) { unblank(); touchSwallow = true; } return true; }
