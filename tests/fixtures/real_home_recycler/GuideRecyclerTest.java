@@ -106,6 +106,21 @@ public class GuideRecyclerTest {
   LiveGuide.restoreFocus(a,rec,content,content,content,1,new int[]{1},data);layout();layout();assertEquals(405,focused());
   focus(407,false);LiveGuide.restoreFocus(a,rec,content,content,content,1,new int[]{1},data);layout();layout();assertEquals(407,focused());
  }
+ void collect(View v,List<String> out){if(v instanceof TextView&&"channelNumber".equals(v.getTag()))out.add(((TextView)v).getText().toString());if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)collect(g.getChildAt(i),out);}}
+ @Test public void guideRowsShowRealAssignedNumbersWithHiddenGapKept(){
+  a.sp.edit().clear().commit();ChannelOrder.bundled=new ChannelOrder();
+  String[] names={"ABC","ESPN","CNN","Obscure One"};List<LiveData.Channel> whole=new ArrayList<LiveData.Channel>();
+  for(int i=0;i<names.length;i++){LiveData.Channel c=new LiveData.Channel();c.id="real-"+i;c.name=names[i];c.number="";c.url="https://example.invalid/r"+i;c.slot=i;whole.add(c);
+   LiveData.Prog p=new LiveData.Prog();p.start=GuideTimeline.floorSlot(System.currentTimeMillis());p.stop=p.start+3600000;p.title="P"+i;LiveData.progs.put(c.id,java.util.Arrays.asList(p));}
+  LiveData.assignNumbers(a,whole);
+  assertEquals("1",whole.get(0).number);assertEquals("23",whole.get(1).number);assertEquals("24",whole.get(2).number);
+  List<LiveData.Channel> shown=new ArrayList<LiveData.Channel>();for(LiveData.Channel c:whole)if(!"real-1".equals(c.id))shown.add(c);
+  build(shown);List<String> got=new ArrayList<String>();collect(content,got);
+  assertTrue("guide shows 1 and 24, gap at 23 kept: "+got,got.contains("1")&&got.contains("24")&&!got.contains("23"));
+  assertFalse("no compacted number 2: "+got,got.contains("2"));
+  build(whole);got.clear();collect(content,got);assertTrue("recovered 23 returns: "+got,got.contains("23")&&got.contains("24")&&got.contains("1"));
+  ChannelOrder.bundled=null;
+ }
  @Test public void hiddenLastChannelFallsBackToDefaultAndRecoveryRestores(){
   List<LiveData.Channel> shown=new ArrayList<LiveData.Channel>();for(LiveData.Channel c:data)if(!"channel-351".equals(c.id))shown.add(c);
   build(shown);GuideFocus.clear();rec.guideLastTuned="";LiveData.rememberTuned(a,"channel-351");
