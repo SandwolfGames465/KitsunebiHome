@@ -7,6 +7,16 @@ final class DebugOverlay {
   static boolean enabled(Context c) {
     return c.getSharedPreferences("k", 0).getBoolean("debugOverlay", false);
   }
+  /** Receiver-facing stages, with loader diagnostics only when explicitly enabled. */
+  static String guideLoading(boolean debug, String stage) {
+    String detail = stage == null ? "" : stage;
+    String text = "Receiving channel lineup...";
+    if (detail.startsWith("XMLTV")) text = "Downloading Program Guide...";
+    else if (detail.startsWith("Matching")) text = "Updating Program Guide...";
+    else if (detail.startsWith("Saving")) text = "Storing Program Guide...";
+    else if (detail.startsWith("Sorting")) text = "Organizing channel lineup...";
+    return debug && !detail.isEmpty() ? text + "\n" + detail : text;
+  }
   static String status(boolean debug, boolean error, String text, String digits) {
     if (!digits.isEmpty()) return "Channel " + digits + "...";
     if (error && (text.startsWith("Your subscription card may be invalid.\n") || text.equals("Could not acquire satellite. Press Play or OK to re-tune."))) return text;

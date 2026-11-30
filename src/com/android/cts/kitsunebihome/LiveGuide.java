@@ -49,7 +49,7 @@ class LiveGuide {
       captureFocus(a, body); ++renderGeneration[0]; a.guidePager = null;
       if (pendingSort != null) pendingSort.cancel(true);
       bar.setVisibility(View.GONE); status.setVisibility(View.GONE);
-      body.removeAllViews(); loading.setText("Loading guide...\n" + LiveData.loadingStage);
+      body.removeAllViews(); loading.setText(DebugOverlay.guideLoading(DebugOverlay.enabled(a), LiveData.loadingStage));
       body.addView(loading, new FrameLayout.LayoutParams(-1, -1));
     }};
     final Runnable[] startLoad = new Runnable[1];
@@ -58,7 +58,7 @@ class LiveGuide {
       LiveData.load(a, new LiveData.Progress() {
         public void progress(final String stage) {
           a.runOnUiThread(new Runnable() { public void run() {
-            if (screen == screenGeneration && !a.isFinishing() && !a.isDestroyed() && "livetv".equals(a.cur)) loading.setText("Loading guide...\n" + stage);
+            if (screen == screenGeneration && !a.isFinishing() && !a.isDestroyed() && "livetv".equals(a.cur)) loading.setText(DebugOverlay.guideLoading(DebugOverlay.enabled(a), stage));
           }});
         }
         public void done() {
@@ -83,7 +83,7 @@ class LiveGuide {
       a.guidePager = null;
       body.removeAllViews();
       bar.setVisibility(View.GONE); status.setVisibility(View.GONE);
-      loading.setText("Loading guide...\nSorting channels...");
+      loading.setText(DebugOverlay.guideLoading(DebugOverlay.enabled(a), "Sorting channels..."));
       body.addView(loading, new FrameLayout.LayoutParams(-1, -1));
       final List<LiveData.Channel> playlist = visible(a);
       final int mode = ChannelOrder.mode(a);
@@ -104,7 +104,7 @@ class LiveGuide {
             android.util.Log.e("KitsunebiGuide", "Guide sort failed: " + sorted.failure);
             // A persisted bad mode must not crash every subsequent opening.
             a.getSharedPreferences("k", 0).edit().putInt("liveGuideOrder", 0).apply();
-            Toast.makeText(a, "Channel sort unavailable. Using playlist order.", Toast.LENGTH_LONG).show();
+            Toast.makeText(a, "Channel order unavailable. Using default channel order.", Toast.LENGTH_LONG).show();
           }
           List<LiveData.Channel> channels = sorted.channels;
           if (channels.size() > MAX_ROWS) channels = new ArrayList<LiveData.Channel>(channels.subList(0, MAX_ROWS));
@@ -117,7 +117,7 @@ class LiveGuide {
           status.setVisibility(DebugOverlay.enabled(a) || channels.isEmpty() ? View.VISIBLE : View.GONE);
         }});
       }});
-      status.setText(LiveData.channels.isEmpty() ? "No channels. Use Playlists... to configure your playlists." : LiveData.channels.size() + " channels. " + LiveData.status);
+      status.setText(LiveData.channels.isEmpty() ? "No channels available. Check Live TV Settings." : LiveData.channels.size() + " channels. " + LiveData.status);
     }};
     if (!LiveData.ready || LiveData.loading) startLoad[0].run();
     else redraw[0].run();
