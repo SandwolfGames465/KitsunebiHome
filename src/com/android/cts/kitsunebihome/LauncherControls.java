@@ -121,6 +121,7 @@ final class LauncherControls {
       action(a, body, d, "Tab Management", new Runnable() { public void run() { TabManagement.show(a); }});
       action(a, body, d, "Live TV Settings", new Runnable() { public void run() { liveSettings(a); }});
       action(a, body, d, "Libraries & Paths", new Runnable() { public void run() { LibrarySettings.show(a); }});
+      if (SoftmodSettings.granted(a)) action(a, body, d, SoftmodSettings.LABEL, new Runnable() { public void run() { SoftmodSettings.show(a); }});
     } else {
     action(a, body, d, "Permissions", new Runnable() { public void run() { a.startActivity(new Intent(a, PermActivity.class)); }});
     action(a, body, d, "Remote buttons", new Runnable() { public void run() { a.startActivity(new Intent(a, RemoteButtonsActivity.class)); }});
