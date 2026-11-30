@@ -9,7 +9,7 @@ final class LivePlaybackSettings {
   static int cache(Context c) {
     return LiveBufferPolicy.valid(c.getSharedPreferences("k",0).getInt("liveCacheMs",LiveBufferPolicy.DEFAULT));
   }
-  static void show(final Activity a) {
+  static void show(final Context a) {
     int selected = 0, value = cache(a);
     final String[] labels = {"1000 ms", "3000 ms (default)", "5000 ms", "10000 ms"};
     for (int i=0;i<LiveBufferPolicy.CHOICES.length;i++) if (LiveBufferPolicy.CHOICES[i] == value) selected=i;
@@ -20,7 +20,7 @@ final class LivePlaybackSettings {
           a.getSharedPreferences("k",0).edit().putInt("liveCacheMs",ms).apply();
           PlayerActivity p = PlayerActivity.current;
           if (p != null && p.live && !p.destroyed) p.changeLiveCache(ms);
-          dialog.dismiss();
+          dialog.dismiss(); LauncherSync.changed(a);
           Toast.makeText(a,"Live buffer " + ms + " ms. Each stall adds a few seconds for that channel, up to 30 s, and is remembered.",Toast.LENGTH_LONG).show();
         }
       }).setNegativeButton("Cancel",null).show();

@@ -232,9 +232,9 @@ class LiveGuide {
     return t;
   }
 
-  static void slotsDialog(final MainActivity a, final Runnable[] redraw) {
+  static void slotsDialog(final Context a, final Runnable[] redraw) {
     final EditText[] m = new EditText[LiveData.SLOTS], e = new EditText[LiveData.SLOTS];
-    LinearLayout l = new LinearLayout(a); l.setOrientation(LinearLayout.VERTICAL); l.setPadding(a.dp(16), a.dp(8), a.dp(16), a.dp(8));
+    LinearLayout l = new LinearLayout(a); l.setOrientation(LinearLayout.VERTICAL); l.setPadding(OsdDialog.dpx(a, 16), OsdDialog.dpx(a, 8), OsdDialog.dpx(a, 16), OsdDialog.dpx(a, 8));
     for (int i = 0; i < LiveData.SLOTS; i++) {
       TextView h = new TextView(a); h.setText("Slot " + (i + 1)); l.addView(h);
       m[i] = new EditText(a); m[i].setHint("M3U / M3U8 URL"); m[i].setSingleLine(); m[i].setText(LiveData.m3u(a, i)); l.addView(m[i]);
@@ -243,7 +243,7 @@ class LiveGuide {
     ScrollView s = new ScrollView(a); s.addView(l);
     new OsdDialog.Builder(a).setTitle("Live TV playlists").setView(s).setPositiveButton("Save", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       for (int i = 0; i < LiveData.SLOTS; i++) LiveData.setSlot(a, i, m[i].getText().toString(), e[i].getText().toString());
-      a.select("livetv"); }}).setNegativeButton("Cancel", null).show();
+      LauncherSync.changed(a); }}).setNegativeButton("Cancel", null).show();
   }
 
   static List<LiveData.Channel> visible(Context c) {

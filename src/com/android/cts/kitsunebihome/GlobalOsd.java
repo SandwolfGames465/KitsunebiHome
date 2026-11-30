@@ -21,7 +21,7 @@ final class GlobalOsd {
   static final String[] SECTIONS = {"general", "inputs", "amlogic", "captions", "tabs", "live", "libraries", "softmod"};
 
   private static GlobalOsd current;
-  private boolean softmod; private WindowManager.LayoutParams params;
+  private boolean softmod; private int shownType; private WindowManager.LayoutParams params;
   static View panelForTest() { return current == null ? null : current.panel; }
   static WindowManager.LayoutParams paramsForTest() { return current == null ? null : current.params; }
   private final Context ctx; private final WindowManager wm; private Panel panel; private boolean closed;
@@ -39,7 +39,7 @@ final class GlobalOsd {
     return Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
   }
 
-  /** True if the overlay is now showing (or already showing). False means the caller falls back to the launcher OSD. */
+  /** True if the overlay is now showing (or already showing). False means it failed closed (a message was shown); there is no launcher fallback. */
   static boolean open(Context c) {
     if (visible()) return revalidate(c);
     c = OsdWindow.host(c);
@@ -55,8 +55,9 @@ final class GlobalOsd {
   }
   /** Called on every key event while visible: closes if permission was revoked, the keyguard is up, or the grant changed. */
   static boolean revalidate(Context c) {
+    OsdDialog.revalidateAll();
     if (current == null) return false;
-    if (OsdWindow.type(current.ctx) == OsdWindow.NONE || locked(c) || (current.softmod != SoftmodSettings.granted(c))) { current.close(); return false; }
+    if (OsdWindow.type(current.ctx) != current.shownType || locked(c) || (current.softmod != SoftmodSettings.granted(c))) { current.close(); return false; }
     return true;
   }
   static void dismiss() { if (current != null) current.close(); }
@@ -85,7 +86,7 @@ final class GlobalOsd {
       WindowManager.LayoutParams lp = new WindowManager.LayoutParams(w, h, OsdWindow.type(ctx),
         WindowManager.LayoutParams.FLAG_DIM_BEHIND, PixelFormat.TRANSLUCENT);
       lp.dimAmount = 0.5f; lp.gravity = Gravity.CENTER;
-      params = lp; wm.addView(panel, lp);
+      params = lp; shownType = lp.type; wm.addView(panel, lp);
       panel.attached = true;
       body.getChildAt(0).requestFocus();
       return true;
@@ -101,7 +102,7 @@ final class GlobalOsd {
       try {
         Intent i;
         if (system != null) i = new Intent(system);
-        else if (allowedSection(section)) { i = new Intent(ctx, MainActivity.class); i.putExtra(EXTRA_SECTION, section); i.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP); }
+        else if (allowedSection(section)) { LauncherControls.open(ctx, section); return; }
         else return;
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         ctx.startActivity(i);

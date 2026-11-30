@@ -121,9 +121,9 @@ final class LauncherControls {
   }
 
   /** Opens a section by id. Unknown ids do nothing. Softmod is re-checked at selection time. */
-  static void open(final MainActivity a, View anchor, String section) {
+  static void open(final Context a, String section) {
     if ("system".equals(section)) NativeSettings.launch(a, new Intent(android.provider.Settings.ACTION_SETTINGS));
-    else if ("general".equals(section)) drawer(a, anchor, true);
+    else if ("general".equals(section)) general(a);
     else if ("inputs".equals(section)) { if (!HostInputs.detected(a).isEmpty()) HostInputs.show(a); }
     else if ("amlogic".equals(section)) { Intent aml = NativeSettings.amlogic(a); if (aml != null) NativeSettings.launch(a, aml); }
     else if ("captions".equals(section)) CaptionSettings.show(a);
@@ -132,120 +132,96 @@ final class LauncherControls {
     else if ("libraries".equals(section)) LibrarySettings.show(a);
     else if ("softmod".equals(section)) { if (SoftmodSettings.granted(a)) SoftmodSettings.show(a); }
   }
+  static void open(final MainActivity a, View anchor, String section) { open((Context) a, section); }
 
-  static void show(final MainActivity a, final View anchor) { drawer(a, anchor, false); }
-  static void showOsd(final MainActivity a) { drawer(a, a.shopButton != null ? a.shopButton : a.root, false); }
-
-  private static void drawer(final MainActivity a, final View anchor, final boolean launcherMode) {
-    final Dialog d = new Dialog(a); d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-    LinearLayout panel = new LinearLayout(a); panel.setOrientation(LinearLayout.VERTICAL);
-    panel.setPadding(a.dp(12), a.dp(12), a.dp(12), a.dp(12)); { android.graphics.drawable.GradientDrawable pg = new android.graphics.drawable.GradientDrawable(); pg.setColor(0xe6172332); pg.setCornerRadius(a.dp(18)); pg.setStroke(a.dp(2), MainActivity.ORANGE); panel.setBackground(pg); }
-    TextView title = new TextView(a); title.setText(launcherMode ? "General Settings" : "KitsunebiHome"); title.setTextSize(22); title.setTextColor(MainActivity.ORANGE);
-    title.setPadding(a.dp(16), a.dp(16), a.dp(16), a.dp(20)); panel.addView(title);
-    ScrollView scroll = new ScrollView(a); scroll.setFillViewport(false);
-    LinearLayout body = new LinearLayout(a); body.setOrientation(LinearLayout.VERTICAL);
-    scroll.addView(body); panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-    if (!launcherMode) {
-      for (final MenuEntry e : topLevelModel(a)) {
-        action(a, body, d, e.label, new Runnable() { public void run() { open(a, anchor, e.section); }});
-      }
-    } else {
-    action(a, body, d, "Permissions", new Runnable() { public void run() { a.startActivity(new Intent(a, PermActivity.class)); }});
-    action(a, body, d, "Remote buttons", new Runnable() { public void run() { a.startActivity(new Intent(a, RemoteButtonsActivity.class)); }});
-    toggle(a, body, "Debug overlay", "debugOverlay", new Runnable() { public void run() {
-      PlayerActivity player = RemoteActions.player();
-      if (player != null) player.updateBanner();
-    }});
-    toggle(a, body, "Volume normalization", AudioNormalization.KEY, new Runnable() { public void run() {
-      Toast.makeText(a, "Applies the next time playback opens", Toast.LENGTH_SHORT).show();
-    }});
-    if (StatusIp.offered(a)) toggle(a, body, "Show IP on Status Bar", StatusIp.KEY, new Runnable() { public void run() {
-      if (a.statusIp != null) a.statusIp.refresh();
-    }});
-    action(a, body, d, "Launcher wallpaper", new Runnable() { public void run() { a.wallpaper.menu(); }});
-    toggle(a, body, "Force app wallpaper", "wallForce", new Runnable() { public void run() { a.wallpaper.refresh(false); }});
-    toggle(a, body, "Hide Games from Apps", "hideGamesFromApps", new Runnable() { public void run() { a.select(a.cur); }});
-    if (a.widgetsOk) {
-      for (java.util.Map.Entry<String, String> location : WidgetButtons.locations(a.tabs).entrySet()) {
-        toggle(a, body, "Hide + Add widget on " + location.getValue(), WidgetButtons.key(location.getKey()),
-          new Runnable() { public void run() { a.select(a.cur); }});
-      }
-    }
-    if (a.widgetsOk || !HostInputs.detected(a).isEmpty()) action(a, body, d, "Widgets", new Runnable() { public void run() { widgets(a); }});
-    action(a, body, d, "Data usage widget", new Runnable() { public void run() { data(a); }});
-    action(a, body, d, "About / version", new Runnable() { public void run() { about(a); }});
-    }
-    TextView close = row(a, panel, launcherMode ? "Back" : "Close menu");
-    close.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { d.dismiss(); if (launcherMode) show(a, anchor); }});
-    d.setContentView(panel);
-    d.setOnKeyListener(new DialogInterface.OnKeyListener() { public boolean onKey(DialogInterface dialog, int key, KeyEvent event) {
-      LastInput.note(a, event);
-      if (key == KeyEvent.KEYCODE_BUTTON_B || key == KeyEvent.KEYCODE_ESCAPE || (launcherMode && key == KeyEvent.KEYCODE_BACK)) {
-        if (event.getAction() == KeyEvent.ACTION_UP) { d.dismiss(); if (launcherMode) show(a, anchor); } return true;
-      }
-      return false;
-    }});
-    d.setOnDismissListener(new DialogInterface.OnDismissListener() { public void onDismiss(DialogInterface dialog) { anchor.requestFocus(); }});
-    d.show();
-    Window w = d.getWindow(); w.setBackgroundDrawableResource(android.R.color.transparent);
-    w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); w.setDimAmount(0.5f);
-    w.setGravity(Gravity.CENTER);
-    android.util.DisplayMetrics dmo = a.getResources().getDisplayMetrics();
-    w.setLayout(Math.min(a.dp(440), (int)(dmo.widthPixels * 0.92f)), Math.min(a.dp(560), (int)(dmo.heightPixels * 0.85f)));
-    body.getChildAt(0).requestFocus();
+  private static android.content.SharedPreferences sp(Context a) { return a.getSharedPreferences("k", 0); }
+  private static void external(Context a, Class<?> cls) { a.startActivity(new Intent(a, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+  /** Pickers and wallpaper screens need an Activity, so these are explicit external launches the user chose. */
+  private static void launcherAction(Context a, String action) {
+    if (a instanceof MainActivity) { ((MainActivity) a).runLauncherAction(action); return; }
+    try { a.startActivity(new Intent(a, MainActivity.class).putExtra("launcherAction", action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)); }
+    catch (RuntimeException e) { Toast.makeText(a, "Could not open that screen", Toast.LENGTH_LONG).show(); }
   }
 
-  private static void data(final MainActivity a) {
-    final boolean hidden = a.sp.getBoolean("dataHidden", false);
+  static void show(final MainActivity a, final View anchor) { general(a); }
+  static void showOsd(final MainActivity a) { GlobalOsd.open(a); }
+
+  private static void toggleRow(final Context a, final List<String> labels, final List<Runnable> acts, final String label, final String key, final boolean def, final Runnable after) {
+    final boolean on = sp(a).getBoolean(key, def);
+    labels.add(label + ": " + (on ? "ON" : "OFF") + " (tap to change)");
+    acts.add(new Runnable() { public void run() { sp(a).edit().putBoolean(key, !on).apply(); LauncherSync.changed(a); if (after != null) after.run(); }});
+  }
+
+  /** General Settings as a Context-only OSD list. Everything that needs an Activity is an explicit external launch. */
+  static void general(final Context a) {
+    final List<String> labels = new ArrayList<String>(); final List<Runnable> acts = new ArrayList<Runnable>();
+    labels.add("Permissions"); acts.add(new Runnable() { public void run() { external(a, PermActivity.class); }});
+    labels.add("Remote buttons"); acts.add(new Runnable() { public void run() { external(a, RemoteButtonsActivity.class); }});
+    toggleRow(a, labels, acts, "Debug overlay", "debugOverlay", false, new Runnable() { public void run() { PlayerActivity p = RemoteActions.player(); if (p != null) p.updateBanner(); }});
+    toggleRow(a, labels, acts, "Volume normalization", AudioNormalization.KEY, AudioNormalization.KEY.equals("hideGamesFromApps"), new Runnable() { public void run() { Toast.makeText(a, "Applies the next time playback opens", Toast.LENGTH_SHORT).show(); }});
+    if (StatusIp.offered(a)) toggleRow(a, labels, acts, "Show IP on Status Bar", StatusIp.KEY, false, null);
+    labels.add("Launcher wallpaper"); acts.add(new Runnable() { public void run() { launcherAction(a, "wallpaper"); }});
+    toggleRow(a, labels, acts, "Force app wallpaper", "wallForce", false, null);
+    toggleRow(a, labels, acts, "Hide Games from Apps", "hideGamesFromApps", false, null);
+    final TabState ts = TabState.load(a);
+    if (ts.widgetsOk) for (java.util.Map.Entry<String, String> location : WidgetButtons.locations(ts.tabs).entrySet())
+      toggleRow(a, labels, acts, "Hide + Add widget on " + location.getValue(), WidgetButtons.key(location.getKey()), false, null);
+    if (ts.widgetsOk || !HostInputs.detected(a).isEmpty()) { labels.add("Widgets"); acts.add(new Runnable() { public void run() { widgets(a); }}); }
+    labels.add("Data usage widget"); acts.add(new Runnable() { public void run() { data(a); }});
+    labels.add("About / version"); acts.add(new Runnable() { public void run() { about(a); }});
+    new OsdDialog.Builder(a).setTitle("General Settings").setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() {
+      public void onClick(DialogInterface d, int w) { acts.get(w).run(); }
+    }).setNegativeButton("Back", null).show();
+  }
+
+  private static void data(final Context a) {
+    final boolean hidden = sp(a).getBoolean("dataHidden", false);
     new OsdDialog.Builder(a).setTitle("Data usage widget").setItems(DataWidgetIp.offered(a) ? new String[]{
       hidden ? "Restore data widget" : "Hide data widget", "Period", "Billing cycle day", "Show IP"
     } : new String[]{hidden ? "Restore data widget" : "Hide data widget", "Period", "Billing cycle day"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
-      if (w == 0) { a.sp.edit().putBoolean("dataHidden", !hidden).apply(); a.select(a.cur); }
-      if (w == 1) a.dataModePick(); if (w == 2) a.cycleDayPick(); if(w==3)a.dataIpPick();
+      if (w == 0) { sp(a).edit().putBoolean("dataHidden", !hidden).apply(); LauncherSync.changed(a); }
+      if (w == 1) dataModePick(a); if (w == 2) cycleDayPick(a); if (w == 3) dataIpPick(a);
     }}).setNegativeButton("Cancel", null).show();
   }
 
-  private static void widgets(final MainActivity a) {
+  private static void widgets(final Context a) {
     final List<String> choices = new ArrayList<String>();
-    if (a.widgetsOk) {
+    if (TabState.load(a).widgetsOk) {
       choices.add("Add widget to Home"); choices.add("Add widget to Widgets tab"); choices.add("Add fullscreen widget tab");
       choices.add("Search bar widget"); choices.add("Remove, resize or reorder widgets");
     }
-    if (!HostInputs.detected(a).isEmpty()) choices.add(a.sp.getBoolean("inputsWidget", false) ? "Remove Inputs widget" : "Add Inputs widget");
+    if (!HostInputs.detected(a).isEmpty()) choices.add(sp(a).getBoolean("inputsWidget", false) ? "Remove Inputs widget" : "Add Inputs widget");
     new OsdDialog.Builder(a).setTitle("Widgets").setItems(choices.toArray(new String[0]), new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
         String choice = choices.get(w);
-        if (choice.equals("Add widget to Home")) { a.select("home"); a.pickWidget(false); }
+        if (choice.equals("Add widget to Home")) launcherAction(a, "pickHome");
         if (choice.equals("Add widget to Widgets tab")) {
-          if (!a.tabs.contains("widgets")) { a.tabs.add("widgets"); a.saveTabs(); }
-          a.select("widgets"); a.pickWidget(false);
+          launcherAction(a, "pickWidgetsTab");
         }
-        if (choice.equals("Add fullscreen widget tab")) a.pickWidget(true);
-        if (choice.equals("Search bar widget")) a.searchMenu();
+        if (choice.equals("Add fullscreen widget tab")) TabManagement.pickWidget(a, true);
+        if (choice.equals("Search bar widget")) searchMenu(a);
         if (choice.equals("Remove, resize or reorder widgets")) manageWidgets(a);
         if (choice.endsWith("Inputs widget")) {
-          a.sp.edit().putBoolean("inputsWidget", choice.startsWith("Add")).putString("inputsPlace", "home").apply(); a.select(a.cur);
+          sp(a).edit().putBoolean("inputsWidget", choice.startsWith("Add")).putString("inputsPlace", "home").apply(); LauncherSync.changed(a);
         }
       }
     }).setNegativeButton("Cancel", null).show();
   }
 
-  private static void liveSettings(final MainActivity a) {
+  private static void liveSettings(final Context a) {
     new OsdDialog.Builder(a).setTitle("Live TV Settings").setItems(new String[]{
       "Playlist slots (3 M3U8 + XMLTV)", "Refresh playlists and guide", "Favorites", "Open Live TV", "Network buffer...", "Guide channel order...", "Corner clock...", "Closed Captions..."
     }, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       if (w == 0) LiveGuide.slotsDialog(a, new Runnable[1]);
       if (w == 1) {
         Toast.makeText(a, "Refreshing playlists and guide...", Toast.LENGTH_SHORT).show();
-        LiveData.load(a, new LiveData.Done() { public void done() { a.runOnUiThread(new Runnable() { public void run() {
-          if (a.isFinishing() || a.isDestroyed()) return;
-          Toast.makeText(a, LiveData.status, Toast.LENGTH_LONG).show();
-          if (a.cur.equals("livetv")) a.select(a.cur);
+        LiveData.load(a, new LiveData.Done() { public void done() { new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable() { public void run() {
+          Toast.makeText(a.getApplicationContext(), LiveData.status, Toast.LENGTH_LONG).show();
+          LauncherSync.changed(a);
         }}); }});
-        if (a.cur.equals("livetv")) a.select("livetv");
       }
       if (w == 2) favorites(a);
-      if (w == 3) a.select("livetv");
+      if (w == 3) launcherAction(a, "openLiveTv");
       if (w == 4) LivePlaybackSettings.show(a);
       if (w == 5) ChannelOrder.show(a, null);
       if (w == 6) LiveClock.menu(a);
@@ -253,7 +229,7 @@ final class LauncherControls {
     }}).setNegativeButton("Cancel", null).show();
   }
 
-  private static void favorites(final MainActivity a) {
+  private static void favorites(final Context a) {
     LiveData.loadCache(a);
     final List<LiveData.Channel> channels; synchronized (LiveData.channels) { channels = new ArrayList<LiveData.Channel>(LiveData.channels); }
     if (channels.isEmpty()) { Toast.makeText(a, "Refresh Live TV to load channels first", Toast.LENGTH_LONG).show(); return; }
@@ -266,23 +242,23 @@ final class LauncherControls {
         if (LiveData.favs(a).contains(id) != on) LiveData.toggleFav(a, id);
       }
     }).setPositiveButton("Done", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
-      if (a.cur.equals("livetv")) a.select(a.cur);
+      LauncherSync.changed(a);
       new Thread(new Runnable() { public void run() {
         final long made = TvPublish.publish(a);
-        if (made >= 0) a.runOnUiThread(new Runnable() { public void run() { if (!a.isFinishing() && !a.isDestroyed()) TvPublish.requestBrowsable(a, made); }});
+        
       }}).start();
     }}).show();
   }
 
-  private static void manageWidgets(final MainActivity a) {
+  private static void manageWidgets(final Context a) {
     final List<Integer> ids = new ArrayList<Integer>();
     final List<String> keys = new ArrayList<String>(), labels = new ArrayList<String>();
     for (String key : new String[]{"homew", "smallw", "tab"}) {
       List<Integer> entries = new ArrayList<Integer>();
-      if (key.equals("tab")) { for (String t : a.tabs) if (t.startsWith("w:")) try { entries.add(Integer.parseInt(t.substring(2))); } catch (NumberFormatException ignored) {} }
-      else entries.addAll(a.intList(key));
+      if (key.equals("tab")) { for (String t : TabState.load(a).tabs) if (t.startsWith("w:")) try { entries.add(Integer.parseInt(t.substring(2))); } catch (NumberFormatException ignored) {} }
+      else entries.addAll(intList(a, key));
       for (int id : entries) {
-        AppWidgetProviderInfo info = a.awm.getAppWidgetInfo(id);
+        AppWidgetProviderInfo info = android.appwidget.AppWidgetManager.getInstance(a).getAppWidgetInfo(id);
         ids.add(id); keys.add(key);
         labels.add((key.equals("homew") ? "Home" : key.equals("smallw") ? "Widgets" : "Tab")
           + " · " + (info != null ? info.label : "Unavailable widget") + " (" + id + ")");
@@ -290,11 +266,11 @@ final class LauncherControls {
     }
     if (ids.isEmpty()) { Toast.makeText(a, "No widgets added yet", Toast.LENGTH_SHORT).show(); return; }
     new OsdDialog.Builder(a).setTitle("Manage widgets").setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() {
-      public void onClick(DialogInterface d, int w) { a.widgetMenu(ids.get(w), keys.get(w)); }
+      public void onClick(DialogInterface d, int w) { widgetMenu(a, ids.get(w), keys.get(w)); }
     }).setNegativeButton("Cancel", null).show();
   }
 
-  private static void about(final MainActivity a) {
+  private static void about(final Context a) {
     String version = "";
     try { PackageInfo p = a.getPackageManager().getPackageInfo(a.getPackageName(), 0); version = p.versionName + " (" + p.versionCode + ")"; }
     catch (Exception ignored) {}
@@ -316,5 +292,67 @@ final class LauncherControls {
           new OsdDialog.Builder(a).setTitle("CC-BY-SA 3.0").setMessage(text).setPositiveButton("Done", null).show();
         }
       }).show();
+  }
+
+  static List<Integer> intList(Context a, String key) { List<Integer> l = new ArrayList<Integer>(); for (String s : sp(a).getString(key, "").split(",")) if (s.length() > 0) try { l.add(Integer.parseInt(s)); } catch (NumberFormatException ignored) {} return l; }
+
+  private static void searchMenu(final Context a) {
+    if (!TabState.load(a).widgetsOk) return;
+    new OsdDialog.Builder(a).setTitle("Search bar").setItems(new String[]{"Replace with widget", "Restore default search"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+      if (w == 0) launcherAction(a, "pickSearch");
+      if (w == 1) { int o = sp(a).getInt("searchWidget", -1); if (o >= 0) new android.appwidget.AppWidgetHost(a, 1024).deleteAppWidgetId(o); sp(a).edit().remove("searchWidget").apply(); LauncherSync.changed(a); }
+    }}).show();
+  }
+
+  static void widgetMenu(final Context a, final int id, final String key) {
+    final boolean tab = key.equals("tab");
+    String[] o = tab ? new String[]{"Remove", "Move tab left", "Move tab right", "Add widget page..."} : new String[]{"Remove", "Taller", "Shorter", "Move up", "Move down"};
+    new OsdDialog.Builder(a).setTitle("Widget").setItems(o, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+      android.appwidget.AppWidgetHost host = new android.appwidget.AppWidgetHost(a, 1024);
+      android.content.SharedPreferences sp = sp(a);
+      if (tab) {
+        if (w == 3) { TabManagement.pickWidget(a, true); return; }
+        TabState s = TabState.load(a);
+        String tid = "w:" + id; int i = s.tabs.indexOf(tid);
+        if (w == 0) { s.tabs.remove(tid); host.deleteAppWidgetId(id); }
+        if (w == 1 && i > 0) Collections.swap(s.tabs, i, i - 1);
+        if (w == 2 && i >= 0 && i < s.tabs.size() - 1) Collections.swap(s.tabs, i, i + 1);
+        s.save(); return;
+      }
+      List<Integer> l = intList(a, key); int i = l.indexOf(id);
+      if (w == 0) { l.remove(Integer.valueOf(id)); host.deleteAppWidgetId(id); }
+      int hd = sp.getInt("wh_" + id, key.equals("homew") ? 110 : 80);
+      if (w == 1) sp.edit().putInt("wh_" + id, Math.min(600, hd + 40)).apply();
+      if (w == 2) sp.edit().putInt("wh_" + id, Math.max(40, hd - 40)).apply();
+      if (w == 3 && i > 0) Collections.swap(l, i, i - 1);
+      if (w == 4 && i >= 0 && i < l.size() - 1) Collections.swap(l, i, i + 1);
+      StringBuilder sb = new StringBuilder(); for (int x : l) { if (sb.length() > 0) sb.append(','); sb.append(x); }
+      sp.edit().putString(key, sb.toString()).apply(); LauncherSync.changed(a);
+    }}).show();
+  }
+
+  private static void dataIpPick(final Context a) {
+    if (!DataWidgetIp.offered(a)) return;
+    new OsdDialog.Builder(a).setTitle("Show IP").setMessage(DataWidgetIp.NOTE).setSingleChoiceItems(DataWidgetIp.CHOICES, sp(a).getInt(DataWidgetIp.KEY, 0), new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int mode) {
+      sp(a).edit().putInt(DataWidgetIp.KEY, mode).apply(); d.dismiss(); LauncherSync.changed(a);
+    }}).setNegativeButton("Cancel", null).show();
+  }
+  private static void dataModePick(final Context a) {
+    final int n = android.os.Build.VERSION.SDK_INT >= 23 ? MainActivity.DMODES.length : 1;
+    String[] o = new String[n]; for (int i = 0; i < n; i++) o[i] = MainActivity.DMODES[i];
+    new OsdDialog.Builder(a).setTitle("Period").setSingleChoiceItems(o, sp(a).getInt("dataMode", 0), new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+      sp(a).edit().putInt("dataMode", w).apply(); d.dismiss(); LauncherSync.changed(a);
+      if (w > 0 && !usageAllowed(a)) { Toast.makeText(a, "Allow usage access in Permissions", Toast.LENGTH_LONG).show(); external(a, PermActivity.class); }
+    }}).show();
+  }
+  static boolean usageAllowed(Context a) {
+    if (android.os.Build.VERSION.SDK_INT < 23) return false;
+    try { android.app.AppOpsManager ao = (android.app.AppOpsManager) a.getSystemService(Context.APP_OPS_SERVICE);
+      return ao.checkOpNoThrow("android:get_usage_stats", android.os.Process.myUid(), a.getPackageName()) == android.app.AppOpsManager.MODE_ALLOWED; } catch (Throwable t) { return false; }
+  }
+  private static void cycleDayPick(final Context a) {
+    final EditText e = new EditText(a); e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER); e.setText("" + sp(a).getInt("cycleDay", 1));
+    new OsdDialog.Builder(a).setTitle("Billing cycle start day (1-28)").setView(e).setPositiveButton("Save", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+      try { int v = Integer.parseInt(e.getText().toString().trim()); sp(a).edit().putInt("cycleDay", Math.max(1, Math.min(28, v))).putBoolean("cycleUser", true).apply(); LauncherSync.changed(a); } catch (Exception x) {} }}).setNegativeButton("Cancel", null).show();
   }
 }

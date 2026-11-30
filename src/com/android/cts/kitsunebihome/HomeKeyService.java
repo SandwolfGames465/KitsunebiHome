@@ -103,6 +103,7 @@ public class HomeKeyService extends AccessibilityService {
     Owned own = findOwned(e);
     if (own != null) return ownedEvent(e, own);
     String a = RemoteMap.actionFor(this, e);
+    OsdDialog.revalidateAll();
     if (GlobalOsd.visible() && GlobalOsd.revalidate(this)) {
       suspendMouse();
       // Overlay owns navigation keys: pass them on to its focused window, never to mapping.

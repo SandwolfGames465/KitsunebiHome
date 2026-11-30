@@ -7,8 +7,8 @@ import android.widget.Toast;
 import java.util.Locale;
 
 final class NativeSettings {
-  static void launch(MainActivity a, Intent intent) {
-    try { a.startActivity(intent); }
+  static void launch(Context a, Intent intent) {
+    try { a.startActivity(new Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
     catch (RuntimeException e) { Toast.makeText(a, "Settings activity unavailable on this device", Toast.LENGTH_LONG).show(); }
   }
 

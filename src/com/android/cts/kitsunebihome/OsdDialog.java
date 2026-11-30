@@ -29,14 +29,31 @@ public class OsdDialog extends Dialog {
   View firstFocus;
 
   private final Context owner;
+  /** Overlay type this dialog was attached with, or NONE when not showing. */
+  int shownType = OsdWindow.NONE;
+  static final java.util.List<OsdDialog> OPEN = new java.util.ArrayList<OsdDialog>();
   OsdDialog(Context c) {
-    super(c instanceof android.app.Activity ? c : new android.view.ContextThemeWrapper(c, android.R.style.Theme_DeviceDefault));
+    super(new android.view.ContextThemeWrapper(OsdWindow.host(c), android.R.style.Theme_DeviceDefault));
     owner = c;
     density = c.getResources().getDisplayMetrics().density;
     requestWindowFeature(Window.FEATURE_NO_TITLE);
   }
+  /** Close every showing dialog whose window type no longer matches what is available now (SAW revoked, service gone, or a better type appeared). */
+  static void revalidateAll() {
+    for (OsdDialog d : new java.util.ArrayList<OsdDialog>(OPEN)) if (OsdWindow.type(d.owner) != d.shownType) d.dismiss();
+  }
+  @Override public void dismiss() { OPEN.remove(this); shownType = OsdWindow.NONE; super.dismiss(); }
 
-  /** Dialogs hosted by a service attach as overlay windows (SAW or accessibility). Fails closed with a visible message. */
+
+  static int dpx(Context c, int v) { return (int) (v * c.getResources().getDisplayMetrics().density + 0.5f); }
+  static android.graphics.drawable.Drawable focusBg(Context c) {
+    StateListDrawable s = new StateListDrawable();
+    GradientDrawable f = new GradientDrawable(); f.setColor(0x33ff9900); f.setCornerRadius(dpx(c, 8)); f.setStroke(dpx(c, 3), ORANGE);
+    s.addState(new int[]{android.R.attr.state_focused}, f);
+    GradientDrawable p = new GradientDrawable(); p.setColor(0x22000000); p.setCornerRadius(dpx(c, 8));
+    s.addState(new int[]{android.R.attr.state_pressed}, p);
+    return s;
+  }
   int dp(int v) { return (int) (v * density + 0.5f); }
 
   /** Returns a TextView styled as a button (not a Button), or null when that button was not set. */
@@ -139,7 +156,7 @@ public class OsdDialog extends Dialog {
     private boolean cancelable = true;
 
     /** Menus use the connected service window whenever one is available, so they never depend on an Activity. */
-    public Builder(Context c) { ctx = OsdWindow.available(c) ? OsdWindow.host(c) : c; }
+    public Builder(Context c) { ctx = c; }
     public Builder setTitle(CharSequence t) { title = t; return this; }
     public Builder setTitle(int r) { title = ctx.getString(r); return this; }
     public Builder setMessage(CharSequence m) { message = m; return this; }
@@ -244,12 +261,11 @@ public class OsdDialog extends Dialog {
   }
 
   @Override public void show() {
-    if (!(owner instanceof android.app.Activity)) {
-      int t = OsdWindow.type(owner);
-      if (t == OsdWindow.NONE) { OsdWindow.fail(owner, "no overlay window type for " + owner.getClass().getSimpleName()); return; }
-      getWindow().setType(t);
-    }
-    try { super.show(); } catch (RuntimeException e) { OsdWindow.fail(owner, "dialog add failed: " + e); return; }
+    int t = OsdWindow.type(owner);
+    if (t == OsdWindow.NONE) { OsdWindow.fail(owner, "no overlay window type for " + owner.getClass().getSimpleName()); return; }
+    getWindow().setType(t);
+    shownType = t; OPEN.add(this);
+    try { super.show(); } catch (RuntimeException e) { OPEN.remove(this); shownType = OsdWindow.NONE; OsdWindow.fail(owner, "dialog add failed: " + e); return; }
     Window w = getWindow();
     w.setBackgroundDrawableResource(android.R.color.transparent);
     w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); w.setDimAmount(0.5f);

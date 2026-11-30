@@ -29,10 +29,10 @@ final class CaptionSettings {
       public void set(boolean on) { CaptionSettings.set(c, on); }
     };
   }
-  static void show(final Activity a) {
+  static void show(final Context a) {
     new OsdDialog.Builder(a).setTitle("Closed Captions (Live TV and Video)")
       .setSingleChoiceItems(new String[] {"Off (default)", "On"}, enabled(a) ? 1 : 0, new DialogInterface.OnClickListener() {
-        public void onClick(DialogInterface d, int w) { set(a, w == 1); d.dismiss(); }
+        public void onClick(DialogInterface d, int w) { set(a, w == 1); d.dismiss(); LauncherSync.changed(a); }
       }).setNegativeButton("Cancel", null).show();
   }
 }

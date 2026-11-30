@@ -23,7 +23,7 @@ final class HostInputs {
     return result;
   }
 
-  static String label(MainActivity a, TvInputInfo i) {
+  static String label(Context a, TvInputInfo i) {
     try {
       CharSequence custom = android.os.Build.VERSION.SDK_INT >= 24 ? i.loadCustomLabel(a) : null;
       if (custom != null && custom.length() > 0) return custom.toString();
@@ -41,12 +41,12 @@ final class HostInputs {
     }
   }
 
-  static void launch(MainActivity a, TvInputInfo input) {
-    try { a.startActivity(new Intent(Intent.ACTION_VIEW, TvContract.buildChannelUriForPassthroughInput(input.getId()))); }
+  static void launch(Context a, TvInputInfo input) {
+    try { a.startActivity(new Intent(Intent.ACTION_VIEW, TvContract.buildChannelUriForPassthroughInput(input.getId())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
     catch (RuntimeException e) { Toast.makeText(a, "This device cannot open that TV input", Toast.LENGTH_LONG).show(); }
   }
 
-  static void show(final MainActivity a) {
+  static void show(final Context a) {
     final List<TvInputInfo> inputs = detected(a);
     if (inputs.isEmpty()) { Toast.makeText(a, "No TV inputs detected", Toast.LENGTH_SHORT).show(); return; }
     String[] labels = new String[inputs.size()];

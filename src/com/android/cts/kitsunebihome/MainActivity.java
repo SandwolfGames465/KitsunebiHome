@@ -73,6 +73,32 @@ public class MainActivity extends Activity {
     catch (Throwable t) { return false; }
   }
 
+  android.content.BroadcastReceiver syncReceiver;
+  /** Overlay menus write prefs only. The launcher picks changes up here, from the protected broadcast and on resume. */
+  void reloadFromPrefs() {
+    if (tabRow == null) return;
+    TabState t = TabState.load(this);
+    if (t.tabs.equals(tabs) && !prefsDirty()) return;
+    tabs.clear(); tabs.addAll(t.tabs); fullTabs = new ArrayList<String>(t.full);
+    if (!tabs.contains(cur)) cur = "home";
+    refreshTabs(); select(cur);
+  }
+  private String lastPrefSig = "";
+  private boolean prefsDirty() {
+    StringBuilder b = new StringBuilder();
+    for (String k : new String[]{"hideDock","showRecents","dockCols","liveGuideOrder","liveCacheMs","debugOverlay","wallForce","hideGamesFromApps","dataHidden"}) b.append(sp.getAll().get(k)).append('|');
+    String n = b.toString(); boolean d = !n.equals(lastPrefSig); lastPrefSig = n; return d;
+  }
+
+  /** Explicit external launches from overlay menus that need an Activity (pickers, wallpaper). Only run on user selection. */
+  void runLauncherAction(String action) {
+    if ("wallpaper".equals(action)) { if (wallpaper != null) wallpaper.menu(); }
+    else if ("pickHome".equals(action)) { select("home"); pickWidget(false); }
+    else if ("pickWidgetsTab".equals(action)) { if (!tabs.contains("widgets")) { tabs.add("widgets"); saveTabs(); } select("widgets"); pickWidget(false); }
+    else if ("pickSearch".equals(action)) { pickSearch = true; pickWidgetReal(false); }
+    else if ("openLiveTv".equals(action)) select("livetv");
+  }
+
   void saveTabs() {
     StringBuilder sb = new StringBuilder();
     fullTabs = TabOrder.merge(fullTabs, tabs, widgetsOk, recoOk);
@@ -1189,18 +1215,18 @@ public class MainActivity extends Activity {
     if (openFolder != null) { openFolder = null; select(cur); return; }
     if (!cur.equals("home")) select("home");
   }
-  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); openFolder = null; final String osdSection = i.getStringExtra(GlobalOsd.EXTRA_SECTION); if (osdSection != null) { i.removeExtra(GlobalOsd.EXTRA_SECTION); setIntent(i); if (GlobalOsd.allowedSection(osdSection)) h.post(new Runnable() { public void run() { LauncherControls.open(MainActivity.this, shopButton != null ? shopButton : root, osdSection); }}); return; } if (i.getBooleanExtra("showInputs", false)) { i.removeExtra("showInputs"); h.post(new Runnable() { public void run() { HostInputs.show(MainActivity.this); }}); return; } if (i.getBooleanExtra("showOsd", false)) { i.removeExtra("showOsd"); h.post(new Runnable() { public void run() { LauncherControls.showOsd(MainActivity.this); }}); return; } String ot = i.getStringExtra("openTab"); if (ot != null) { if (TabOrder.unavailable(ot, widgetsOk, recoOk)) ot = "home"; if (!tabs.contains(ot)) { tabs.add(ot); saveTabs(); } select(ot); } else select("home"); }
+  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); openFolder = null; if (i.hasExtra("launcherAction")) { final String la = i.getStringExtra("launcherAction"); i.removeExtra("launcherAction"); setIntent(i); h.post(new Runnable() { public void run() { runLauncherAction(la); }}); } if (i.hasExtra("addMedia")) { final String am = i.getStringExtra("addMedia"); i.removeExtra("addMedia"); setIntent(i); h.post(new Runnable() { public void run() { addMedia(am); }}); } if (i.hasExtra("pickWidgetFull")) { final boolean pf = i.getBooleanExtra("pickWidgetFull", true); i.removeExtra("pickWidgetFull"); setIntent(i); h.post(new Runnable() { public void run() { pickWidget(pf); }}); } final String osdSection = i.getStringExtra(GlobalOsd.EXTRA_SECTION); if (osdSection != null) { i.removeExtra(GlobalOsd.EXTRA_SECTION); setIntent(i); if (GlobalOsd.allowedSection(osdSection)) h.post(new Runnable() { public void run() { LauncherControls.open(MainActivity.this, shopButton != null ? shopButton : root, osdSection); }}); return; } if (i.getBooleanExtra("showInputs", false)) { i.removeExtra("showInputs"); h.post(new Runnable() { public void run() { HostInputs.show(MainActivity.this); }}); return; } if (i.getBooleanExtra("showOsd", false)) { i.removeExtra("showOsd"); h.post(new Runnable() { public void run() { LauncherControls.showOsd(MainActivity.this); }}); return; } String ot = i.getStringExtra("openTab"); if (ot != null) { if (TabOrder.unavailable(ot, widgetsOk, recoOk)) ot = "home"; if (!tabs.contains(ot)) { tabs.add(ot); saveTabs(); } select(ot); } else select("home"); }
   @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); build(); }
   @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) { if (rq == 10) { askedPhone = false; return; }
     if (rq == 9) { ensureDirs(); select(cur); return; }
     if ((rq == 7 || rq == 8) && (cur.equals("recommendations") || cur.equals("video") || cur.equals("music") || cur.equals("audiobooks") || cur.equals("books"))) select(cur); }
-  @Override protected void onStart() { super.onStart(); windowStarted=true; if (statusIp != null) statusIp.start(); if(page!=null && page.dataIp!=null)page.dataIp.start(); registerRemoved(); try { host.startListening(); } catch (Exception e) {} }
-  @Override protected void onStop() { windowStarted=false; if(page!=null && page.dataIp!=null)page.dataIp.stop(); if (statusIp != null) statusIp.stop(); super.onStop(); try { host.stopListening(); } catch (Exception e) {} stopTick(); }
+  @Override protected void onStart() { super.onStart(); windowStarted=true; if (statusIp != null) statusIp.start(); if(page!=null && page.dataIp!=null)page.dataIp.start(); registerRemoved(); if (syncReceiver == null) syncReceiver = LauncherSync.register(this, new Runnable() { public void run() { reloadFromPrefs(); }}); try { host.startListening(); } catch (Exception e) {} }
+  @Override protected void onStop() { windowStarted=false; if(page!=null && page.dataIp!=null)page.dataIp.stop(); if (statusIp != null) statusIp.stop(); super.onStop(); if (syncReceiver != null) { try { unregisterReceiver(syncReceiver); } catch (RuntimeException e) {} syncReceiver = null; } try { host.stopListening(); } catch (Exception e) {} stopTick(); }
   @Override protected void onPause() { if (foreground == this) foreground = null; super.onPause(); }
   @Override protected void onDestroy() {
     if (statusIp != null) statusIp.stop();
     if (pager != null) pager.abort(); if (page != null) page.destroy(this); unregisterRemoved(); super.onDestroy(); }
-  @Override protected void onResume() { super.onResume(); SecureSettingsAccess.ensure(this); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
+  @Override protected void onResume() { super.onResume(); reloadFromPrefs(); SecureSettingsAccess.ensure(this); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
   @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {
     LastInput.note(this, e); return super.dispatchGenericMotionEvent(e);
   }

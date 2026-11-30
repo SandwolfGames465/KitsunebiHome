@@ -150,12 +150,12 @@ final class ChannelOrder {
       return new Result(playlist, failure.getClass().getSimpleName());
     }
   }
-  static void show(final MainActivity a, final Runnable redraw) {
+  static void show(final Context a, final Runnable redraw) {
     new OsdDialog.Builder(a).setTitle("Guide channel order").setSingleChoiceItems(LABELS, mode(a),
       new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d, int which) {
         a.getSharedPreferences("k", 0).edit().putInt("liveGuideOrder", which).apply();
         d.dismiss();
-        if (redraw != null) redraw.run(); else if ("livetv".equals(a.cur)) a.select("livetv");
+        if (redraw != null) redraw.run(); LauncherSync.changed(a);
       }}).setNegativeButton("Cancel", null).show();
   }
 }

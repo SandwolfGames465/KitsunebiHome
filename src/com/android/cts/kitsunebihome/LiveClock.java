@@ -79,13 +79,13 @@ final class LiveClock implements ViewTreeObserver.OnGlobalLayoutListener {
     p.gravity = gravity; p.leftMargin = left; p.topMargin = top; p.rightMargin = right; p.bottomMargin = bottom;
     clock.setLayoutParams(p);
   }
-  static void menu(final Activity a) {
+  static void menu(final Context a) {
     new OsdDialog.Builder(a).setTitle("Live TV corner clock").setSingleChoiceItems(LABELS, corner(a),
       new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int which) {
         a.getSharedPreferences("k", 0).edit().putInt(PREF, valid(which)).apply();
         PlayerActivity player = PlayerActivity.current;
         if (player != null && player.cornerClock != null) player.cornerClock.refresh();
-        d.dismiss();
+        d.dismiss(); LauncherSync.changed(a);
       }}).setNegativeButton("Cancel", null).show();
   }
 }

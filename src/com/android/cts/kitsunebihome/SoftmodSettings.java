@@ -202,17 +202,17 @@ final class SoftmodSettings {
 
   // ---------- UI ----------
 
-  static void show(final MainActivity a) {
+  static void show(final Context a) {
     if (!granted(a)) return;
     final Store s = real(a);
-    final Dialog d = new Dialog(a); d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+    final Dialog d = new OsdDialog(a); d.requestWindowFeature(Window.FEATURE_NO_TITLE);
     LinearLayout panel = new LinearLayout(a); panel.setOrientation(LinearLayout.VERTICAL);
-    panel.setPadding(a.dp(12), a.dp(12), a.dp(12), a.dp(12));
+    panel.setPadding(OsdDialog.dpx(a, 12), OsdDialog.dpx(a, 12), OsdDialog.dpx(a, 12), OsdDialog.dpx(a, 12));
     android.graphics.drawable.GradientDrawable pg = new android.graphics.drawable.GradientDrawable();
-    pg.setColor(0xe6172332); pg.setCornerRadius(a.dp(18)); pg.setStroke(a.dp(2), MainActivity.ORANGE); panel.setBackground(pg);
+    pg.setColor(0xe6172332); pg.setCornerRadius(OsdDialog.dpx(a, 18)); pg.setStroke(OsdDialog.dpx(a, 2), MainActivity.ORANGE); panel.setBackground(pg);
     TextView title = new TextView(a); title.setText(LABEL); title.setTextSize(22); title.setTextColor(MainActivity.ORANGE);
     title.setTypeface(android.graphics.Typeface.SANS_SERIF);
-    title.setPadding(a.dp(16), a.dp(16), a.dp(16), a.dp(12)); panel.addView(title);
+    title.setPadding(OsdDialog.dpx(a, 16), OsdDialog.dpx(a, 16), OsdDialog.dpx(a, 16), OsdDialog.dpx(a, 12)); panel.addView(title);
     ScrollView scroll = new ScrollView(a);
     LinearLayout body = new LinearLayout(a); body.setOrientation(LinearLayout.VERTICAL);
     scroll.addView(body); panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -230,38 +230,38 @@ final class SoftmodSettings {
     d.show();
     Window w = d.getWindow(); w.setBackgroundDrawableResource(android.R.color.transparent);
     w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND); w.setDimAmount(0.5f);
-    int width = Math.min(a.getResources().getDisplayMetrics().widthPixels - a.dp(32), a.dp(520));
-    int maxH = a.getResources().getDisplayMetrics().heightPixels - a.dp(48);
+    int width = Math.min(a.getResources().getDisplayMetrics().widthPixels - OsdDialog.dpx(a, 32), OsdDialog.dpx(a, 520));
+    int maxH = a.getResources().getDisplayMetrics().heightPixels - OsdDialog.dpx(a, 48);
     w.setLayout(width, maxH); w.setGravity(Gravity.CENTER);
   }
 
-  private static TextView text(MainActivity a, String label, boolean focusable) {
+  private static TextView text(Context a, String label, boolean focusable) {
     TextView t = new TextView(a); t.setText(label); t.setTextColor(0xffffffff); t.setTextSize(16);
-    t.setGravity(Gravity.CENTER_VERTICAL); t.setPadding(a.dp(16), a.dp(10), a.dp(16), a.dp(10)); t.setMinHeight(a.dp(48));
-    if (focusable) { t.setFocusable(true); t.setClickable(true); t.setBackground(a.focusBg(0)); }
+    t.setGravity(Gravity.CENTER_VERTICAL); t.setPadding(OsdDialog.dpx(a, 16), OsdDialog.dpx(a, 10), OsdDialog.dpx(a, 16), OsdDialog.dpx(a, 10)); t.setMinHeight(OsdDialog.dpx(a, 48));
+    if (focusable) { t.setFocusable(true); t.setClickable(true); t.setBackground(OsdDialog.focusBg(a)); }
     return t;
   }
-  private static TextView heading(MainActivity a, LinearLayout b, String label) {
+  private static TextView heading(Context a, LinearLayout b, String label) {
     TextView t = text(a, label, false); t.setTextColor(MainActivity.ORANGE); t.setTextSize(14); b.addView(t, new LinearLayout.LayoutParams(-1, -2)); return t;
   }
-  private static TextView note(MainActivity a, LinearLayout b, String label) {
+  private static TextView note(Context a, LinearLayout b, String label) {
     TextView t = text(a, label, false); t.setTextSize(13); t.setTextColor(0xffc8d0d8); t.setMinHeight(0); b.addView(t, new LinearLayout.LayoutParams(-1, -2)); return t;
   }
-  private static Switch check(MainActivity a, LinearLayout b, String label, boolean on) {
-    Switch sw = new Switch(a); sw.setText(label); sw.setTextSize(16); sw.setTextColor(0xffffffff); sw.setMinHeight(a.dp(52));
-    sw.setPadding(a.dp(16), a.dp(8), a.dp(16), a.dp(8)); sw.setFocusable(true); sw.setBackground(a.focusBg(0)); sw.setChecked(on);
+  private static Switch check(Context a, LinearLayout b, String label, boolean on) {
+    Switch sw = new Switch(a); sw.setText(label); sw.setTextSize(16); sw.setTextColor(0xffffffff); sw.setMinHeight(OsdDialog.dpx(a, 52));
+    sw.setPadding(OsdDialog.dpx(a, 16), OsdDialog.dpx(a, 8), OsdDialog.dpx(a, 16), OsdDialog.dpx(a, 8)); sw.setFocusable(true); sw.setBackground(OsdDialog.focusBg(a)); sw.setChecked(on);
     b.addView(sw, new LinearLayout.LayoutParams(-1, -2)); return sw;
   }
 
   /** True when still permitted. When revoked it dismisses quietly with one toast and nothing is written. */
-  private static boolean ok(MainActivity a, Dialog d) {
+  private static boolean ok(Context a, Dialog d) {
     if (granted(a)) return true;
     d.dismiss(); Toast.makeText(a, "Permission no longer granted", Toast.LENGTH_SHORT).show(); return false;
   }
 
   private static String stateText(int st) { return st == ON ? "On" : st == OFF ? "Off" : "Unavailable"; }
 
-  private static void build(final MainActivity a, final Dialog d, final Store s, final LinearLayout b) {
+  private static void build(final Context a, final Dialog d, final Store s, final LinearLayout b) {
     final int sdk = Build.VERSION.SDK_INT;
     heading(a, b, "STATUS BAR ICONS (checked = hidden)");
     String cur = ""; try { cur = s.get("secure", ICON_LIST); } catch (RuntimeException e) { }
@@ -318,7 +318,7 @@ final class SoftmodSettings {
     note(a, b, "With the grant, the Home key service is also turned on again automatically after boot and app updates. There is no switch for that here.");
   }
 
-  private static void addInt(final MainActivity a, final Dialog d, final Store s, LinearLayout b, String label, final String ns, final String key) {
+  private static void addInt(final Context a, final Dialog d, final Store s, LinearLayout b, String label, final String ns, final String key) {
     int cur = readInt(s, ns, key);
     final Switch sw = check(a, b, label + (cur < 0 ? " (unsupported)" : ""), cur == 1); sw.setEnabled(cur >= 0);
     sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton v, boolean on) {
