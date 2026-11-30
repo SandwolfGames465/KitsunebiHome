@@ -1,6 +1,8 @@
 name: Build and release
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       tag:
@@ -79,7 +81,7 @@ jobs:
           if-no-files-found: error
 
       - name: Create release
-        if: inputs.tag != ''
+        if: github.event_name == 'workflow_dispatch' && inputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
