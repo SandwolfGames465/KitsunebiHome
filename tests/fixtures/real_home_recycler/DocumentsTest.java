@@ -80,9 +80,18 @@ public class DocumentsTest {
     File root=android.os.Environment.getExternalStorageDirectory(); File l=new File(root,"Kitsunebi/Books"), d=new File(root,"Kitsunebi/Documents"); l.mkdirs(); d.mkdirs();
     new File(l,"old.epub").createNewFile(); new File(l,"note.txt").createNewFile(); new File(d,"new.pdf").createNewFile();
     sp.edit().putString("lib_books","content://x/doc/9\tsaved.pdf\nbroken").apply();
-    List<DocumentLibrary.Item> it=DocumentLibrary.scan(RuntimeEnvironment.application,sp); Set<String> n=new HashSet<String>(); for(DocumentLibrary.Item x:it) n.add(x.name);
-    assertTrue(n.contains("old.epub")); assertTrue(n.contains("new.pdf")); assertTrue(n.contains("saved.pdf")); assertFalse(n.contains("note.txt")); assertTrue(new File(l,"old.epub").exists());
-    sp.edit().putBoolean("default_books",false).apply(); n.clear(); for(DocumentLibrary.Item x:DocumentLibrary.scan(RuntimeEnvironment.application,sp)) n.add(x.name); assertEquals(Collections.singleton("saved.pdf"),n); }
+    Set<String> books=new HashSet<String>(), docs=new HashSet<String>();
+    for(DocumentLibrary.Item x:DocumentLibrary.scan(RuntimeEnvironment.application,sp,"books")) books.add(x.name);
+    for(DocumentLibrary.Item x:DocumentLibrary.scan(RuntimeEnvironment.application,sp,"documents")) docs.add(x.name);
+    assertTrue(books.contains("old.epub")); assertFalse(books.contains("new.pdf")); assertFalse(books.contains("saved.pdf"));
+    assertTrue(docs.contains("new.pdf")); assertTrue(docs.contains("saved.pdf")); assertFalse(docs.contains("old.epub"));
+    assertFalse(books.contains("note.txt")); assertFalse(docs.contains("note.txt")); assertTrue(new File(l,"old.epub").exists());
+    sp.edit().putBoolean("default_books",false).putBoolean("default_documents",false).apply();
+    assertTrue(DocumentLibrary.scan(RuntimeEnvironment.application,sp,"books").isEmpty());
+    docs.clear(); for(DocumentLibrary.Item x:DocumentLibrary.scan(RuntimeEnvironment.application,sp,"documents")) docs.add(x.name);
+    assertEquals(Collections.singleton("saved.pdf"),docs);
+    assertEquals("content://x/doc/9\tsaved.pdf\nbroken",sp.getString("lib_books",""));
+  }
 
   /** PDF smoke only if the Robolectric shadow supports PdfRenderer; otherwise states that clearly. */
   @Test public void pdfTwoPageSmoke() throws Exception {
@@ -116,5 +125,5 @@ public class DocumentsTest {
     for(int i=0;i<DocumentLibrary.MAX_ITEMS+50;i++) new File(d,"f"+i+".pdf").createNewFile();
     StringBuilder sb=new StringBuilder(); for(int i=0;i<5000;i++) sb.append("content://x/doc/"+i+"\ts"+i+".pdf\n");
     sp.edit().putString("lib_books",sb.toString()).apply();
-    assertTrue(DocumentLibrary.scan(RuntimeEnvironment.application,sp).size()<=DocumentLibrary.MAX_ITEMS); }
+    assertTrue(DocumentLibrary.scan(RuntimeEnvironment.application,sp,"documents").size()<=DocumentLibrary.MAX_ITEMS); }
 }

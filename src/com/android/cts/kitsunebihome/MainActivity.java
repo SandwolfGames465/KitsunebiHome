@@ -50,6 +50,7 @@ public class MainActivity extends Activity {
     UpdaterController.get(this);
     Accent.refresh(this); Accent.watch(this, new Accent.Changed() { public void run() { if (!isFinishing() && !isDestroyed()) accentChanged(); }});
     sp = getSharedPreferences("k", 0);
+    DocumentLibraries.ensure(sp);
     SearchIndex.get(this).start();
     awm = AppWidgetManager.getInstance(this);
     host = new AppWidgetHost(this, 1024);
@@ -197,7 +198,7 @@ public class MainActivity extends Activity {
     else if (id.equals("video") || id.equals("music") || id.equals("audiobooks")) v = MediaPage.build(this, id);
     else if (id.equals("files")) v = filesPage();
     else if (id.startsWith("w:")) v = widgetFull(Integer.parseInt(id.substring(2)));
-    else if (id.equals("books")) v = DocumentPage.build(this);
+    else if (id.equals("books") || id.equals("documents")) v = DocumentPage.build(this, id);
     else v = stub(id);
     } finally { building = prev; }
     rec.view = v;
@@ -307,7 +308,7 @@ public class MainActivity extends Activity {
 
   String tabName(String id) {
     if (id.startsWith("w:")) return "Widget";
-    if (id.equals("audiobooks")) return "Audiobooks"; if (id.equals("books")) return "Documents"; if (id.equals("livetv")) return "Live TV";
+    if (id.equals("audiobooks")) return "Audiobooks"; if (id.equals("books")) return "Books"; if (id.equals("documents")) return "Documents"; if (id.equals("livetv")) return "Live TV";
     return id.substring(0, 1).toUpperCase() + id.substring(1);
   }
 
@@ -894,7 +895,7 @@ public class MainActivity extends Activity {
     mediaKind = kind;
     Intent i;
     if (kind.equals("video")) { i = new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("video/*"); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true); }
-    else if (kind.equals("books")) { i = new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("*/*"); i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/pdf", "application/epub+zip"}); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true); }
+    else if (kind.equals("books") || kind.equals("documents")) { i = new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("*/*"); i.putExtra(Intent.EXTRA_MIME_TYPES, DocumentKinds.pickerMimes(kind)); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true); }
     else i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
     i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
     try { startActivityForResult(i, 11); } catch (Exception e) { Toast.makeText(this, "No file picker on this device", Toast.LENGTH_LONG).show(); }
@@ -933,7 +934,7 @@ public class MainActivity extends Activity {
           String nm = u.getLastPathSegment();
           android.database.Cursor c = null;
           try { c = getContentResolver().query(u, new String[]{"_display_name"}, null, null, null); if (c != null && c.moveToFirst() && c.getString(0) != null) nm = c.getString(0); } catch (Exception e) {} finally { if (c != null) c.close(); }
-          if (!mediaKind.equals("video") && !mediaKind.equals("books")) { String ls = u.getLastPathSegment(); if (ls != null) { nm = ls; int cc = nm.lastIndexOf(':'); if (cc >= 0) nm = nm.substring(cc + 1); int sl2 = nm.lastIndexOf('/'); if (sl2 >= 0) nm = nm.substring(sl2 + 1); if (nm.length() == 0) nm = ls; } }
+          if (!mediaKind.equals("video") && !mediaKind.equals("books") && !mediaKind.equals("documents")) { String ls = u.getLastPathSegment(); if (ls != null) { nm = ls; int cc = nm.lastIndexOf(':'); if (cc >= 0) nm = nm.substring(cc + 1); int sl2 = nm.lastIndexOf('/'); if (sl2 >= 0) nm = nm.substring(sl2 + 1); if (nm.length() == 0) nm = ls; } }
           nm = nm.replace("\n", " ").replace("\t", " ");
           if (sb.length() > 0) sb.append('\n'); sb.append(u.toString()).append('\t').append(nm);
         }
@@ -1299,7 +1300,7 @@ public class MainActivity extends Activity {
   @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); build(); }
   @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) { if (rq == 10) { askedPhone = false; return; }
     if (rq == 9) { ensureDirs(); select(cur); return; }
-    if ((rq == 7 || rq == 8) && (cur.equals("recommendations") || cur.equals("video") || cur.equals("music") || cur.equals("audiobooks") || cur.equals("books"))) select(cur); }
+    if ((rq == 7 || rq == 8) && (cur.equals("recommendations") || cur.equals("video") || cur.equals("music") || cur.equals("audiobooks") || cur.equals("books") || cur.equals("documents"))) select(cur); }
   NowPlaying nowPlaying;
   @Override protected void onStart() { super.onStart(); if(nowPlaying!=null)nowPlaying.start(); windowStarted=true; if(page!=null && page.dataIp!=null)page.dataIp.start(); registerRemoved(); if (syncReceiver == null) syncReceiver = LauncherSync.register(this, new Runnable() { public void run() { reloadFromPrefs(); }}); try { host.startListening(); } catch (Exception e) {} }
   @Override protected void onStop() { if(nowPlaying!=null)nowPlaying.stop(); windowStarted=false; if(page!=null && page.dataIp!=null)page.dataIp.stop(); if (statusIp != null) statusIp.stop(); super.onStop(); if (syncReceiver != null) { try { unregisterReceiver(syncReceiver); } catch (RuntimeException e) {} syncReceiver = null; } try { host.stopListening(); } catch (Exception e) {} stopTick(); }

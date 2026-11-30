@@ -7,17 +7,17 @@ import java.io.File;
 import java.util.*;
 
 final class LibrarySettings {
-  static final String[] KINDS = {"video", "music", "audiobooks", "books"};
-  static final String[] NAMES = {"Video files", "Music folders", "Audiobooks folders", "Documents (PDF, EPUB)"};
+  static final String[] KINDS = {"video", "music", "audiobooks", "books", "documents"};
+  static final String[] NAMES = {"Video files", "Music folders", "Audiobooks folders", "Books (EPUB)", "Documents (PDF, office)"};
   static void show(final Context a) {
     new OsdDialog.Builder(a).setTitle("Libraries & Paths").setItems(new String[]{
-      NAMES[0], NAMES[1], NAMES[2], NAMES[3], "Kitsunebi default folders"
+      NAMES[0], NAMES[1], NAMES[2], NAMES[3], NAMES[4], "Kitsunebi default folders"
     }, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
-      if (w < 4) library(a, KINDS[w], NAMES[w]); else defaults(a);
+      if (w < KINDS.length) library(a, KINDS[w], NAMES[w]); else defaults(a);
     }}).setNegativeButton("Cancel", null).show();
   }
 
-  private static android.content.SharedPreferences sp(Context a) { return a.getSharedPreferences("k", 0); }
+  private static android.content.SharedPreferences sp(Context a) { android.content.SharedPreferences p = a.getSharedPreferences("k", 0); DocumentLibraries.ensure(p); return p; }
   /** The file/folder picker returns a result to an Activity, so it is an explicit external launch after the user taps Add. */
   static void addMedia(Context a, String kind) {
     if (a instanceof MainActivity) { ((MainActivity) a).addMedia(kind); return; }
@@ -27,7 +27,7 @@ final class LibrarySettings {
 
   static File defaultFolder(String kind) {
     return new File(Environment.getExternalStorageDirectory(), "Kitsunebi/"
-      + (kind.equals("video") ? "Movies" : kind.equals("music") ? "Music" : kind.equals("books") ? "Documents" : "Audiobooks"));
+      + (kind.equals("video") ? "Movies" : kind.equals("music") ? "Music" : kind.equals("books") ? "Books" : kind.equals("documents") ? "Documents" : "Audiobooks"));
   }
 
   private static List<String[]> saved(Context a, String kind) {
@@ -41,7 +41,7 @@ final class LibrarySettings {
 
   private static void library(final Context a, final String kind, final String title) {
     final List<String[]> entries = saved(a, kind);
-    List<String> labels = new ArrayList<String>(); labels.add(kind.equals("video") ? "Add video files..." : kind.equals("books") ? "Add PDF or EPUB files..." : "Add folder...");
+    List<String> labels = new ArrayList<String>(); labels.add(kind.equals("video") ? "Add video files..." : kind.equals("books") ? "Add EPUB files..." : kind.equals("documents") ? "Add PDF or office files..." : "Add folder...");
     labels.add((sp(a).getBoolean("default_" + kind, true) ? "Disable" : "Enable") + " default folder");
     for (String[] entry : entries) labels.add(entry[1] + "\n" + entry[0]);
     new OsdDialog.Builder(a).setTitle(title).setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() {
@@ -64,7 +64,7 @@ final class LibrarySettings {
       }
     }).setNeutralButton("Default path", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       new OsdDialog.Builder(a).setTitle(title).setMessage(defaultFolder(kind).getAbsolutePath()
-        + (kind.equals("books") ? "\n\nAlso scanned: Kitsunebi/Books (older folder). Nothing is moved or deleted." : ""))
+        + (kind.equals("books") ? "\n\nEPUB files in Kitsunebi/Documents are also scanned. Nothing is moved or deleted." : kind.equals("documents") ? "\n\nPDF and office files in Kitsunebi/Books are also scanned. Nothing is moved or deleted." : ""))
         .setPositiveButton("Done", null).show();
     }}).setNegativeButton("Done", null).show();
   }
@@ -72,7 +72,7 @@ final class LibrarySettings {
   private static void defaults(final Context a) {
     StringBuilder paths = new StringBuilder("Auto-detected folders\n\n");
     for (String kind : KINDS) paths.append(defaultFolder(kind).getAbsolutePath()).append("\n");
-    paths.append("\nAdditional sources are selected per library. Storage permission is required for default folders. Documents also scans the older Kitsunebi/Books folder.");
+    paths.append("\nAdditional sources are selected per library. Storage permission is required for default folders. Books and Documents both read the existing Books and Documents folders, filtering their own file formats. Office files open in an installed viewer.");
     new OsdDialog.Builder(a).setTitle("Kitsunebi default folders").setMessage(paths.toString())
       .setPositiveButton("Create folders", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
         boolean ok = true; for (String kind : KINDS) { File f = defaultFolder(kind); if (!f.isDirectory() && !f.mkdirs()) ok = false; }

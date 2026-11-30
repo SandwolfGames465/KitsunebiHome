@@ -34,7 +34,7 @@ final class TabState {
   int dockCols() { return Math.max(3, Math.min(8, sp.getInt("dockCols", 5))); }
   static String name(String id) {
     if (id.startsWith("w:")) return "Widget";
-    if (id.equals("audiobooks")) return "Audiobooks"; if (id.equals("books")) return "Documents"; if (id.equals("livetv")) return "Live TV";
+    if (id.equals("audiobooks")) return "Audiobooks"; if (id.equals("books")) return "Books"; if (id.equals("documents")) return "Documents"; if (id.equals("livetv")) return "Live TV";
     return id.substring(0, 1).toUpperCase() + id.substring(1);
   }
   /** A configured slot counts even if unreachable, empty, uncached, or missing XMLTV. */

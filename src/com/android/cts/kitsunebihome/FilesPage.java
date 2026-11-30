@@ -220,8 +220,9 @@ class FilesPage extends LinearLayout {
     return e.dir || FileOps.mimeFor(e.file.getName()).equals("video/*");  // folders: music/audiobooks/books, or video via file enumeration
   }
   private void addLibrary(final FileOps.Entry e) {
+    DocumentLibraries.ensure(a.sp);
     final List<String> kinds = new ArrayList<String>(), names = new ArrayList<String>();
-    if (e.dir) { kinds.add("music"); names.add("Music"); kinds.add("audiobooks"); names.add("Audiobooks"); kinds.add("books"); names.add("Books"); kinds.add("video"); names.add("Video (videos in this folder, up to 500)"); }
+    if (e.dir) { kinds.add("music"); names.add("Music"); kinds.add("audiobooks"); names.add("Audiobooks"); kinds.add("books"); names.add("Books"); kinds.add("documents"); names.add("Documents"); kinds.add("video"); names.add("Video (videos in this folder, up to 500)"); }
     else { kinds.add("video"); names.add("Video"); }
     new OsdDialog.Builder(a).setTitle("Add to Libraries").setItems(names.toArray(new String[0]), new DialogInterface.OnClickListener() { public void onClick(DialogInterface x, int w) {
       if (e.dir && kinds.get(w).equals("video")) { addVideos(e.file); return; }
