@@ -342,5 +342,11 @@
       }
     }
   },
-  "notes": "Artwork identifies physical buttons only, not Android key support. Profile selection does not enable mappings. App keys and Free TV stay with the system. Onn generations require manual selection; name matching uses the newer artwork as fallback."
+  "notes": "Artwork identifies physical buttons only, not Android key support. Profile selection does not enable mappings. App keys and Free TV stay with the system. Onn generations require manual selection; name matching uses the newer artwork as fallback.",
+  "genericRemoteNameContains": [
+    "remote",
+    "d-pad",
+    "dpad",
+    "keyboard"
+  ]
 }

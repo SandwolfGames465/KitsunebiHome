@@ -109,6 +109,7 @@ public class RemoteButtonsActivity extends Activity {
   }
 
   @Override public boolean dispatchKeyEvent(KeyEvent e) {
+    LastInput.note(this, e);
     if (fallbackTail.consume(e)) return true;
     // Enabled services capture before the system handles keys. Activity capture is
     // strictly a fallback; it cannot receive all remote/system buttons.
@@ -118,4 +119,11 @@ public class RemoteButtonsActivity extends Activity {
     }
     return true;
   }
+  @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {
+    LastInput.note(this, e); return super.dispatchGenericMotionEvent(e);
+  }
+  @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+    LastInput.note(this, e); return super.dispatchTouchEvent(e);
+  }
+
 }

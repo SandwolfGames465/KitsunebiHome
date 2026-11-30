@@ -1,0 +1,71 @@
+package com.android.cts.kitsunebihome;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.view.InputDevice;
+import android.view.InputEvent;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+
+/** Last input, not connected hardware. Persists only its hint type, never key contents. */
+final class LastInput {
+  static final String PREF = "lastInputKind";
+  static int deviceId = -1;
+  static InputDevice device;
+  private static long lastTime = -1;
+
+  static boolean valid(String kind) {
+    return "touch".equals(kind) || "none".equals(kind) || "generic".equals(kind)
+        || "gamepad".equals(kind) || "firetv".equals(kind)
+        || "googletv".equals(kind) || "onn_old".equals(kind);
+  }
+  static String kind(Context c) {
+    String k = c.getSharedPreferences("k", 0).getString(PREF, "none");
+    return valid(k) ? k : "none";
+  }
+  private static boolean has(int sources, int source) { return (sources & source) == source; }
+  static String classify(String remote, int sources, boolean touch, boolean virtual, boolean key) {
+    if (touch) return "touch";
+    // Real remote identity wins over misleading GAMEPAD/JOYSTICK source flags.
+    if ("firetv".equals(remote) || "googletv".equals(remote) || "onn_old".equals(remote)) return remote;
+    if ("generic".equals(remote)) return "generic";
+    if (has(sources, InputDevice.SOURCE_GAMEPAD) || has(sources, InputDevice.SOURCE_JOYSTICK)) return "gamepad";
+    if (virtual) return "none";
+    return key || has(sources, InputDevice.SOURCE_DPAD) || has(sources, InputDevice.SOURCE_KEYBOARD)
+        ? "generic" : "none";
+  }
+  static void note(Context c, InputEvent e) {
+    if (e == null || e.getEventTime() < lastTime) return;
+    lastTime = e.getEventTime();
+    deviceId = e.getDeviceId(); device = e.getDevice();
+    int source = e.getSource();
+    boolean touch = e instanceof MotionEvent && (has(source, InputDevice.SOURCE_TOUCHSCREEN)
+        || has(source, InputDevice.SOURCE_STYLUS));
+    int sources = source | (device == null ? 0 : device.getSources());
+    String remote = RemoteProfiles.matchDevice(c, device);
+    String next = classify(remote, sources, touch, device == null || device.isVirtual(), e instanceof KeyEvent);
+    SharedPreferences prefs = c.getSharedPreferences("k", 0);
+    if (next.equals(kind(c))) return;
+    // apply updates the in-process preference immediately, then writes asynchronously.
+    // Do not write on every repeat, axis movement or key-up.
+    prefs.edit().putString(PREF, next).apply();
+    final MainActivity a = MainActivity.foreground;
+    if (a != null) a.runOnUiThread(new Runnable() { public void run() {
+      if (MainActivity.foreground == a && a.hint != null) a.updateHint();
+    }});
+  }
+  static String hints(Context c) {
+    String k = kind(c);
+    if ("gamepad".equals(k)) return "(A) Select   (B) Back   (X) Add Media   (Y) View Options   (Menu) Options";
+    if ("generic".equals(k)) return "● Select   ↶ Back";
+    if ("firetv".equals(k) || "googletv".equals(k) || "onn_old".equals(k)) {
+      // Older/newer Onn artwork is a family-specific preference, not permission
+      // to show Fire icons while a controller or another remote is active.
+      String choice = c.getSharedPreferences("k", 0).getString("remoteProfile", "auto");
+      if (("googletv".equals(k) || "onn_old".equals(k))
+          && ("googletv".equals(choice) || "onn_old".equals(choice))) k = choice;
+      return RemoteProfiles.hints(c, k);
+    }
+    return "";
+  }
+}

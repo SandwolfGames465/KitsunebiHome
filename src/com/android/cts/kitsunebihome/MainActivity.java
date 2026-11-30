@@ -882,23 +882,22 @@ public class MainActivity extends Activity {
 
 
   // ---- input / remote ----
-  boolean gamepad() {
-    for (int id : InputDevice.getDeviceIds()) { InputDevice d = InputDevice.getDevice(id); if (d != null && (d.getSources() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) return true; }
-    return false;
-  }
-  String remoteSet() {
-    String id = RemoteProfiles.selected(this); return "auto".equals(id) ? null : id;
-  }
   void updateHint() {
-    hint.removeAllViews(); String rs = remoteSet(); boolean gp = gamepad();
-    if (!gp && rs == null) { hint.setVisibility(View.GONE); return; }
+    if (hint == null) return;
+    String text = LastInput.hints(this);
+    if (text.isEmpty()) { hint.setVisibility(View.GONE); return; }
+    // Reuse the label. No duplicate sets, focus rebuild or transition animation.
+    TextView t;
+    if (hint.getChildCount() == 1 && hint.getChildAt(0) instanceof TextView) t = (TextView) hint.getChildAt(0);
+    else {
+      hint.removeAllViews(); t = new TextView(this); t.setTextColor(0xffffffff);
+      t.setPadding(dp(12), dp(6), dp(12), dp(6)); hint.addView(t);
+    }
+    if (!text.contentEquals(t.getText())) t.setText(text);
     hint.setVisibility(View.VISIBLE);
-    TextView t = new TextView(this); t.setTextColor(0xffffffff); t.setPadding(dp(12), dp(6), dp(12), dp(6));
-    String s = gp ? "(A) Select   (B) Back   (X) Add Media   (Y) View Options   (Menu) Options" : "";
-    if (rs != null) s += (s.length() > 0 ? "   |   " : "") + RemoteProfiles.hints(this);
-    t.setText(s); hint.addView(t);
   }
   @Override public boolean dispatchKeyEvent(KeyEvent e) {
+    LastInput.note(this, e);
     if (RemoteActions.dispatch(this,e)) return true;
     return super.dispatchKeyEvent(e);
   }
@@ -925,4 +924,11 @@ public class MainActivity extends Activity {
   @Override protected void onStop() { super.onStop(); try { host.stopListening(); } catch (Exception e) {} stopTick(); }
   @Override protected void onPause() { if (foreground == this) foreground = null; super.onPause(); }
   @Override protected void onResume() { super.onResume(); foreground = this; if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
+  @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {
+    LastInput.note(this, e); return super.dispatchGenericMotionEvent(e);
+  }
+  @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+    LastInput.note(this, e); return super.dispatchTouchEvent(e);
+  }
+
 }

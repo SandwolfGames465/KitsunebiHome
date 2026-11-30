@@ -454,6 +454,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     digits += value; h.removeCallbacks(commitDigits); h.postDelayed(commitDigits, 2000); showInfo();
   }
   @Override public boolean dispatchKeyEvent(KeyEvent event) {
+    LastInput.note(this, event);
     if (RemoteActions.dispatch(this,event)) return true;
     return super.dispatchKeyEvent(event);
   }
@@ -532,4 +533,11 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (!fixedTV && getRequestedOrientation() != initialOrientation) setRequestedOrientation(initialOrientation);
     super.onDestroy();
   }
+  @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {
+    LastInput.note(this, e); return super.dispatchGenericMotionEvent(e);
+  }
+  @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+    LastInput.note(this, e); return super.dispatchTouchEvent(e);
+  }
+
 }

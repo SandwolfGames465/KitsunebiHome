@@ -133,4 +133,15 @@ public class PermActivity extends Activity {
     super.onResume();
     if (waiting) { waiting = false; next(); } else render();
   }
+  @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
+    LastInput.note(this, e); return super.dispatchKeyEvent(e);
+  }
+
+  @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {
+    LastInput.note(this, e); return super.dispatchGenericMotionEvent(e);
+  }
+  @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+    LastInput.note(this, e); return super.dispatchTouchEvent(e);
+  }
+
 }

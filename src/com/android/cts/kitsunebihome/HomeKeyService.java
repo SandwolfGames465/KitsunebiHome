@@ -35,6 +35,7 @@ public class HomeKeyService extends AccessibilityService {
   }
 
   @Override protected boolean onKeyEvent(KeyEvent e) {
+    LastInput.note(this, e);
     if (learnedTail.consume(e)) return true;
     if (RemoteLearning.active()) {
       if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {

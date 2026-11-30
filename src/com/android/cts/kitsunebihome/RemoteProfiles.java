@@ -54,23 +54,31 @@ public final class RemoteProfiles {
   public static String selected(Context c) {
     String choice = c.getSharedPreferences("k", 0).getString("remoteProfile", "auto");
     if (valid(choice) && !"auto".equals(choice)) return choice;
+    String last = LastInput.kind(c);
+    return "firetv".equals(last) || "googletv".equals(last) || "onn_old".equals(last) ? last : "auto";
+  }
+  /** Match only the device that sent this event. Never scan connected hardware. */
+  static String matchDevice(Context c, InputDevice d) {
+    if (d == null) return "auto";
     JSONArray profiles = root(c).optJSONArray("profiles");
     if (profiles == null) return "auto";
-    // Vendor matching wins over broad Bluetooth name fallbacks.
-    for (int pass = 0; pass < 2; pass++) for (int id : InputDevice.getDeviceIds()) {
-      InputDevice d = InputDevice.getDevice(id);
-      if (d == null || d.isVirtual()) continue;
+    String name = d.getName() == null ? "" : d.getName().toLowerCase(Locale.ROOT);
+    for (int pass = 0; pass < 2; pass++) {
       for (int i = 0; i < profiles.length(); i++) {
         JSONObject p = profiles.optJSONObject(i); if (p == null) continue;
         JSONArray matches = p.optJSONArray(pass == 0 ? "vendorIds" : "btNameContains");
         if (matches == null) continue;
         for (int j = 0; j < matches.length(); j++) {
+          String token = matches.optString(j).toLowerCase(Locale.ROOT);
           if (pass == 0 && matches.optInt(j, -1) == d.getVendorId()) return p.optString("id");
-          if (pass == 1 && (d.getSources() & InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD &&
-              d.getName().toLowerCase(Locale.ROOT).contains(matches.optString(j).toLowerCase(Locale.ROOT)))
-            return p.optString("id");
+          if (pass == 1 && !token.isEmpty() && name.contains(token)) return p.optString("id");
         }
       }
+    }
+    JSONArray generic = root(c).optJSONArray("genericRemoteNameContains");
+    if (generic != null) for (int i = 0; i < generic.length(); i++) {
+      String token = generic.optString(i).toLowerCase(Locale.ROOT);
+      if (!token.isEmpty() && name.contains(token)) return "generic";
     }
     return "auto";
   }
@@ -94,7 +102,10 @@ public final class RemoteProfiles {
     return labels == null ? buttonId.replace('_', ' ') : labels.optString(buttonId, buttonId.replace('_', ' '));
   }
   public static String hints(Context c) {
-    return profile(c, selected(c)).optString("hints", "");
+    return hints(c, selected(c));
+  }
+  static String hints(Context c, String id) {
+    return profile(c, id).optString("hints", "");
   }
   /** Density-sized glyph badge, suitable for compound drawables. Set its contentDescription separately. */
   public static Drawable drawable(Context c, String buttonId, int color) {
