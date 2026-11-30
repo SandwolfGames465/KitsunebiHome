@@ -13,7 +13,7 @@ import java.util.*;
 /** Top-mounted cable-box OSD, deliberately independent of the video surface. */
 final class PlayerBanner {
   final LinearLayout view;
-  final TextView number, name, programme, range, next, clock, status;
+  final TextView number, name, programme, range, next, clock, status, details;
   final ImageView logo;
   final ProgressBar progress;
   final Activity activity;
@@ -51,6 +51,9 @@ final class PlayerBanner {
     row.addView(middle, new LinearLayout.LayoutParams(0, -2, 1));
     clock = text(wide ? 20 : 13, true); clock.setGravity(Gravity.RIGHT); clock.setSingleLine();
     row.addView(clock, new LinearLayout.LayoutParams(dp(wide ? 102 : 65), -2));
+    details = text(wide ? 13 : 11, false); details.setMaxLines(8); details.setTextColor(0xffd5e1ef);
+    details.setPadding(dp(12), 0, dp(12), dp(8)); details.setVisibility(View.GONE);
+    view.addView(details, new LinearLayout.LayoutParams(-1, -2));
     root.addView(view, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
   }
   TextView text(float size, boolean bold) {

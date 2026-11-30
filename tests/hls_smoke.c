@@ -22,7 +22,10 @@ int main(int argc, char **argv) {
   if (!vlc) return 3;
   media = libvlc_media_new_location(vlc, argc > 1 ? argv[1] : "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8");
   libvlc_media_add_option(media, ":network-caching=1500");
-  libvlc_media_add_option(media, ":http-user-agent=KitsunebiHome/0.2");
+    char agent[256], refer[512];
+  snprintf(agent, sizeof(agent), ":http-user-agent=%s", argc > 2 ? argv[2] : "KitsunebiHome/0.2");
+  libvlc_media_add_option(media, agent);
+  if (argc > 3) { snprintf(refer, sizeof(refer), ":http-referrer=%s", argv[3]); libvlc_media_add_option(media, refer); }
   libvlc_media_player_t *player = libvlc_media_player_new_from_media(media);
   libvlc_event_manager_t *events = libvlc_media_player_event_manager(player);
   libvlc_event_attach(events, libvlc_MediaPlayerPlaying, event, NULL);

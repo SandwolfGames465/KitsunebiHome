@@ -17,13 +17,21 @@ extern void libvlc_log_get_context(const libvlc_log_t *, const char **, const ch
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static char last_error[768];
+static char recent_log[4096];
 
+static int starts_url(const char *text) {
+    const char *p = text;
+    while ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || *p == '+' || *p == '-' || *p == '.') {
+        if (p - text >= 24) return 0;
+        p++;
+    }
+    return p > text && p[0] == ':' && p[1] == '/' && p[2] == '/';
+}
 /* Logs must not disclose signed playlist URLs, credentials or HTTP cookies. */
 static void sanitize(const char *in, char *out, size_t size) {
     size_t used = 0;
     while (*in && used + 1 < size) {
-        if (!strncasecmp(in, "http://", 7) || !strncasecmp(in, "https://", 8)
-                || !strncasecmp(in, "rtsp://", 7)) {
+        if (starts_url(in)) {
             const char *replacement = "[stream URL]";
             while (*replacement && used + 1 < size) out[used++] = *replacement++;
             while (*in && *in != ' ' && *in != '\n' && *in != '\r' && *in != '\t') in++;
@@ -49,11 +57,18 @@ static void player_log(void *opaque, int level, const libvlc_log_t *ctx, const c
     snprintf(text, sizeof(text), "%s: %s", module ? module : "VLC", safe);
     __android_log_write(level >= 4 ? ANDROID_LOG_ERROR : level == 3 ? ANDROID_LOG_WARN : ANDROID_LOG_INFO,
                         "KitsunebiPlayer", text);
-    if (level >= 4) {
-        pthread_mutex_lock(&lock);
-        snprintf(last_error, sizeof(last_error), "%.760s", text);
-        pthread_mutex_unlock(&lock);
+    pthread_mutex_lock(&lock);
+    if (level >= 4) snprintf(last_error, sizeof(last_error), "%.760s", text);
+    char entry[600];
+    snprintf(entry, sizeof(entry), "%s %.575s\n", level >= 4 ? "Error" : level == 3 ? "Warning" : "Notice", text);
+    size_t add = strlen(entry), used = strlen(recent_log);
+    while (used + add >= sizeof(recent_log)) {
+        char *line = strchr(recent_log, '\n');
+        if (!line) { recent_log[0] = 0; used = 0; break; }
+        memmove(recent_log, line + 1, strlen(line + 1) + 1); used = strlen(recent_log);
     }
+    memcpy(recent_log + used, entry, add + 1);
+    pthread_mutex_unlock(&lock);
 }
 JNIEXPORT void JNICALL Java_com_android_cts_kitsunebihome_PlayerLog_nativeAttach(JNIEnv *env, jclass type, jlong instance) {
     (void) env; (void) type;
@@ -65,11 +80,18 @@ JNIEXPORT void JNICALL Java_com_android_cts_kitsunebihome_PlayerLog_nativeDetach
 }
 JNIEXPORT void JNICALL Java_com_android_cts_kitsunebihome_PlayerLog_nativeClear(JNIEnv *env, jclass type) {
     (void) env; (void) type;
-    pthread_mutex_lock(&lock); last_error[0] = 0; pthread_mutex_unlock(&lock);
+    pthread_mutex_lock(&lock); last_error[0] = 0; recent_log[0] = 0; pthread_mutex_unlock(&lock);
 }
 JNIEXPORT jstring JNICALL Java_com_android_cts_kitsunebihome_PlayerLog_nativeLastError(JNIEnv *env, jclass type) {
     (void) type;
     char value[sizeof(last_error)];
     pthread_mutex_lock(&lock); memcpy(value, last_error, sizeof(value)); pthread_mutex_unlock(&lock);
+    return (*env)->NewStringUTF(env, value);
+}
+
+JNIEXPORT jstring JNICALL Java_com_android_cts_kitsunebihome_PlayerLog_nativeRecentLog(JNIEnv *env, jclass type) {
+    (void) type;
+    char value[sizeof(recent_log)];
+    pthread_mutex_lock(&lock); memcpy(value, recent_log, sizeof(value)); pthread_mutex_unlock(&lock);
     return (*env)->NewStringUTF(env, value);
 }

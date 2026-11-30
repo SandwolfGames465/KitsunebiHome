@@ -13,6 +13,8 @@ final class PlayerLog {
   static void detach(long instance) { if (available) nativeDetach(instance); }
   static void clear() { if (available) nativeClear(); }
   static String lastError() { return available ? nativeLastError() : ""; }
+  static String recent() { return available ? nativeRecentLog() : "Native VLC log capture unavailable"; }
+  private static native String nativeRecentLog();
   private static native void nativeAttach(long instance);
   private static native void nativeDetach(long instance);
   private static native void nativeClear();
