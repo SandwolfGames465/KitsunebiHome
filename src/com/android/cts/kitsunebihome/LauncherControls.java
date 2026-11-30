@@ -117,6 +117,7 @@ final class LauncherControls {
       if (!HostInputs.detected(a).isEmpty()) action(a, body, d, "Video Inputs", new Runnable() { public void run() { HostInputs.show(a); }});
       final Intent aml = NativeSettings.amlogic(a);
       if (aml != null) action(a, body, d, "AmLogic Settings", new Runnable() { public void run() { NativeSettings.launch(a, aml); }});
+      action(a, body, d, "Closed Captions", new Runnable() { public void run() { CaptionSettings.show(a); }});
       action(a, body, d, "Tab Management", new Runnable() { public void run() { TabManagement.show(a); }});
       action(a, body, d, "Live TV Settings", new Runnable() { public void run() { liveSettings(a); }});
       action(a, body, d, "Libraries & Paths", new Runnable() { public void run() { LibrarySettings.show(a); }});
@@ -200,7 +201,7 @@ final class LauncherControls {
 
   private static void liveSettings(final MainActivity a) {
     new AlertDialog.Builder(a).setTitle("Live TV Settings").setItems(new String[]{
-      "Playlist slots (3 M3U8 + XMLTV)", "Refresh playlists and guide", "Favorites", "Open Live TV", "Network buffer...", "Guide channel order...", "Corner clock..."
+      "Playlist slots (3 M3U8 + XMLTV)", "Refresh playlists and guide", "Favorites", "Open Live TV", "Network buffer...", "Guide channel order...", "Corner clock...", "Closed Captions..."
     }, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       if (w == 0) LiveGuide.slotsDialog(a, new Runnable[1]);
       if (w == 1) {
@@ -217,6 +218,7 @@ final class LauncherControls {
       if (w == 4) LivePlaybackSettings.show(a);
       if (w == 5) ChannelOrder.show(a, null);
       if (w == 6) LiveClock.menu(a);
+      if (w == 7) CaptionSettings.show(a);
     }}).setNegativeButton("Cancel", null).show();
   }
 

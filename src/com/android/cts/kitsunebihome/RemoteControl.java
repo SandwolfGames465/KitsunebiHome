@@ -14,7 +14,7 @@ final class RemoteControl {
   static final String PERMISSION = "com.android.cts.kitsunebihome.permission.REMOTE_CONTROL";
   static final String BROADCAST = "com.android.cts.kitsunebihome.action.PLAYER_CONTROL";
   static final String EXTRA = "action";
-  static final String[] ALLOWED = {"channel_up", "channel_down", "info", "play_pause", "rewind", "fast_forward"};
+  static final String[] ALLOWED = {"channel_up", "channel_down", "info", "play_pause", "rewind", "fast_forward", "unblank"};
   private static final String MARKER = "player_control.txt";
 
   /** Process lookups, replaceable in tests. */
@@ -47,6 +47,29 @@ final class RemoteControl {
       if (p[1].equals("0")) return new int[] {pid, 0};
     } catch (NumberFormatException e) {}
     return null;
+  }
+  private static final String BLANK = "player_blank.txt";
+  private static File blankFile(Context c) { return new File(c.getFilesDir(), BLANK); }
+  /** Player side: mark or clear the blank screen state (atomic, same pid rules as the control marker). */
+  static void setBlank(Context c, boolean on) {
+    if (!on) { blankFile(c).delete(); return; }
+    File dst = blankFile(c), tmp = new File(c.getFilesDir(), BLANK + ".tmp");
+    try {
+      FileOutputStream o = new FileOutputStream(tmp);
+      try { o.write(Integer.toString(proc.myPid()).getBytes("UTF-8")); o.getFD().sync(); } finally { o.close(); }
+      if (!tmp.renameTo(dst)) tmp.delete();
+    } catch (IOException e) { tmp.delete(); }
+  }
+  /** Service side: true only while a live player process of this UID owns the blank marker. */
+  static boolean blankActive(Context c) {
+    String t = read(blankFile(c));
+    if (t == null) return false;
+    int pid;
+    try { pid = Integer.parseInt(t.trim()); } catch (NumberFormatException e) { return false; }
+    if (pid <= 0) return false;
+    int[] cm = parseMarker(read(marker(c)));
+    if (cm == null || cm[0] != pid) return false;
+    return playerAvailable(c, "unblank");
   }
   private static File marker(Context c) { return new File(c.getFilesDir(), MARKER); }
   private static String read(File f) {
@@ -84,6 +107,7 @@ final class RemoteControl {
     IntentFilter f = new IntentFilter(BROADCAST);
     if (Build.VERSION.SDK_INT >= 33) c.registerReceiver(r, f, PERMISSION, h, Context.RECEIVER_NOT_EXPORTED);
     else c.registerReceiver(r, f, PERMISSION, h);
+    blankFile(c).delete();
     writeMarker(c, markerText(proc.myPid(), live));
   }
   /** Temp file then rename, so readers never see a partial marker. */
@@ -99,6 +123,6 @@ final class RemoteControl {
   static void unregister(Context c, BroadcastReceiver r) {
     try { c.unregisterReceiver(r); } catch (RuntimeException e) {}
     int[] m = parseMarker(read(marker(c)));
-    if (m != null && m[0] == proc.myPid()) marker(c).delete();
+    if (m != null && m[0] == proc.myPid()) { marker(c).delete(); blankFile(c).delete(); }
   }
 }

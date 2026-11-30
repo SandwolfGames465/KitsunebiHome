@@ -24,6 +24,9 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   LibVLC vlc; MediaPlayer mp; ParcelFileDescriptor pfd;
   FrameLayout root; SurfaceView video; PlayerSurfaces surfaces; PlayerBanner banner;
   LiveClock cornerClock;
+  CaptionController captions; PlayerMenu menu; View blackout; boolean blank, touchSwallow;
+  final RemoteLearning.KeyTail blankTail = new RemoteLearning.KeyTail();
+  int sessionStalls, menuMode; long sigBytes = -1, sigMs; double sigBps = -1;
   String[] uris, titles, subs, numbers; LiveData.Channel[] channels;
   int index, previous = -1, initialOrientation; volatile int generation;
   final FormatLogGate formatLogs = new FormatLogGate();
@@ -340,6 +343,16 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       netOverlay.setOnRetry(new Runnable() { public void run() { if (netMonitor != null) netMonitor.retry(); }});
       netMonitor = new LiveNetworkMonitor(this, h, new LiveNetworkMonitor.Listener() { public void onState(NetworkLossPolicy.Action a) { onNetwork(a); } });
     }
+    captions = new CaptionController(CaptionSettings.store(this));
+    captions.attach(new CaptionController.Port() {
+      MediaPlayer.TrackDescription[] list() {
+        try { return mp == null || destroyed || mp.isReleased() ? null : mp.getSpuTracks(); } catch (RuntimeException e) { return null; }
+      }
+      public int[] ids() { MediaPlayer.TrackDescription[] t = list(); int[] o = new int[t == null ? 0 : t.length]; for (int i = 0; i < o.length; i++) o[i] = t[i].id; return o; }
+      public String[] names() { MediaPlayer.TrackDescription[] t = list(); String[] o = new String[t == null ? 0 : t.length]; for (int i = 0; i < o.length; i++) o[i] = t[i].name; return o; }
+      public int current() { try { return mp == null || mp.isReleased() ? -1 : mp.getSpuTrack(); } catch (RuntimeException e) { return -1; } }
+      public boolean select(int id) { try { return mp != null && !mp.isReleased() && mp.setSpuTrack(id); } catch (RuntimeException e) { return false; } }
+    });
     banner = new PlayerBanner(this, root); root.setOnClickListener(new View.OnClickListener() {
       public void onClick(View v) { if (live) showInfo(); else toggle(); }
     });
@@ -360,12 +373,23 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     try { if (!mp.setAudioDigitalOutputEnabled(false)) pcmNote = "PCM output not confirmed; loudness leveling may be bypassed by passthrough."; }
     catch (RuntimeException e) { pcmNote = "PCM output could not be forced (" + e.getClass().getSimpleName() + "); loudness leveling may be bypassed by passthrough."; }
   }
+  /** Android caption style to libVLC freetype options. Only values the user set; applies from the next player start. */
+  void addCaptionStyle(ArrayList<String> options) {
+    try {
+      android.view.accessibility.CaptioningManager cm = (android.view.accessibility.CaptioningManager) getSystemService(CAPTIONING_SERVICE);
+      if (cm == null) return;
+      android.view.accessibility.CaptioningManager.CaptionStyle st = cm.getUserStyle();
+      options.addAll(CaptionStyleMap.options(cm.getFontScale(), st.hasForegroundColor(), st.foregroundColor,
+          st.hasBackgroundColor(), st.backgroundColor, st.hasEdgeType() && st.hasEdgeColor(), st.edgeType, st.edgeColor));
+    } catch (RuntimeException e) { Log.w(TAG, "Caption style unavailable"); }
+  }
   void initVlc() {
     try {
       ArrayList<String> options = new ArrayList<String>();
       options.add("--network-caching=" + (live ? liveBuffer.cacheMs : 1500)); options.add("--audio-time-stretch");
       if (normalizationSession == null) normalizationSession = AudioNormalization.create(this);
       normalizationSession.addOptions(options);
+      addCaptionStyle(options);
       vlc = new LibVLC(this, options); vlc.setUserAgent("KitsunebiHome", "KitsunebiHome/0.2");
       PlayerLog.attach(vlc.getInstance());
       mp = new MediaPlayer(vlc);
@@ -383,7 +407,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
         if (current != PlayerActivity.this || !active || destroyed) return;
         RemoteControl.handle(i, new RemoteControl.Target() {
           public boolean live() { return live; }
-          public void run(String a) { RemoteActions.run(PlayerActivity.this, a); }
+          public void run(String a) { if ("unblank".equals(a)) unblank(); else RemoteActions.run(PlayerActivity.this, a); }
         });
       }
     };
@@ -451,6 +475,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       try {
         media.setHWDecoderEnabled(!software, false);
         media.addOption(":http-reconnect");
+        if (!captions.enabled()) media.addOption(CaptionController.OFF_MEDIA_OPTION);
         for (Map.Entry<String, String> option : request.options.entrySet())
           if (!live || !option.getKey().equals("network-caching"))
             media.addOption(":" + option.getKey() + (option.getValue().isEmpty() ? "" : "=" + option.getValue()));
@@ -479,6 +504,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   void tune(int target) {
     if (target < 0 || target >= uris.length) return;
     h.removeCallbacks(commitDigits); h.removeCallbacks(leave); backAt = 0; digits = "";
+    unblank(); closeMenu(); captions.reset(); sessionStalls = 0;
     flushView();
     if (target != index) { previous = index; index = target; }
     software = false; userPaused = false; error = false; hasDisplayedFrame = false; countdownStarted = false; terminalReason = ""; failures.reset();
@@ -535,6 +561,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     }
   }
   void handleEvent(MediaPlayer.Event e) {
+    if (e.type == MediaPlayer.Event.Playing || e.type == MediaPlayer.Event.ESAdded || e.type == MediaPlayer.Event.ESDeleted || e.type == MediaPlayer.Event.ESSelected) { captions.apply(); refreshMenu(); }
     if (error || netDown) return;
     switch (e.type) {
       case MediaPlayer.Event.Opening: setStatus("Tuning..." + (software ? " (software decoder)" : ""), false); break;
@@ -542,7 +569,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
         int percent = Math.max(0,Math.min(100,Math.round(e.getBuffering()))); nativePct = percent; bufferingSeen = true; if (percent > 0) nonzeroSeen = true;
         if (live && !userPaused && !holdActive && !netDown && hasDisplayedFrame && liveBuffer.buffering(percent,SystemClock.elapsedRealtime())) {
           bufStore.saveChannel(channels[index].slot, channels[index].id, channels[index].tvgId, liveBuffer.cacheMs, 0);
-          ChannelHealth.noteStall(this, channels[index]);
+          ChannelHealth.noteStall(this, channels[index]); sessionStalls++;
           if (buildUp != null) buildUp.reset(SystemClock.elapsedRealtime());
         }
         if (live) { checkFrame(); percent = acq.update(SystemClock.elapsedRealtime(), holdPercent(SystemClock.elapsedRealtime()), hasDisplayedFrame && !holdActive && !userPaused && mp.isPlaying()); }
@@ -785,9 +812,92 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
         public void onClick(android.content.DialogInterface dialog, int which) { tune(index); }
       }).show();
   }
+  final Runnable menuHide = new Runnable() { public void run() { closeMenu(); } };
+  final Runnable signalTick = new Runnable() { public void run() {
+    if (menu == null || !menu.signalOpen() || destroyed) return;
+    menu.updateSignal(SignalInfo.lines(signalInput())); h.postDelayed(this, 1000);
+  }};
+  void ensureOverlays() {
+    if (menu == null) { menu = new PlayerMenu(this, root); }
+    if (blackout == null) {
+      blackout = new View(this); blackout.setBackgroundColor(0xff000000); blackout.setVisibility(View.GONE);
+      root.addView(blackout, new FrameLayout.LayoutParams(-1, -1));
+    }
+  }
+  boolean menuAvailable() { return live && !error && !destroyed && active && !blank; }
+  void openMenu() {
+    if (!menuAvailable()) return;
+    ensureOverlays(); showTop(0);
+  }
+  void showTop(int sel) {
+    menuMode = 1;
+    String cc = captions.trackCount() == 0 ? CaptionController.NONE : captions.statusText();
+    menu.show(PlayerOk.MENU_LABELS, new String[] {cc, "", ""}, sel);
+    h.removeCallbacks(menuHide); h.postDelayed(menuHide, 8000);
+  }
+  void closeMenu() {
+    menuMode = 0; h.removeCallbacks(menuHide); h.removeCallbacks(signalTick);
+    if (menu != null) menu.hide();
+  }
+  void refreshMenu() { if (menu != null && menu.open() && menuMode == 1 && !menu.signalOpen()) showTop(menu.selected()); }
+  void menuSelect() {
+    int sel = menu.selected();
+    if (menuMode == 2) {
+      if (sel == 0) { if (captions.enabled()) captions.toggle(); } else captions.pick(sel - 1);
+      closeMenu(); return;
+    }
+    if (sel == 0) {
+      if (captions.trackCount() == 0) { showTop(0); return; }
+      if (captions.multiple()) {
+        String[] n = captions.trackNames(); String[] l = new String[n.length + 1]; l[0] = "Off";
+        System.arraycopy(n, 0, l, 1, n.length);
+        menuMode = 2; menu.show(l, new String[l.length], 0); h.removeCallbacks(menuHide); h.postDelayed(menuHide, 8000); return;
+      }
+      captions.toggle(); showTop(0);
+    } else if (sel == 1) {
+      menuMode = 3; h.removeCallbacks(menuHide); sigBytes = -1; sigBps = -1;
+      menu.showSignal(SignalInfo.lines(signalInput())); h.removeCallbacks(signalTick); h.postDelayed(signalTick, 1000);
+    } else blank();
+  }
+  SignalInfo.In signalInput() {
+    SignalInfo.In in = new SignalInfo.In();
+    in.width = videoWidth; in.height = videoHeight; in.audio = streamFormat.audioLabel;
+    IMedia media = null;
+    try {
+      if (mp != null && !mp.isReleased() && !destroyed) {
+        media = mp.getMedia();
+        IMedia.Track[] tracks = media == null ? null : FormatMetadata.freshTracks(media);
+        int vid = mp.getVideoTrack();
+        if (tracks != null && vid >= 0) for (IMedia.Track t : tracks) if (t instanceof IMedia.VideoTrack && t.id == vid) in.videoCodec = t.codec == null ? "" : t.codec;
+      }
+    } catch (RuntimeException e) { } finally { if (media != null) media.release(); }
+    long now = SystemClock.elapsedRealtime(), b = readStat(true);
+    if (sigBytes < 0 || b < 0) { if (b >= 0) { sigBytes = b; sigMs = now; } }
+    else { double r = SignalInfo.rate(sigBytes, sigMs, b, now); if (r >= 0) { sigBps = r; sigBytes = b; sigMs = now; } }
+    in.measuredBps = sigBps; in.learnedStreamBps = streamBps();
+    in.bufferFillPct = bufferingSeen ? nativePct : -1; in.bufferTargetMs = liveBuffer == null ? -1 : liveBuffer.cacheMs;
+    in.stalls = sessionStalls;
+    LiveBufferStore.Entry srv = bufStore == null || channels == null ? null : bufStore.server(channels[index].url);
+    in.serverBps = srv == null ? -1 : srv.speedBps;
+    return in;
+  }
+  /** Black cover above video, subtitles and every OSD. Playback and audio are untouched. */
+  void blank() {
+    if (destroyed || blank) return;
+    closeMenu(); ensureOverlays(); blank = true;
+    blackout.setVisibility(View.VISIBLE); blackout.bringToFront();
+    RemoteControl.setBlank(this, true);
+  }
+  void unblank() {
+    if (!blank) return;
+    blank = false;
+    if (blackout != null) blackout.setVisibility(View.GONE);
+    RemoteControl.setBlank(this, false);
+  }
   void showInfo() {
     if (banner == null) return;
     if (mp != null && !pendingTune) inspectAudioTrack();
+    if (blank && blackout != null) blackout.bringToFront();
     updateBanner(); banner.floatingFormat.setVisibility(View.GONE); banner.view.setVisibility(View.VISIBLE); h.removeCallbacks(hide);
     if (!error) h.postDelayed(hide, 4000);
   }
@@ -814,6 +924,8 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
   @Override public boolean dispatchKeyEvent(KeyEvent event) {
     LastInput.note(this, event);
+    if (blankTail.consume(event)) return true;
+    if (blank) { if (event.getAction() == KeyEvent.ACTION_DOWN) { blankTail.remember(event); unblank(); } return true; }
     if (RemoteActions.dispatch(this,event)) return true;
     return super.dispatchKeyEvent(event);
   }
@@ -822,6 +934,15 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
         || key == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || key == KeyEvent.KEYCODE_MEDIA_PLAY)) {
       if (event.getRepeatCount() == 0) netMonitor.retry();
       return true;
+    }
+    if (menu != null && menu.open() && live) {
+      if (menu.signalOpen()) { if (event.getRepeatCount() == 0) closeMenu(); return true; }
+      if (key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN) {
+        if (menuMode != 3) { menu.move(key == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1); h.removeCallbacks(menuHide); h.postDelayed(menuHide, 8000); }
+        return true;
+      }
+      if (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT) return true;
+      if (!PlayerOk.isOk(key) && key != KeyEvent.KEYCODE_BUTTON_B && key != KeyEvent.KEYCODE_CAPTIONS) closeMenu();
     }
     if (live && key >= KeyEvent.KEYCODE_0 && key <= KeyEvent.KEYCODE_9) {
       if (event.getRepeatCount() == 0) digit(key - KeyEvent.KEYCODE_0); return true;
@@ -833,11 +954,20 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       case KeyEvent.KEYCODE_BUTTON_START: if (event.getRepeatCount() == 0) RemoteActions.run(this,"options"); return true;
       case KeyEvent.KEYCODE_INFO:
         if (event.getRepeatCount() == 1) showDiagnostics(); else if (event.getRepeatCount() == 0) showInfo(); return true;
-      case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_BUTTON_A:
+      case KeyEvent.KEYCODE_CAPTIONS:
+        if (captions.toggleKey(true, event.getRepeatCount())) {
+          Toast.makeText(this, captions.enabled() ? "Captions On" : "Captions Off", Toast.LENGTH_SHORT).show(); refreshMenu();
+        } return true;
+      case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER: case KeyEvent.KEYCODE_BUTTON_A:
         if (event.getRepeatCount() == 0) {
-          if (live && !digits.isEmpty()) { h.removeCallbacks(commitDigits); commitDigits.run(); }
-          else if (PlayerRetry.routes(key, event.getRepeatCount(), live, error)) { retryFailed(); }
-          else if (live) showInfo(); else toggle();
+          int r = PlayerOk.route(PlayerRetry.routes(key, 0, live, error), live, !digits.isEmpty(),
+              banner.view.getVisibility() == View.VISIBLE, menu != null && menu.open(), 0);
+          if (r == PlayerOk.COMMIT) { h.removeCallbacks(commitDigits); commitDigits.run(); }
+          else if (r == PlayerOk.RETRY) retryFailed();
+          else if (r == PlayerOk.SELECT) { blankTail.remember(event); menuSelect(); }
+          else if (r == PlayerOk.MENU) openMenu();
+          else if (r == PlayerOk.INFO) showInfo();
+          else if (r == PlayerOk.TOGGLE) toggle();
         } return true;
       case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: if (event.getRepeatCount() == 0) toggle(); return true;
       case KeyEvent.KEYCODE_MEDIA_PLAY: if (event.getRepeatCount() != 0) return true; if (error) { retryFailed(); } else if (mp != null) { { userPaused = false; if (ready) mp.play(); showInfo(); }} return true;
@@ -891,7 +1021,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     super.onUserLeaveHint();
   }
   @Override protected void onStop() {
-    unregisterControl();
+    unregisterControl(); unblank(); closeMenu();
     if (current == this && !isChangingConfigurations()) { hardExit(); return; }
     if (netMonitor != null) netMonitor.dispose();
     active = false; h.removeCallbacksAndMessages(null); hideFormat.run(); digits = ""; backAt = 0;
@@ -900,7 +1030,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     super.onStop();
   }
   @Override protected void onDestroy() {
-    unregisterControl();
+    unregisterControl(); unblank();
     if (current == this) { hardExit(); }
     if (cornerClock != null) cornerClock.detach();
     destroyed = true; active = false; generation++; h.removeCallbacksAndMessages(null);
@@ -912,7 +1042,11 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     LastInput.note(this, e); return super.dispatchGenericMotionEvent(e);
   }
   @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
-    LastInput.note(this, e); return super.dispatchTouchEvent(e);
+    LastInput.note(this, e);
+    int ta = e.getActionMasked();
+    if (touchSwallow) { if (ta == android.view.MotionEvent.ACTION_UP || ta == android.view.MotionEvent.ACTION_CANCEL) touchSwallow = false; return true; }
+    if (blank) { if (ta == android.view.MotionEvent.ACTION_DOWN) { unblank(); touchSwallow = true; } return true; }
+    return super.dispatchTouchEvent(e);
   }
 
 }

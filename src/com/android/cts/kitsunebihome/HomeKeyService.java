@@ -39,6 +39,12 @@ public class HomeKeyService extends AccessibilityService {
   @Override protected boolean onKeyEvent(KeyEvent e) {
     LastInput.note(this, e);
     if (learnedTail.consume(e)) return true;
+    // Blank Screen: any key only restores the picture; it never also runs its mapped action.
+    if (e.getAction() == KeyEvent.ACTION_DOWN && RemoteControl.blankActive(this)) {
+      learnedTail.remember(e);
+      try { RemoteControl.send(this, "unblank"); } catch (RuntimeException t) {}
+      return true;
+    }
     if (RemoteLearning.active()) {
       if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
         learnedTail.remember(e);
