@@ -48,6 +48,15 @@ public class RebootRuntimeTest {
   shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(32));
  }
  void advance(long ms){wall+=ms;elapsed+=ms;service.tick.run();}
+ @Test public void installReservationPreventsCountdownAndLateDispatchStaysBusy(){
+  UpdateRebootBarrier barrier=UpdateRebootBarrier.forContext(app);
+  String token=barrier.reserveInstall("adb","org.example.app",2);assertNotNull(token);
+  start(RebootAccess.SYSTEM);assertFalse(service.running);assertNull(service.dialog);assertEquals(0,systemCalls);
+  assertTrue(barrier.finishInstall(token));
+  start(RebootAccess.SYSTEM);assertTrue(service.valid());
+  assertNull(barrier.reserveInstall("app","org.example.app",2));advance(60000);
+  assertTrue(barrier.read().busy());assertNull(barrier.reserveInstall("app","org.example.app",2));
+ }
  @Test public void fullSixtySecondVisibleCountdownAndFakeSystemOnly(){
   start(RebootAccess.SYSTEM);assertTrue(RebootSchedule.status+" /running="+service.running+" ending="+service.ending,service.valid());assertEquals("Rebooting in 60s",service.label.getText().toString());
   assertTrue(service.wake.isHeld());assertEquals(0,systemCalls);advance(59000);assertEquals("Rebooting in 1s",service.label.getText().toString());assertEquals(0,systemCalls);
@@ -90,9 +99,11 @@ public class RebootRuntimeTest {
   service.onStartCommand(null,0,4);assertFalse(service.running);assertEquals(0,systemCalls);
  }
  @Test public void failedRootProbeAndFreshRootAtZeroUseNoActualCommand()throws Exception{
+  RebootAccess.shell=new RebootAccess.Shell(){public boolean run(boolean reboot){return false;}};
+  start(RebootAccess.ROOT);worker();assertTrue(service.ending);assertNull(service.wake);assertEquals(0,rootCommands);
+  service.onDestroy();RebootAccess.shell=new RebootAccess.Shell(){public boolean run(boolean reboot){if(reboot)throw new AssertionError();return true;}};
   start(RebootAccess.ROOT);worker();assertTrue(RebootSchedule.status+" /running="+service.running+" ending="+service.ending,service.valid());advance(60000);worker();assertEquals(1,rootChecks);assertEquals(1,rootCommands);assertTrue(service.ending);
-  service.onDestroy();RebootAccess.shell=new RebootAccess.Shell(){public boolean run(boolean reboot){return false;}};
-  start(RebootAccess.ROOT);worker();assertTrue(service.ending);assertNull(service.wake);assertEquals(1,rootCommands);
+  service.onDestroy();start(RebootAccess.ROOT);assertFalse(service.running);assertEquals(1,rootCommands);
  }
  @Test public void rootLosesPrivilegeOrGuardDuringFinalVerification()throws Exception{
   RebootAccess.operations=new RebootAccess.Operations(){public boolean system(Context c){throw new AssertionError();}public boolean root(boolean reboot){

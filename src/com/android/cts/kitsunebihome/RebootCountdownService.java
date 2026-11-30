@@ -14,6 +14,8 @@ public final class RebootCountdownService extends Service {
   int backend,seconds=-1;
   long deadline,wallBase,elapsedBase;
   String revision,zone;
+  UpdateRebootBarrier barrier;
+  String reservation;
   OsdDialog dialog;
   TextView label;
   PowerManager.WakeLock wake;
@@ -25,6 +27,9 @@ public final class RebootCountdownService extends Service {
   @Override public int onStartCommand(Intent i,int flags,int startId){
     if(running)return START_NOT_STICKY;
     if(i==null||!RebootSchedule.claim(this,i.getStringExtra("occurrence"),clock.wall())){stopSelf();return START_NOT_STICKY;}
+    barrier=UpdateRebootBarrier.forContext(this);
+    reservation=barrier.reserveCountdown();
+    if(reservation==null){RebootSchedule.status="Reboot deferred: update or recovery in progress";stopSelf();return START_NOT_STICKY;}
     running=true;
     revision=RebootSchedule.prefs(this).getString(RebootSchedule.REVISION,"");
     zone=java.util.TimeZone.getDefault().getID();
@@ -51,7 +56,7 @@ public final class RebootCountdownService extends Service {
     return START_NOT_STICKY;
   }
   boolean baseValid(){
-    return running&&!ending&&!canceling&&RebootSchedule.prefs(this).getBoolean(RebootSchedule.ENABLED,false)
+    return running&&!ending&&!canceling&&barrier!=null&&barrier.ownsCountdown(reservation)&&RebootSchedule.prefs(this).getBoolean(RebootSchedule.ENABLED,false)
       &&revision.equals(RebootSchedule.prefs(this).getString(RebootSchedule.REVISION,""))
       &&zone.equals(java.util.TimeZone.getDefault().getID())&&RebootSchedule.exact(this)
       &&!GlobalOsd.locked(this)&&OsdWindow.available(this);
@@ -122,6 +127,9 @@ public final class RebootCountdownService extends Service {
   final Runnable expired=new Runnable(){public void run(){finish("Reboot request timed out; occurrence skipped");}};
   void finish(String state){
     if(ending)return;ending=true;running=false;RebootSchedule.status=state;
+    // Once a backend may have dispatched, client timeout/destruction is not proof it stopped.
+    // Keep the reservation busy for explicit recovery, never race a late reboot with an install.
+    if(!executing&&barrier!=null&&reservation!=null){barrier.cancelCountdown(reservation);reservation=null;}
     handler.removeCallbacksAndMessages(null);AdbLoopback.cancel(this);
     if(dialog!=null){OsdDialog old=dialog;dialog=null;old.dismiss();}
     if(changes!=null){try{unregisterReceiver(changes);}catch(RuntimeException ignored){}changes=null;}
