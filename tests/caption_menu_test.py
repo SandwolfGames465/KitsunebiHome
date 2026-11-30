@@ -14,6 +14,9 @@ public class T { static int n; static void ok(boolean b, String m) { n++; if (!b
   ok(!c.enabled(), "default off"); ok(c.trackCount() == 0, "no tracks");
   tr[0] = new CaptionController.Track[]{new CaptionController.Track(5, "")}; c.apply(); ok(cur[0] == -1, "off keeps no track");
   c.toggle(); ok(on[0], "toggled on"); c.apply(); ok(cur[0] == 5, "selects single track");
+  String steady = c.diagnostics(); for (int i=0;i<100;i++) c.apply(); ok(steady.equals(c.diagnostics()), "same native selected id never reselects on polls/events");
+  cur[0] = -1; c.apply(); ok(cur[0] == 5 && !steady.equals(c.diagnostics()), "reattach native deselection reapplies without stale suppression");
+  c.reset(); cur[0] = -1; c.apply(); ok(cur[0] == 5, "new media identical id reapplies");
   tr[0] = new CaptionController.Track[]{new CaptionController.Track(5, "English"), new CaptionController.Track(9, "English")}; ok(c.multiple(), "multiple");
   String[] sh = c.beginPick(); ok(sh.length == 2 && sh[0].equals("English"), "picker snapshot");
   tr[0] = new CaptionController.Track[]{new CaptionController.Track(9, "English"), new CaptionController.Track(5, "English")};

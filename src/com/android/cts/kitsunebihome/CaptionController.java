@@ -19,6 +19,10 @@ final class CaptionController {
   static final String NONE = "No captions available";
   private final Store store; private Port port;
   private int pickedId = -1; private int generation;
+  private long selectCalls;
+  private int lastRequested = -1;
+  String diagnostics() { return "SPU enabled=" + enabled() + ", generation=" + generation + ", select calls=" + selectCalls + ", last requested=" + lastRequested; }
+  private void select(int id) { selectCalls++; lastRequested = id; port.select(id); }
   private Track[] shown = new Track[0];
   CaptionController(Store s) { store = s; }
   void attach(Port p) { port = p; }
@@ -40,12 +44,12 @@ final class CaptionController {
   void apply() {
     if (port == null) return;
     int cur = port.current();
-    if (!enabled()) { if (cur >= 0) port.select(-1); return; }
+    if (!enabled()) { if (cur >= 0) select(-1); return; }
     Track[] s = snapshot();
     if (s.length == 0) return;
     Track want = find(s, pickedId);
     if (want == null) { pickedId = -1; want = s[0]; }
-    if (want.id != cur) port.select(want.id);
+    if (want.id != cur) select(want.id);
   }
   /** Returns true when the press toggled. Only the first DOWN counts, never repeats. */
   boolean toggleKey(boolean down, int repeat) {

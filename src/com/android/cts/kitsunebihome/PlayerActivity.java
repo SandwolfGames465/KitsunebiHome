@@ -811,7 +811,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
           IMedia.Stats stats = media.getStats();
           if (stats != null) {
             text.append("\nRead ").append(stats.readBytes).append(" bytes, video decoded ").append(stats.decodedVideo)
-                .append(", displayed ").append(stats.displayedPictures).append(", audio decoded ").append(stats.decodedAudio);
+                .append(", displayed ").append(stats.displayedPictures).append(", lost ").append(stats.lostPictures).append(", audio decoded ").append(stats.decodedAudio);
           }
         }
       } catch (RuntimeException e) { text.append("\nTrack statistics unavailable"); }
@@ -820,6 +820,8 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (!playlistWarning.isEmpty()) text.append("\n").append(playlistWarning);
     if (!terminalReason.isEmpty()) text.append("\nFailure. ").append(terminalReason);
     if (!lastFailure.isEmpty()) text.append("\nFirst attempt failed. ").append(lastFailure);
+    if (captions != null) text.append("\n").append(captions.diagnostics());
+    if (surfaces != null) text.append("\nSubtitle surface ").append(surfaces.subtitles.getHolder().getSurfaceFrame().width()).append('x').append(surfaces.subtitles.getHolder().getSurfaceFrame().height());
     String recent = vlc == null ? "" : PlayerLog.recent().trim();
     if (!recent.isEmpty()) text.append("\n").append(recent);
     return text.toString();
