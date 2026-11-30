@@ -85,11 +85,14 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     }
     checkFrame();
     if (!hasDisplayedFrame) return;
-    if (buildUp == null) { buildUp = new LiveBufferBuildUp(videoFps(), initialCache(), liveBuffer.cacheMs); }
+    if (buildUp == null) { buildUp = new LiveBufferBuildUp(videoFps(), initialCache(), liveBuffer.cacheMs); buildUp.setStreamBytesPerSec(streamBps()); }
     long bytes = readStat(true);
     if (playBytes0 < 0 && bytes >= 0) { playBytes0 = bytes; playTime0 = mp.getTime(); }
     float want = buildUp.tick(now, mp.getTime(), mp.getRate(), Math.max(0, bytes), mp.isPlaying() && !userPaused);
     if (want != lastRate) { try { mp.setRate(want); lastRate = want; } catch (RuntimeException e) { } }
+    if (buildUp.estDelayMs > 0 && liveBuffer.learnedFromBuildUp(initialCache(), buildUp.estDelayMs) > 0 && liveBuffer.bumped && now - lastSave >= 30000) {
+      bufStore.saveChannel(channels[index].slot, channels[index].id, channels[index].tvgId, liveBuffer.cacheMs, 0);
+    }
     if (now - lastSave >= 30000 && playBytes0 >= 0 && bytes > playBytes0 && mp.getTime() - playTime0 > 10000) {
       lastSave = now;
       bufStore.saveChannel(channels[index].slot, channels[index].id, channels[index].tvgId, liveBuffer.bumped ? liveBuffer.cacheMs : 0,
@@ -411,7 +414,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
         int percent = Math.max(0,Math.min(100,Math.round(e.getBuffering())));
         if (live && !userPaused && !holdActive && !netDown && hasDisplayedFrame && liveBuffer.buffering(percent,SystemClock.elapsedRealtime())) {
           bufStore.saveChannel(channels[index].slot, channels[index].id, channels[index].tvgId, liveBuffer.cacheMs, 0);
-          buildUp = new LiveBufferBuildUp(videoFps(), initialCache(), liveBuffer.cacheMs);
+          if (buildUp != null) buildUp.reset(SystemClock.elapsedRealtime());
         }
         if (live) { checkFrame(); percent = acq.update(SystemClock.elapsedRealtime(), percent, hasDisplayedFrame && !holdActive && !userPaused && mp.isPlaying()); }
         setStatus(PlayerRetry.bufferingText(live, percent, liveBuffer == null ? 0 : liveBuffer.cacheMs, software), false);
