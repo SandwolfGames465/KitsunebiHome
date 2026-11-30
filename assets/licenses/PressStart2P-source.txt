@@ -1,0 +1,7 @@
+Live TV corner clock uses the unmodified Press Start 2P Regular font by
+CodeMan38 / The Press Start 2P Project Authors, distributed under SIL OFL 1.1.
+Full copyright and license accompany it in PressStart2P-OFL.txt.
+Font history accompanies it in PressStart2P-FONTLOG.txt.
+Source downloaded 2026-11-29
+https://github.com/google/fonts/tree/main/ofl/pressstart2p
+https://github.com/google/fonts/blob/main/ofl/pressstart2p/PressStart2P-Regular.ttf

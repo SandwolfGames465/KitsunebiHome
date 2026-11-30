@@ -21,6 +21,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   final Handler h = new Handler(Looper.getMainLooper());
   LibVLC vlc; MediaPlayer mp; ParcelFileDescriptor pfd;
   FrameLayout root; SurfaceView video; PlayerBanner banner;
+  LiveClock cornerClock;
   String[] uris, titles, subs, numbers; LiveData.Channel[] channels;
   int index, previous = -1, generation, initialOrientation;
   boolean live, active, destroyed, ready, pendingTune = true, software, userPaused, fixedTV, retrying, error;
@@ -111,6 +112,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     liveBuffer = new LiveBufferPolicy(LivePlaybackSettings.cache(this));
     root = new FrameLayout(this); root.setBackgroundColor(0xff000000); root.setFitsSystemWindows(true);
     video = new SurfaceView(this); root.addView(video, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+    if (live) cornerClock = new LiveClock(this, root);
     banner = new PlayerBanner(this, root); root.setOnClickListener(new View.OnClickListener() {
       public void onClick(View v) { if (live) showInfo(); else toggle(); }
     });
@@ -132,6 +134,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
 
   @Override protected void onStart() {
     super.onStart(); active = true;
+    if (cornerClock != null) cornerClock.refresh();
     if (mp == null) return;
     attachOutput(); inspectVideoTrack(); h.removeCallbacks(tick); h.post(tick);
   }
@@ -543,6 +546,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     super.onStop();
   }
   @Override protected void onDestroy() {
+    if (cornerClock != null) cornerClock.detach();
     destroyed = true; active = false; generation++; h.removeCallbacksAndMessages(null);
     if (current == this) current = null;
     if (mp != null) { mp.setEventListener(null); mp.stop(); mp.getVLCVout().removeCallback(this); mp.getVLCVout().detachViews(); mp.release(); }

@@ -126,7 +126,6 @@ final class LauncherControls {
       PlayerActivity player = RemoteActions.player();
       if (player != null) player.updateBanner();
     }});
-    action(a, body, d, "Corner clock", new Runnable() { public void run() { LauncherClock.menu(a); }});
     action(a, body, d, "Launcher wallpaper", new Runnable() { public void run() { a.wallpaper.menu(); }});
     toggle(a, body, "Force app wallpaper", "wallForce", new Runnable() { public void run() { a.wallpaper.refresh(false); }});
     toggle(a, body, "Recents row on Home", "showRecents", new Runnable() { public void run() { a.select(a.cur); }});
@@ -201,7 +200,7 @@ final class LauncherControls {
 
   private static void liveSettings(final MainActivity a) {
     new AlertDialog.Builder(a).setTitle("Live TV Settings").setItems(new String[]{
-      "Playlist slots (3 M3U8 + XMLTV)", "Refresh playlists and guide", "Favorites", "Open Live TV", "Network buffer...", "Guide channel order..."
+      "Playlist slots (3 M3U8 + XMLTV)", "Refresh playlists and guide", "Favorites", "Open Live TV", "Network buffer...", "Guide channel order...", "Corner clock..."
     }, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       if (w == 0) LiveGuide.slotsDialog(a, new Runnable[1]);
       if (w == 1) {
@@ -216,6 +215,7 @@ final class LauncherControls {
       if (w == 3) a.select("livetv");
       if (w == 4) LivePlaybackSettings.show(a);
       if (w == 5) ChannelOrder.show(a, null);
+      if (w == 6) LiveClock.menu(a);
     }}).setNegativeButton("Cancel", null).show();
   }
 

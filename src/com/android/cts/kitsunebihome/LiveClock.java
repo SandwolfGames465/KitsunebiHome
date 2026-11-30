@@ -1,32 +1,45 @@
 package com.android.cts.kitsunebihome;
 
+import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.DialogInterface;
+import android.graphics.Typeface;
 import android.os.Build;
 import android.view.*;
 import android.widget.*;
 
-/** Launcher-only clock, above wallpaper/content and outside bars and the active dock. */
-final class LauncherClock implements ViewTreeObserver.OnGlobalLayoutListener {
+/** Noninteractive broadcast-style clock, attached only to the Live TV video root. */
+final class LiveClock implements ViewTreeObserver.OnGlobalLayoutListener {
   static final String[] LABELS = {"Off", "Top left", "Top right", "Bottom left", "Bottom right"};
-  final MainActivity a;
+  static final String PREF = "liveCornerClock";
+  final Activity a;
   final FrameLayout host;
   final TextClock clock;
-  final int[] origin = new int[2], point = new int[2];
   int corner;
-  LauncherClock(MainActivity activity, FrameLayout stage) {
+  LiveClock(Activity activity, FrameLayout stage) {
     a = activity; host = stage;
-    clock = new TextClock(a); clock.setTextSize(14); clock.setTextColor(0xffeeeeee);
-    a.shadow(clock); clock.setSingleLine(true); clock.setPadding(a.dp(2), a.dp(1), a.dp(2), a.dp(1));
+    clock = new TextClock(a);
+    clock.setTypeface(Typeface.createFromAsset(a.getAssets(), "fonts/PressStart2P-Regular.ttf"));
+    clock.setTextSize(16); clock.setTextColor(0xe6ffffff);
+    clock.setShadowLayer(1f, 1f, 1f, 0xe6000000);
+    clock.setFormat12Hour("H:mm"); clock.setFormat24Hour("H:mm");
+    clock.setSingleLine(true); clock.setIncludeFontPadding(false);
+    clock.setPadding(dp(2), dp(2), dp(2), dp(2));
     clock.setFocusable(false); clock.setClickable(false); clock.setLongClickable(false);
-    // TextClock handles locale, 12/24-hour preference, minute/time/timezone changes.
+    // TextClock handles minute/time/timezone changes and stops ticking when hidden.
     host.addView(clock, new FrameLayout.LayoutParams(-2, -2));
     host.getViewTreeObserver().addOnGlobalLayoutListener(this);
     refresh();
   }
+  int dp(int n) { return Math.round(n * a.getResources().getDisplayMetrics().density); }
   static int valid(int value) { return value >= 0 && value < LABELS.length ? value : 0; }
+  static int corner(Context c) {
+    // Deliberately do not inherit the old, incorrectly placed launcher preference.
+    return valid(c.getSharedPreferences("k", 0).getInt(PREF, 0));
+  }
   void refresh() {
-    corner = valid(a.sp.getInt("cornerClock", 0));
+    corner = corner(a);
     clock.setVisibility(corner == 0 ? View.GONE : View.VISIBLE);
     place();
   }
@@ -36,16 +49,13 @@ final class LauncherClock implements ViewTreeObserver.OnGlobalLayoutListener {
   }
   @Override public void onGlobalLayout() { place(); }
   void place() {
-    if (corner == 0 || host.getHeight() <= 0) return;
-    int left = a.root.getPaddingLeft(), top = a.root.getPaddingTop();
-    int right = a.root.getPaddingRight(), bottom = a.root.getPaddingBottom();
+    if (corner == 0 || host.getHeight() <= 0 || host.getWidth() <= 0) return;
+    int left = 0, top = 0, right = 0, bottom = 0;
     if (Build.VERSION.SDK_INT >= 23) {
       WindowInsets insets = host.getRootWindowInsets();
       if (insets != null) {
-        left = Math.max(left, insets.getSystemWindowInsetLeft());
-        top = Math.max(top, insets.getSystemWindowInsetTop());
-        right = Math.max(right, insets.getSystemWindowInsetRight());
-        bottom = Math.max(bottom, insets.getSystemWindowInsetBottom());
+        left = insets.getSystemWindowInsetLeft(); top = insets.getSystemWindowInsetTop();
+        right = insets.getSystemWindowInsetRight(); bottom = insets.getSystemWindowInsetBottom();
         if (Build.VERSION.SDK_INT >= 28 && insets.getDisplayCutout() != null) {
           DisplayCutout cutout = insets.getDisplayCutout();
           left = Math.max(left, cutout.getSafeInsetLeft()); top = Math.max(top, cutout.getSafeInsetTop());
@@ -53,32 +63,24 @@ final class LauncherClock implements ViewTreeObserver.OnGlobalLayoutListener {
         }
       }
     }
-    host.getLocationInWindow(origin);
-    if (corner >= 3) {
-      bottom = avoid(a.dockAvoidance, bottom);
-      bottom = avoid(a.hint, bottom);
-    }
-    int gap = a.dp(8);
+    // Modest broadcast safe area, also protects against TV overscan.
+    int xgap = Math.max(dp(16), Math.round(host.getWidth() * .035f));
+    int ygap = Math.max(dp(12), Math.round(host.getHeight() * .035f));
+    left += xgap; right += xgap; top += ygap; bottom += ygap;
     int gravity = (corner <= 2 ? Gravity.TOP : Gravity.BOTTOM)
         | (corner == 1 || corner == 3 ? Gravity.LEFT : Gravity.RIGHT);
     FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) clock.getLayoutParams();
-    left += gap; top += gap; right += gap; bottom += gap;
     if (p.gravity == gravity && p.leftMargin == left && p.topMargin == top
         && p.rightMargin == right && p.bottomMargin == bottom) return;
     p.gravity = gravity; p.leftMargin = left; p.topMargin = top; p.rightMargin = right; p.bottomMargin = bottom;
     clock.setLayoutParams(p);
   }
-  int avoid(View obstacle, int bottom) {
-    if (obstacle == null || !obstacle.isShown() || obstacle.getHeight() <= 0 || !obstacle.isAttachedToWindow()) return bottom;
-    obstacle.getLocationInWindow(point);
-    return Math.max(bottom, host.getHeight() - (point[1] - origin[1]));
-  }
-  static void menu(final MainActivity a) {
-    int selected = valid(a.sp.getInt("cornerClock", 0));
-    new AlertDialog.Builder(a).setTitle("Corner clock").setSingleChoiceItems(LABELS, selected,
+  static void menu(final Activity a) {
+    new AlertDialog.Builder(a).setTitle("Live TV corner clock").setSingleChoiceItems(LABELS, corner(a),
       new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int which) {
-        a.sp.edit().putInt("cornerClock", which).apply();
-        if (a.cornerClock != null) a.cornerClock.refresh();
+        a.getSharedPreferences("k", 0).edit().putInt(PREF, valid(which)).apply();
+        PlayerActivity player = PlayerActivity.current;
+        if (player != null && player.cornerClock != null) player.cornerClock.refresh();
         d.dismiss();
       }}).setNegativeButton("Cancel", null).show();
   }
