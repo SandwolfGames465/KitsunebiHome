@@ -1308,7 +1308,7 @@ public class MainActivity extends Activity {
     if (pager != null) pager.abort(); if (page != null) page.destroy(this); unregisterRemoved(); super.onDestroy(); }
   @Override protected void onResume() { super.onResume(); CarrierReapply.attach(this, this); if (Accent.refresh(this)) accentChanged(); if(statusIp!=null)statusIp.start(); reloadFromPrefs(); SecureSettingsAccess.ensure(this); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); ChannelHealthJob.kick(this); ChannelHealthJob.watchNetwork(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
   @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {
-    LastInput.note(this, e); return super.dispatchGenericMotionEvent(e);
+    LastInput.note(this, e); if (HomeKeyService.localJoystick(e)) return true; return super.dispatchGenericMotionEvent(e);
   }
   @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
     LastInput.note(this, e); if (iconDrag != null && iconDrag.touch(e)) return true; return super.dispatchTouchEvent(e);

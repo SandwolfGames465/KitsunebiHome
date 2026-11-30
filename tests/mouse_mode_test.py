@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory(prefix='real-home-recycler-') as tmp:
         if revision:
             q.write_bytes(subprocess.check_output(['git','show',revision+':'+str(src.relative_to(repo))],cwd=repo))
         else: shutil.copy(src,q)
-    shutil.copy(fixture/'MouseModeRobolectricTest.java',pkg);shutil.copy(fixture/'MouseModeApi31Test.java',pkg)
+    for test in fixture.glob('MouseMode*Test.java'): shutil.copy(test,pkg)
     for f in (repo/'out/gen').rglob('R.java'):
         q=dst/f.relative_to(repo/'out/gen');q.parent.mkdir(parents=True,exist_ok=True);shutil.copy(f,q)
     def dep(i,p):

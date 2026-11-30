@@ -48,6 +48,15 @@ final class RemoteButtonsMenu extends android.content.ContextWrapper {
     TextView intro = txt("Pick an action, learn its key, then enable it. Menu means item options (hold / Start); gear 83 means OSD. Input/star, Free TV and app shortcuts stay unmapped until you choose. Use the accessibility service for system keys and mouse mode. Fire TV can reserve app shortcut keys; only keys Android delivers can be learned or remapped.", 15, 0xffdddddd);
     intro.setPadding(0, dp(6), 0, dp(8)); list.addView(intro);
     boolean svc = HomeKeyService.enabled(this);
+    final android.content.SharedPreferences cursorPrefs = getSharedPreferences("k", android.content.Context.MODE_MULTI_PROCESS);
+    final boolean xboxCursor = cursorPrefs.getBoolean("xboxCursor", false);
+    list.addView(txt("Touch cursor: Center or A taps. Hold still for a touch long-press; hold and move for touch drag. Android 8+ follows live. Android 7 replays the drag when released. Android 5/6 cannot inject accessibility gestures.",14,0xffbbbbbb));
+    list.addView(btn("Xbox right-stick cursor: " + (xboxCursor ? "ON" : "OFF"), new View.OnClickListener() { public void onClick(View v) {
+      cursorPrefs.edit().putBoolean("xboxCursor", !xboxCursor).apply(); render();
+    }}));
+    list.addView(txt(android.os.Build.VERSION.SDK_INT >= 34 ?
+      "Android 14+ global capture outside games, with this service enabled. Microsoft Xbox controllers only. While active Android diverts ALL joystick axes, including left stick and other pads; no per-axis pass-through exists. Games and unknown foreground apps release capture. Apps/Games overrides also apply." :
+      "Global joystick input is unavailable before Android 14. With the service enabled, right-stick cursor works only while Kitsunebi itself has focus (Android 7+). Other apps keep their joystick input.",14,0xffbbbbbb));
     list.addView(txt("Service: " + (svc ? "ON" : "OFF"), 16, svc ? 0xff66dd66 : 0xffff8866));
     if (!svc) list.addView(txt("Limited learning without the accessibility service. Enable it for full remote-button learning.", 15, 0xffff8866));
     if (!svc) list.addView(btn("Open Accessibility settings", new View.OnClickListener() { public void onClick(View v) {

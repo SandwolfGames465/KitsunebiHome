@@ -14,7 +14,7 @@ import android.view.accessibility.AccessibilityEvent;
 import android.widget.Toast;
 
 /** Mouse cursor design after austinauyeung/C9 (Apache License 2.0, Copyright 2025 Austin Au-Yeung); only the ideas (accessibility overlay, dispatchGesture, edge scroll) are used, no source copied.
- * Optional key service: remappable remote buttons (Home, Mouse mode, Settings, Guide). Watches key events only, reads no screen content. */
+ * Optional key service: remappable remote buttons (Home, Mouse mode, Settings, Guide). Watches keys and foreground package changes, reads no screen content. */
 public class HomeKeyService extends AccessibilityService {
   final RemoteLearning.KeyTail learnedTail = new RemoteLearning.KeyTail();
   WindowManager wm; View cursor; WindowManager.LayoutParams clp;
@@ -25,15 +25,22 @@ public class HomeKeyService extends AccessibilityService {
   static final int TOGGLE = 0, DIR = 1, OK = 2;
   final java.util.ArrayList<Owned> owned = new java.util.ArrayList<Owned>();
   boolean ticking, busy; long lastTick, edgeSince, backoffUntil, lastBlankCheck; int flightGen, fails;
+  final CursorPress touch = new CursorPress(this);
+  CursorJoystick joystick; Owned pressOwner;
   Runnable flightTimeout; android.hardware.display.DisplayManager.DisplayListener displayListener;
 
   static volatile boolean connected;
   static volatile HomeKeyService instance;
-  @Override protected void onServiceConnected() { super.onServiceConnected(); connected = true; instance = this; CarrierReapply.attach(this, this); owned.clear(); OsdWindow.register(this); AdbLoopback.automatic(this); }
-  @Override public void onAccessibilityEvent(AccessibilityEvent e) {}
+  @Override protected void onServiceConnected() { super.onServiceConnected(); connected = true; instance = this; CarrierReapply.attach(this, this); owned.clear(); joystick = new CursorJoystick(this); joystick.attach(); OsdWindow.register(this); AdbLoopback.automatic(this); }
+  @Override public void onAccessibilityEvent(AccessibilityEvent e) { if (joystick != null) joystick.event(e); }
+  @Override public void onMotionEvent(MotionEvent e) { if (Build.VERSION.SDK_INT >= 34 && joystick != null) joystick.motion(e, false); }
+  static boolean localJoystick(MotionEvent e) {
+    HomeKeyService s = instance;
+    return s != null && s.joystick != null && s.joystick.motion(e, true);
+  }
   @Override public void onInterrupt() { suspendMouse(); }
-  @Override public boolean onUnbind(Intent i) { CarrierReapply.detach(this); connected = false; instance = null; OsdWindow.unregister(this); GlobalOsd.dismiss(); OsdDialog.dismissAll(); exitMouse(); owned.clear(); return super.onUnbind(i); }
-  @Override public void onDestroy() { CarrierReapply.detach(this); connected = false; instance = null; OsdWindow.unregister(this); GlobalOsd.dismiss(); OsdDialog.dismissAll(); exitMouse(); owned.clear(); super.onDestroy(); }
+  @Override public boolean onUnbind(Intent i) { CarrierReapply.detach(this); if (joystick != null) joystick.detach(); connected = false; instance = null; OsdWindow.unregister(this); GlobalOsd.dismiss(); OsdDialog.dismissAll(); exitMouse(); owned.clear(); return super.onUnbind(i); }
+  @Override public void onDestroy() { CarrierReapply.detach(this); if (joystick != null) joystick.detach(); connected = false; instance = null; OsdWindow.unregister(this); GlobalOsd.dismiss(); OsdDialog.dismissAll(); exitMouse(); owned.clear(); super.onDestroy(); }
 
   void open(String tab) {
     GlobalOsd.dismiss();
@@ -54,7 +61,7 @@ public class HomeKeyService extends AccessibilityService {
     return null;
   }
   void own(KeyEvent e, int kind) {
-    for (int i = owned.size() - 1; i >= 0; i--) { Owned x = owned.get(i); if (x.key == e.getKeyCode() && x.scan == e.getScanCode() && x.dev == e.getDeviceId()) owned.remove(i); }
+    for (int i = owned.size() - 1; i >= 0; i--) { Owned x = owned.get(i); if (x.key == e.getKeyCode() && x.scan == e.getScanCode() && x.dev == e.getDeviceId()) { if (pressOwner == x) { touch.cancel(); pressOwner = null; } owned.remove(i); } }
     Owned o = new Owned(); o.kind = kind; o.key = e.getKeyCode(); o.scan = e.getScanCode(); o.dev = e.getDeviceId();
     o.down = e.getDownTime(); o.since = SystemClock.uptimeMillis(); owned.add(o);
   }
@@ -63,7 +70,7 @@ public class HomeKeyService extends AccessibilityService {
     owned.remove(o);
     boolean ok = !e.isCanceled();
     if (o.kind == TOGGLE) { if (ok && o.live) { if (mouse) exitMouse(); else enterMouse(); } }
-    else if (o.kind == OK) { if (ok && o.live && mouse) tap(cx, cy); }
+    else if (o.kind == OK && pressOwner == o) { pressOwner = null; touch.up(ok && o.live && mouse); }
     return true;
   }
 
@@ -71,7 +78,8 @@ public class HomeKeyService extends AccessibilityService {
   void suspendMouse() {
     for (int i = 0; i < owned.size(); i++) owned.get(i).live = false;
     ticking = false; edgeSince = 0; h.removeCallbacks(tickR);
-    endFlight(false, false);
+    touch.cancel(); pressOwner = null; if (joystick != null) { joystick.clear(); joystick.capture(false); }
+    if (!touch.active) endFlight(false, false);
   }
   boolean suspended(boolean checkBlank) {
     if (RemoteLearning.active() || GlobalOsd.visible() || OsdDialog.visible()) return true;
@@ -122,11 +130,15 @@ public class HomeKeyService extends AccessibilityService {
     // Cursor navigation wins over learned navigation mappings while in mouse mode.
     boolean dirKey = k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN ||
       k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT;
-    boolean okKey = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER;
+    boolean okKey = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER || k == KeyEvent.KEYCODE_BUTTON_A;
     if (mouse && (dirKey || okKey)) {
       if (!up && e.getRepeatCount() == 0) {
         own(e, dirKey ? DIR : OK);
         if (dirKey) startTick();
+        else if (pressOwner == null && !touch.owns()) {
+          pressOwner = findOwned(e);
+          touch.down(cx, cy);
+        }
       }
       return true;
     }
@@ -171,15 +183,21 @@ public class HomeKeyService extends AccessibilityService {
     }
     boolean anyDir = false;
     for (int i = 0; i < owned.size(); i++) if (owned.get(i).kind == DIR && owned.get(i).live) anyDir = true;
-    if (!anyDir) { ticking = false; edgeSince = 0; return; }
+    boolean stick = joystick != null && joystick.moving(now);
+    if (!anyDir && !stick) { ticking = false; edgeSince = 0; return; }
     refreshBounds();
     long dt = Math.min(Math.max(now - lastTick, 0), 50); lastTick = now;
     float[] d = CursorMotion.step(dx, dy, now - first, dt, getResources().getDisplayMetrics().density);
+    if (stick) {
+      float[] j = joystick.step(now, dt, getResources().getDisplayMetrics().density);
+      d[0] += j[0]; d[1] += j[1];
+    }
     cx = Math.max(0, Math.min(sw - 1, cx + d[0])); cy = Math.max(0, Math.min(sh - 1, cy + d[1]));
+    touch.move(cx, cy);
     if (!moveCursor()) { ticking = false; return; }
     // Edge scroll: holding outward at a screen edge scrolls, one gesture in flight at a time.
     int dir = CursorMotion.edge(cx, cy, sw, sh, dx, dy);
-    if (dir == 0) edgeSince = 0;
+    if (dir == 0 || touch.owns()) edgeSince = 0;
     else {
       if (edgeSince == 0) edgeSince = now;
       if (now - edgeSince >= 350 && !busy && now >= backoffUntil) edgeScroll(dir);
@@ -196,7 +214,7 @@ public class HomeKeyService extends AccessibilityService {
       else if (Build.VERSION.SDK_INT >= 30) { Rect b = wm.getMaximumWindowMetrics().getBounds(); w = b.width(); hh = b.height(); }
       else { android.util.DisplayMetrics dm = new android.util.DisplayMetrics(); wm.getDefaultDisplay().getRealMetrics(dm); w = dm.widthPixels; hh = dm.heightPixels; }
       if (w > 0 && hh > 0 && (w != sw || hh != sh)) {
-        if (sw > 0 && sh > 0) { cx = cx * w / sw; cy = cy * hh / sh; }
+        if (sw > 0 && sh > 0) { touch.cancel(); pressOwner = null; cx = cx * w / sw; cy = cy * hh / sh; }
         sw = w; sh = hh;
       }
       cx = Math.max(0, Math.min(sw - 1, cx)); cy = Math.max(0, Math.min(sh - 1, cy));
@@ -204,7 +222,7 @@ public class HomeKeyService extends AccessibilityService {
   }
 
   boolean enterMouse() {
-    if (Build.VERSION.SDK_INT < 24 || mouse) return false;
+    if (Build.VERSION.SDK_INT < 24 || mouse || touch.active) return false;
     try {
       wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
       sw = 0; sh = 0; refreshBounds();
@@ -243,7 +261,8 @@ public class HomeKeyService extends AccessibilityService {
   void exitMouse() {
     boolean was = mouse;
     mouse = false; ticking = false; edgeSince = 0;
-    h.removeCallbacks(tickR); endFlight(false, false); AdbLoopback.cancel(this);
+    h.removeCallbacks(tickR); touch.cancel(); pressOwner = null; if (joystick != null) { joystick.clear(); joystick.autoMode = false; }
+    if (!touch.active) endFlight(false, false); AdbLoopback.cancel(this);
     for (int i = 0; i < owned.size(); i++) owned.get(i).live = false; // releases still get consumed, but never act
     try { if (displayListener != null) ((android.hardware.display.DisplayManager) getSystemService(Context.DISPLAY_SERVICE)).unregisterDisplayListener(displayListener); } catch (Throwable t) {}
     displayListener = null;
@@ -261,7 +280,7 @@ public class HomeKeyService extends AccessibilityService {
   /** One gesture in flight at a time (taps and edge scrolls share it). Every outcome restores state; repeated failure turns mouse mode off. */
   boolean fly(GestureDescription g) { return fly(g, null); }
   boolean fly(GestureDescription g, final int[] points) {
-    if (busy || !mouse || SystemClock.uptimeMillis() < backoffUntil) return false;
+    if (busy || touch.owns() || !mouse || suspended(true) || SystemClock.uptimeMillis() < backoffUntil) return false;
     final int gen = ++flightGen; busy = true;
     flightTimeout = new Runnable() { public void run() { if (gen == flightGen) endFlight(false, true); } };
     h.postDelayed(flightTimeout, 1500);
