@@ -166,6 +166,11 @@ final class IconDrag {
     if(found==null){target=null;clearHover();return;}
     if(IconLayout.APPS.equals(found.container)&&!draft.custom){target=null;clearHover();return;}
     target=found;
+    // A header is scrollable content, never an icon slot or grouping target.
+    if(found instanceof IconGrid){
+      View header=((IconGrid)found).header;
+      if(header!=null&&header.isAttachedToWindow()&&IconSurface.visual(header).contains(x,y)){clearHover();return;}
+    }
     IconLayout.Item hovered=null;View hv=null;int raw=-1;
     if(found instanceof IconDock){
       IconDock dock=(IconDock)found;
@@ -233,7 +238,7 @@ final class IconDrag {
         if(!active||!remote||generation!=serial||surface.destroyed||ghost==null)return true;
         View v=surface.view(itemId);
         if(v!=null){RectF r=IconSurface.bounds(v);x=r.centerX();y=r.centerY();int[] loc=new int[2];a.getWindow().getDecorView().getLocationOnScreen(loc);ghostSprings.follow(ghost,r.left-loc[0],r.top-loc[1]);}
-        else if(surface instanceof IconGrid){IconGrid grid=(IconGrid)surface;int n=-1;for(int k=0;k<grid.visible.size();k++)if(grid.visible.get(k).id.equals(itemId))n=k;if(n>=0){grid.lm.scrollToPosition(n);a.h.post(()->{if(active&&remote&&!surface.destroyed)remotePosition(surface);});}}
+        else if(surface instanceof IconGrid){IconGrid grid=(IconGrid)surface;int n=-1;for(int k=0;k<grid.visible.size();k++)if(grid.visible.get(k).id.equals(itemId))n=k;if(n>=0){grid.lm.scrollToPosition(grid.adapterPosition(n));a.h.post(()->{if(active&&remote&&!surface.destroyed)remotePosition(surface);});}}
         return true;
       }
     });

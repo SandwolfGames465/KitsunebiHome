@@ -469,11 +469,10 @@ public class MainActivity extends Activity {
     boolean canAdd = widgetsOk || !HostInputs.detected(this).isEmpty();
     if (canAdd && WidgetButtons.shown(this, "home")) wl.addView(add);
     if (canAdd) { wl.setLongClickable(true); wl.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { addChoice(); return true; }}); }
-    ScrollView ws = new ScrollView(this); ws.setClipChildren(true); ws.addView(wl); ws.setFillViewport(false);
-    if (canAdd) { ws.setLongClickable(true); ws.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { addChoice(); return true; }}); }
+    LinearLayout header = new LinearLayout(this); header.setOrientation(LinearLayout.VERTICAL);
     boolean dataVisible = !sp.getBoolean("dataHidden", false);
     int area = HomeFavoritesPolicy.widgetArea(widgetsOk, dataVisible, inputs != null, widgetsOk ? intList("homew").size() : 0, canAdd && WidgetButtons.shown(this, "home"));
-    if (area == HomeFavoritesPolicy.WRAP) p.addView(ws, new LinearLayout.LayoutParams(-1, -2));
+    if (area == HomeFavoritesPolicy.WRAP) header.addView(wl, new LinearLayout.LayoutParams(-1, -2));
     else if (canAdd) { p.setLongClickable(true); p.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { addChoice(); return true; }}); }
     // recents
     HorizontalScrollView rs = new HorizontalScrollView(this); rs.setHorizontalScrollBarEnabled(false);
@@ -481,12 +480,12 @@ public class MainActivity extends Activity {
     List<String> rec = sp.getBoolean("showRecents", false) ? recents() : new ArrayList<String>(); int n = 0;
     Set<String> hidden = HiddenApps.get(sp);
     for (String pkg : rec) { if (hidden.contains(pkg)) continue; try { ApplicationInfo a = getPackageManager().getApplicationInfo(pkg, 0); rl.addView(cell(a, dp(84))); } catch (Exception e) {} }
-    if (!rec.isEmpty()) p.addView(rs, new LinearLayout.LayoutParams(-1, -2));
+    if (!rec.isEmpty()) header.addView(rs, new LinearLayout.LayoutParams(-1, -2));
     // grid: non-hidden apps
     List<ApplicationInfo> l = new ArrayList<ApplicationInfo>();
     for (String pk : favApps()) { if (hidden.contains(pk)) continue; try { l.add(getPackageManager().getApplicationInfo(pk, 0)); } catch (Exception e) {} }
     final PageRecord r = owner();
-    r.favGrid = HomeFavoritesGrid.build(this, l, homeAppsCols()); r.favGrid.owner = r;
+    r.favGrid = HomeFavoritesGrid.build(this, l, homeAppsCols(), header.getChildCount() == 0 ? null : header); r.favGrid.owner = r;
     p.addView(r.favGrid.rv, new LinearLayout.LayoutParams(-1, 0, 1f));
     // Dock grows upward, revealing row 2 below the always-visible row 1.
     if (sp.getBoolean("hideDock", false)) return p;

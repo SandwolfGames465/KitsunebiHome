@@ -11,21 +11,34 @@ final class IconGrid extends IconSurface {
   final Map<String,Long> ids=new HashMap<String,Long>();
   final RecyclerView.Adapter<Holder> adapter;
   HomeFavoritesGrid home;
+  final View header;
+  int headerCount(){return header == null ? 0 : 1;}
+  int adapterPosition(int iconPosition){return iconPosition + headerCount();}
   static final class Holder extends RecyclerView.ViewHolder {
     String id;
     Holder(FrameLayout v){super(v);}
   }
   IconGrid(MainActivity a,PageRecord owner,String container,int cols,RecyclerView rv,GridLayoutManager lm){
-    super(a,owner,container,cols);this.rv=rv;this.lm=lm;
+    this(a,owner,container,cols,rv,lm,null);
+  }
+  IconGrid(MainActivity a,PageRecord owner,String container,int cols,RecyclerView rv,GridLayoutManager lm,View header){
+    super(a,owner,container,cols);this.rv=rv;this.lm=lm;this.header=header;
     rv.setItemAnimator(null);rv.setClipToPadding(false);
     adapter=new RecyclerView.Adapter<Holder>(){
-      public int getItemCount(){return visible.size();}
-      public long getItemId(int position){String id=visible.get(position).id;Long v=ids.get(id);if(v==null){v=(long)ids.size()+1;ids.put(id,v);}return v;}
+      public int getItemCount(){return visible.size()+headerCount();}
+      public int getItemViewType(int position){return position<headerCount()?1:0;}
+      public long getItemId(int position){if(position<headerCount())return Long.MIN_VALUE;String id=visible.get(position-headerCount()).id;Long v=ids.get(id);if(v==null){v=(long)ids.size()+1;ids.put(id,v);}return v;}
       public Holder onCreateViewHolder(ViewGroup parent,int type){
         FrameLayout box=new FrameLayout(a);box.setLayoutParams(new RecyclerView.LayoutParams(-1,-2));return new Holder(box);
       }
       public void onBindViewHolder(Holder h,int position){
-        IconLayout.Item item=visible.get(position);
+        if(position<headerCount()){
+          FrameLayout box=(FrameLayout)h.itemView;
+          if(header.getParent()!=box){if(header.getParent() instanceof ViewGroup)((ViewGroup)header.getParent()).removeView(header);box.removeAllViews();box.addView(header,new FrameLayout.LayoutParams(-1,-2));}
+          h.itemView.setTag(null);h.itemView.setFocusable(false);h.itemView.setClickable(false);h.itemView.setLongClickable(false);
+          return;
+        }
+        IconLayout.Item item=visible.get(position-headerCount());
         if(!item.id.equals(h.id)){
           springs.reset(h.itemView);((FrameLayout)h.itemView).removeAllViews();
           ((FrameLayout)h.itemView).addView(create(item,model().indexOf(item)),new FrameLayout.LayoutParams(-1,-2));
@@ -36,6 +49,7 @@ final class IconGrid extends IconSurface {
         h.itemView.setFocusable(false);h.itemView.setClickable(false);h.itemView.setLongClickable(false);
       }
       public void onViewRecycled(Holder h){
+        if(h.getItemViewType()==1)return; // retain the single widget-host tree for this page
         springs.reset(h.itemView);h.itemView.setTag(null);h.id=null;((FrameLayout)h.itemView).removeAllViews();
       }
     };
@@ -67,7 +81,7 @@ final class IconGrid extends IconSurface {
     }
     // A crossing only changes slot order. Do not rebind or decode unaffected app icons.
     if(before.size()==after.size()&&new HashSet<String>(before).equals(new HashSet<String>(after))){
-      for(int n=0;n<after.size();n++)if(!after.get(n).equals(before.get(n))){int from=before.indexOf(after.get(n));String moved=before.remove(from);before.add(n,moved);adapter.notifyItemMoved(from,n);}
+      for(int n=0;n<after.size();n++)if(!after.get(n).equals(before.get(n))){int from=before.indexOf(after.get(n));String moved=before.remove(from);before.add(n,moved);adapter.notifyItemMoved(adapterPosition(from),adapterPosition(n));}
       for(IconLayout.Item i:visible){View v=view(i.id);if(v!=null)v.setAlpha(a.icons().isSource(i.id)?0:1);}
     }else adapter.notifyDataSetChanged();
     animateAfter(old);

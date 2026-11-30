@@ -16,7 +16,7 @@ public class ActualActivityTest {
  }
  @Test public void actualMenuRemoval() throws Exception {check(new Checked(){public void run() throws Exception {
    for(int[] scenario:new int[][]{{5,0},{5,2},{5,4},{1,0}}){int count=scenario[0],at=scenario[1];setup(count);
-     View item=a.favGrid.lm.findViewByPosition(at);assertNotNull(item);item.requestFocus();
+     View item=a.favGrid.lm.findViewByPosition(a.favGrid.adapterPosition(at));assertNotNull(item);item.requestFocus();
      a.favMenu(a.getPackageManager().getApplicationInfo("test.pkg"+at,0));
      OsdDialog dialog=(OsdDialog)org.robolectric.shadows.ShadowDialog.getLatestDialog();
      assertTrue(dialog.isShowing());assertTrue(dialog.getListView().getChildCount()>0);
@@ -43,11 +43,11 @@ public class ActualActivityTest {
    assertFalse(a.sp.getBoolean("hideDock",false));assertNotNull(a.dockRow1);assertNotNull(a.dockRow2);
    int before=a.favGrid.rv.getHeight();toggleDock();
    assertTrue(a.sp.getBoolean("hideDock",false));assertNull(a.dockRow1);assertNull(a.dockRow2);assertNull(a.dockAvoidance);
-   assertEquals(5,a.favGrid.rv.getAdapter().getItemCount());assertTrue(a.favGrid.rv.getHeight()>before);
+   assertEquals(5+a.favGrid.headerCount(),a.favGrid.rv.getAdapter().getItemCount());assertTrue(a.favGrid.rv.getHeight()>before);
    assertEquals(1f,((LinearLayout.LayoutParams)a.favGrid.rv.getLayoutParams()).weight,0f);
    a.setDock(true);assertFalse(a.dockOpen);
    controller.recreate();a=controller.get();layout();assertTrue(a.sp.getBoolean("hideDock",false));
-   assertNull(a.dockRow1);assertNull(a.dockRow2);assertEquals(5,a.favGrid.rv.getAdapter().getItemCount());
+   assertNull(a.dockRow1);assertNull(a.dockRow2);assertEquals(5+a.favGrid.headerCount(),a.favGrid.rv.getAdapter().getItemCount());
    toggleDock();assertFalse(a.sp.getBoolean("hideDock",false));assertNotNull(a.dockRow1);assertNotNull(a.dockRow2);
  }
  @Test public void pageRecordOwnsActivePageAndDestroysOnSwitch(){
@@ -150,10 +150,12 @@ public class ActualActivityTest {
     int id=4242;org.robolectric.shadows.ShadowAppWidgetManager.class.cast(Shadows.shadowOf(m)).addInstalledProvider(info);org.robolectric.shadows.ShadowAppWidgetManager.class.cast(Shadows.shadowOf(m)).addBoundWidget(id,info);
     assertNotNull(m.getAppWidgetInfo(id));
     a.sp.edit().putInt("searchWidget",id).putString("homew",""+id).apply();a.widgetsOk=true;
-    a.building=null;a.build();
+    a.building=null;a.build();layout();
     View host=findHost(a.root);assertNotNull("real AppWidgetHostView in header",host);
     java.util.Map<String,?> before=new java.util.HashMap<String,Object>(a.sp.getAll());
     PageRecord n=a.buildRecord("home");
+    // A RecyclerView header binds when measured, not when its page record is constructed.
+    n.view.measure(View.MeasureSpec.makeMeasureSpec(1280,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(600,View.MeasureSpec.EXACTLY));n.view.layout(0,0,1280,600);
     assertFalse(n.active);assertTrue("duplicate of search id is unavailable",hasText(n.view,"Widget unavailable"));
     assertEquals(before,a.sp.getAll());assertSame("header host untouched",host,findHost(a.root));
     assertNull("no second host view for the id",findHost(n.view));
@@ -301,7 +303,7 @@ public class ActualActivityTest {
     java.util.List<View> fo=a.page.view.getFocusables(View.FOCUS_FORWARD);View f=null;for(View v:fo)if(v!=host&&v.isShown()){f=v;break;}
     if(f!=null){f.requestFocus();assertTrue(f.hasFocus());}
     java.util.Map<String,?> before=new java.util.HashMap<String,Object>(a.sp.getAll());
-    drag(600,300,-300,0,false);PageRecord inc=a.pager.incoming();assertNotNull(inc);
+    drag(600,300,-300,0,false);layout();PageRecord inc=a.pager.incoming();assertNotNull(inc);
     assertTrue("duplicate on neighbor unavailable",hasText(inc.view,"Widget unavailable"));assertNull("no second host",findHost(inc.view));
     assertSame(host,findHost(a.page.view));if(f!=null)assertTrue("focus not stolen",f.hasFocus());assertEquals(before,a.sp.getAll());
     ev(MotionEvent.ACTION_CANCEL,300,300);idle(400);
