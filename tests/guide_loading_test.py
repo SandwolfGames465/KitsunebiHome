@@ -156,6 +156,7 @@ with tempfile.TemporaryDirectory() as d:
     p=Path(d)
     for n,text in files.items():
         f=p/n;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text)
+    (p/'ChannelOrder.java').write_text('package com.android.cts.kitsunebihome;\nimport java.util.*;\nfinal class ChannelOrder { static ChannelOrder bundled(android.content.Context c){throw new IllegalStateException("no assets");} List<LiveData.Channel> sorted(List<LiveData.Channel> l,int m){return l;} }\n')
     for n in ['LiveData.java','PlaybackRequest.java']:shutil.copy(src/n,p/n)
     cp='/usr/share/java/com.android.json.jar:'+str(repo/'sdk/android-36/android.jar')
     subprocess.run(['javac','--release','8','-cp',cp,'-d',d,*map(str,p.rglob('*.java'))],check=True)
