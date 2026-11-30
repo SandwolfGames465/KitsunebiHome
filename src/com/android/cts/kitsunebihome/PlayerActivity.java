@@ -79,7 +79,8 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
   /** Every live tune starts held under a black cover; sampling begins at tune start. */
   void startHold() {
-    hold = new TuneInHold(tuneStart, liveBuffer.cacheMs, streamBps());
+    LiveBufferStore.Entry server = bufStore == null || channels == null ? null : bufStore.server(channels[index].url);
+    hold = new TuneInHold(tuneStart, liveBuffer.cacheMs, streamBps(), server == null ? 0 : server.speedBps);
     holdActive = true; holdPaused = false; showCover(true);
   }
   /** First Playing event during the hold: really pause (mutes audio) behind the cover. */

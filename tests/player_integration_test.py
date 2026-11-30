@@ -20,7 +20,7 @@ class MediaPlayer{ IMedia m=new IMedia(); boolean playing; int pauses,plays; flo
 class Ov{int renders; void render(NetworkLossPolicy.Action a){renders++;}}
 class ChannelHealth{static int views,stalls; static void noteViewing(Object c,Object ch,long ms){views++;}static void noteStall(Object c,Object ch){stalls++;}}
 class Ch{int slot;String id="a",tvgId="",url="http://x/";}
-class Store{void saveServer(String u,double d){} void saveChannel(int a,String b,String c,int d,double e){}}
+class Store{LiveBufferStore.Entry server(String u){LiveBufferStore.Entry e=new LiveBufferStore.Entry(); e.speedBps=5e6; return e;} void saveServer(String u,double d){} void saveChannel(int a,String b,String c,int d,double e){}}
 class Fail{void reset(){} void played(){}}
 class Log{static void w(String a,String b,Throwable t){}} class Acq{void reset(long a,long b){}}
 class HandlerS{void removeCallbacks(Object o){}}
@@ -60,7 +60,7 @@ class Harness{
 class View{static final int VISIBLE=0,GONE=8; boolean v; void setVisibility(int i){v=(i==0);}}
 '''
 d=tempfile.mkdtemp(); Path(d,"Harness.java").write_text(harness)
-sub=["LiveBufferPolicy","LiveBufferBuildUp","TuneInHold","NetworkLossPolicy"]
-r=subprocess.run(["javac","-nowarn","--release","8","-d",d,d+"/Harness.java"]+[str(src/(s+".java")) for s in sub],capture_output=True,text=True)
+sub=["LiveBufferStore","LiveBufferPolicy","LiveBufferBuildUp","TuneInHold","NetworkLossPolicy"]
+r=subprocess.run(["javac","-nowarn","--release","8","-cp",str(repo/"sdk/android-36/android.jar"),"-d",d,d+"/Harness.java"]+[str(src/(s+".java")) for s in sub],capture_output=True,text=True)
 if r.returncode: print(r.stderr[:3000]); raise SystemExit(1)
-subprocess.run(["java","-cp",d,"com.android.cts.kitsunebihome.Harness"],check=True)
+subprocess.run(["java","-cp",d+":"+str(repo/"sdk/android-36/android.jar"),"com.android.cts.kitsunebihome.Harness"],check=True)
