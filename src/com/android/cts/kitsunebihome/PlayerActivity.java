@@ -23,6 +23,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   final Handler h = new Handler(Looper.getMainLooper());
   LibVLC vlc; MediaPlayer mp; ParcelFileDescriptor pfd;
   FrameLayout root; SurfaceView video; PlayerSurfaces surfaces; PlayerBanner banner;
+  PlayerNowPlaying nowPlaying;
   MusicChannel musicChannel; boolean music;
   String trackTitle="", trackArtist="", trackAlbum="", trackArt="";
   PlayerTransport transport;
@@ -295,6 +296,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (banner.view.getVisibility() == View.VISIBLE) updateBanner(); else updateFormatBadge();
     bufferTick();
     if (music) refreshTrack();
+    publishNowPlaying();
     if (transport != null && transport.view.getVisibility() == View.VISIBLE) transport.refresh();
     h.postDelayed(this, 1000);
   }};
@@ -373,6 +375,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       netOverlay.setOnRetry(new Runnable() { public void run() { if (netMonitor != null) netMonitor.retry(); }});
       netMonitor = new LiveNetworkMonitor(this, h, new LiveNetworkMonitor.Listener() { public void onState(NetworkLossPolicy.Action a) { onNetwork(a); } });
     }
+    nowPlaying = new PlayerNowPlaying(this);
     if (music) musicChannel = new MusicChannel(this, root);
     if (!live) createTransport();
     captions = new CaptionController(CaptionSettings.store(this));
@@ -648,15 +651,17 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
         setStatus("Playing" + (software ? " (software decoder)" : ""), false); if (!(live && countdownStarted)) showInfo();
         h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck); h.postDelayed(frameCheck, 12000);
         inspectVideoTrack(); inspectAudioTrack(); break;
-      case MediaPlayer.Event.Paused: if (userPaused) setStatus("Paused", false); break;
+      case MediaPlayer.Event.Paused: if (userPaused) setStatus("Paused", false); publishNowPlaying(); break;
       case MediaPlayer.Event.Vout: if (e.getVoutCount() > 0) voutSeen = true; else { videoWidth = videoHeight = 0; videoRatio = 0; FormatMetadata.applyLayout(streamFormat, 0, 0, 0, 0); updateFormatBadge(); } break;
       case MediaPlayer.Event.ESDeleted: case MediaPlayer.Event.ESSelected: case MediaPlayer.Event.ESAdded:
         inspectVideoTrack(); inspectAudioTrack(); break;
       case MediaPlayer.Event.EncounteredError: fail("VLC could not play this stream"); break;
       case MediaPlayer.Event.Stopped:
+        publishNowPlaying();
         liveEvent(LiveFailurePolicy.STOPPED, "Live stream stopped");
         break;
       case MediaPlayer.Event.EndReached:
+        publishNowPlaying();
         if (live) liveEvent(LiveFailurePolicy.END_REACHED, "Live stream ended");
         else if (index + 1 < uris.length) h.post(new Runnable() { public void run() { go(1); }});
         else finish();
@@ -788,6 +793,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
   void setStatus(String text, boolean isError) {
     boolean changed = !text.equals(playbackStatus); playbackStatus = text; error = isError;
+    publishNowPlaying();
     if (isError) { h.removeCallbacks(hide); bannerTiming.block(); }
     if (banner != null) updateStatusText();
     if (changed) {
@@ -1001,6 +1007,12 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (banner == null) return;
     banner.setTouchButtons(live && "touch".equals(LastInput.kind(this)));
   }
+  void publishNowPlaying() {
+    if (nowPlaying == null || destroyed) return;
+    boolean playing = mp != null && !mp.isReleased() && mp.isPlaying() && !pendingTune && !error && !userPaused && !netDown;
+    String title = music ? trackTitle : titles != null && index >= 0 && index < titles.length ? titles[index] : "";
+    nowPlaying.update(playing, title, music ? trackArtist : "", music ? trackAlbum : "", playing ? mp.getTime() : 0);
+  }
   void refreshTrack() {
     if (!music || destroyed || pendingTune || mp == null || mp.isReleased()) return;
     IMedia media = null;
@@ -1161,7 +1173,8 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     }
   }
   @Override public void onBackPressed() { if (menu != null && menu.open()) backMenu(); else hardExit(); }
-  void hardExit() { resetBannerTiming(); unblank(); RemoteControl.clearOwned(this); if (PlayerKill.kill(PlayerKill.sys(this))) return; finish(); }
+  void hardExit() {
+    if (nowPlaying != null) nowPlaying.close(); resetBannerTiming(); unblank(); RemoteControl.clearOwned(this); if (PlayerKill.kill(PlayerKill.sys(this))) return; finish(); }
   @Override public void onConfigurationChanged(Configuration config) {
     super.onConfigurationChanged(config);
     if (root != null && banner != null) {
@@ -1203,6 +1216,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   @Override protected void onDestroy() {
     unregisterControl(); unblank();
     if (current == this) { hardExit(); }
+    if (nowPlaying != null) nowPlaying.close();
     if (musicChannel != null) musicChannel.close();
     if (cornerClock != null) cornerClock.detach();
     resetBannerTiming(); destroyed = true; active = false; generation++; h.removeCallbacksAndMessages(null);

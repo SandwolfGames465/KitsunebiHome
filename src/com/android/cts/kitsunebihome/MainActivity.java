@@ -255,6 +255,9 @@ public class MainActivity extends Activity {
     // search bar
     TextView search = new TextView(this);
     search.setText("  Search Device, Web...");
+    if (nowPlaying == null) nowPlaying = new NowPlaying(this);
+    nowPlaying.bind(search);
+    if (windowStarted) nowPlaying.start();
     search.setTextColor(0xffffffff); shadow(search); search.setTextSize(16);
     search.setGravity(Gravity.CENTER_VERTICAL); search.setPadding(dp(14), 0, dp(14), 0);
     search.setBackground(searchPill(0x66000000)); search.setFocusable(true); search.setFocusableInTouchMode(false); search.setClickable(true);
@@ -1302,8 +1305,9 @@ public class MainActivity extends Activity {
   @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) { if (rq == 10) { askedPhone = false; return; }
     if (rq == 9) { ensureDirs(); select(cur); return; }
     if ((rq == 7 || rq == 8) && (cur.equals("recommendations") || cur.equals("video") || cur.equals("music") || cur.equals("audiobooks") || cur.equals("books"))) select(cur); }
-  @Override protected void onStart() { super.onStart(); windowStarted=true; if(page!=null && page.dataIp!=null)page.dataIp.start(); registerRemoved(); if (syncReceiver == null) syncReceiver = LauncherSync.register(this, new Runnable() { public void run() { reloadFromPrefs(); }}); try { host.startListening(); } catch (Exception e) {} }
-  @Override protected void onStop() { windowStarted=false; if(page!=null && page.dataIp!=null)page.dataIp.stop(); if (statusIp != null) statusIp.stop(); super.onStop(); if (syncReceiver != null) { try { unregisterReceiver(syncReceiver); } catch (RuntimeException e) {} syncReceiver = null; } try { host.stopListening(); } catch (Exception e) {} stopTick(); }
+  NowPlaying nowPlaying;
+  @Override protected void onStart() { super.onStart(); if(nowPlaying!=null)nowPlaying.start(); windowStarted=true; if(page!=null && page.dataIp!=null)page.dataIp.start(); registerRemoved(); if (syncReceiver == null) syncReceiver = LauncherSync.register(this, new Runnable() { public void run() { reloadFromPrefs(); }}); try { host.startListening(); } catch (Exception e) {} }
+  @Override protected void onStop() { if(nowPlaying!=null)nowPlaying.stop(); windowStarted=false; if(page!=null && page.dataIp!=null)page.dataIp.stop(); if (statusIp != null) statusIp.stop(); super.onStop(); if (syncReceiver != null) { try { unregisterReceiver(syncReceiver); } catch (RuntimeException e) {} syncReceiver = null; } try { host.stopListening(); } catch (Exception e) {} stopTick(); }
   @Override protected void onPause() { if (iconDrag != null) iconDrag.cancel(); if(statusIp!=null)statusIp.stop(); if (foreground == this) foreground = null; super.onPause(); }
   @Override protected void onDestroy() { if (iconDrag != null) iconDrag.cancel(); CarrierReapply.detach(this); Accent.stop(this);
     if (statusIp != null) statusIp.stop();
