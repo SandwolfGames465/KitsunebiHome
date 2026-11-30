@@ -36,6 +36,8 @@ class LiveGuide {
       int gc = 0; for (String g : gs) { if (gc++ >= 25) break; bar.addView(chip(a, g, "g:" + g, redraw)); }
       TextView set = chip(a, "Playlists...", "", redraw); set.setTextColor(0xffff9900);
       set.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { slotsDialog(a, redraw); }}); bar.addView(set);
+      TextView options = chip(a, "Playback options...", "", redraw);
+      options.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { LivePlaybackSettings.show(a); }}); bar.addView(options);
       TextView rl = chip(a, "Reload", "", redraw);
       rl.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { reload(a, status, redraw); }}); bar.addView(rl);
       body.removeAllViews(); body.addView(grid(a, redraw));

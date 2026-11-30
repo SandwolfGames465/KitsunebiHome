@@ -25,6 +25,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   int index, previous = -1, generation, initialOrientation;
   boolean live, active, destroyed, ready, pendingTune = true, software, userPaused, fixedTV, retrying, error;
   int videoWidth, videoHeight; double videoRatio;
+  LiveBufferPolicy liveBuffer;
   String digits = "", playbackStatus = "Tuning...", playlistWarning = "", lastFailure = "", diagnosticText = "";
   boolean diagnosticExpanded, hasDisplayedFrame;
   long backAt;
@@ -100,6 +101,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       index = Math.max(0, Math.min(state.getInt("channel_index", index), uris.length - 1));
       previous = state.getInt("previous_index", -1);
     }
+    liveBuffer = new LiveBufferPolicy(LivePlaybackSettings.cache(this));
     root = new FrameLayout(this); root.setBackgroundColor(0xff000000); root.setFitsSystemWindows(true);
     video = new SurfaceView(this); root.addView(video, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
     banner = new PlayerBanner(this, root); root.setOnClickListener(new View.OnClickListener() {
@@ -113,7 +115,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (Build.VERSION.SDK_INT >= 33) BackCallback.register(this);
     try {
       ArrayList<String> options = new ArrayList<String>();
-      options.add("--network-caching=1500"); options.add("--audio-time-stretch");
+      options.add("--network-caching=" + (live ? liveBuffer.cacheMs : 1500)); options.add("--audio-time-stretch");
       vlc = new LibVLC(this, options); vlc.setUserAgent("KitsunebiHome", "KitsunebiHome/0.2");
       PlayerLog.attach(vlc.getInstance());
       mp = new MediaPlayer(vlc); mp.getVLCVout().addCallback(this);
@@ -151,6 +153,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   void startMedia() {
     if (!ready || !active || mp == null || destroyed) { pendingTune = true; return; }
     final int token = ++generation; retrying = true;
+    if (live) liveBuffer.restarting();
     h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck);
     try {
       mp.setEventListener(null); mp.stop(); closeDescriptor(); PlayerLog.clear();
@@ -171,9 +174,13 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       } else media = new Media(vlc, uri);
       try {
         media.setHWDecoderEnabled(!software, false);
-        media.addOption(":network-caching=1500"); media.addOption(":http-reconnect");
+        media.addOption(":http-reconnect");
         for (Map.Entry<String, String> option : request.options.entrySet())
-          media.addOption(":" + option.getKey() + (option.getValue().isEmpty() ? "" : "=" + option.getValue()));
+          if (!live || !option.getKey().equals("network-caching"))
+            media.addOption(":" + option.getKey() + (option.getValue().isEmpty() ? "" : "=" + option.getValue()));
+        // User-selected Live TV cache wins over any playlist default.
+        if (live) media.addOption(":network-caching=" + liveBuffer.cacheMs);
+        else if (!request.options.containsKey("network-caching")) media.addOption(":network-caching=1500");
         mp.setMedia(media);
       } finally { media.release(); }
       pendingTune = false; error = false; userPaused = false;
@@ -193,6 +200,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     h.removeCallbacks(commitDigits); h.removeCallbacks(leave); backAt = 0; digits = "";
     if (target != index) { previous = index; index = target; }
     software = false; userPaused = false; error = false; hasDisplayedFrame = false;
+    if (live) liveBuffer = new LiveBufferPolicy(LivePlaybackSettings.cache(this));
     lastFailure = ""; playlistWarning = ""; diagnosticText = "";
     videoWidth = videoHeight = 0; videoRatio = 0; pendingTune = true;
     setStatus("Tuning...", false); showInfo();
@@ -201,6 +209,23 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   void go(int delta) {
     int target = PlaybackRequest.next(index, delta, uris.length, live);
     if (target >= 0) tune(target);
+  }
+  void changeLiveCache(int value) {
+    if (!live || destroyed) return;
+    liveBuffer = new LiveBufferPolicy(value);
+    pendingTune = true;
+    if (active && ready) startMedia();
+  }
+  void bumpLiveCache() {
+    if (!live || destroyed || retrying || !active || pendingTune) return;
+    pendingTune = true;
+    h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck);
+    Log.i(TAG,"Repeated buffering; raising Live TV cache once to " + liveBuffer.cacheMs + " ms");
+    setStatus("Retrying with " + liveBuffer.cacheMs + " ms buffer...",false); showInfo();
+    final int token = generation;
+    h.post(new Runnable() { public void run() {
+      if (token == generation && active && !destroyed && pendingTune) startMedia();
+    }});
   }
   void previousChannel() { if (previous >= 0 && previous < uris.length && previous != index) tune(previous); else showInfo(); }
   void fallback(String reason) {
@@ -226,8 +251,9 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     switch (e.type) {
       case MediaPlayer.Event.Opening: setStatus("Tuning..." + (software ? " (software decoder)" : ""), false); break;
       case MediaPlayer.Event.Buffering:
-        int percent = Math.round(e.getBuffering());
-        setStatus("Buffering " + percent + "%" + (software ? " (software decoder)" : ""), false);
+        int percent = Math.max(0,Math.min(100,Math.round(e.getBuffering())));
+        if (live && !userPaused && liveBuffer.buffering(percent,SystemClock.elapsedRealtime())) { bumpLiveCache(); break; }
+        setStatus("Buffering " + percent + "%" + (live ? " (" + liveBuffer.cacheMs + " ms buffer)" : "") + (software ? " (software decoder)" : ""), false);
         if (percent >= 100 && mp.isPlaying()) setStatus("Playing" + (software ? " (software decoder)" : ""), false);
         break;
       case MediaPlayer.Event.Playing:
@@ -307,6 +333,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   String collectDiagnostics() {
     StringBuilder text = new StringBuilder();
     text.append("VLC state ").append(playbackStatus).append(". Decoder ").append(software ? "software" : "automatic").append('.');
+    if (live && liveBuffer != null) text.append(" Network buffer ").append(liveBuffer.cacheMs).append(" ms").append(liveBuffer.bumped ? " (auto-raised once)." : ".");
     if (mp != null && !destroyed) {
       IMedia media = mp.getMedia();
       try {
