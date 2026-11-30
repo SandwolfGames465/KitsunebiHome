@@ -33,7 +33,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   boolean holdActive; long tuneStart, lastSave; float lastRate = 1f; long playBytes0 = -1, playTime0;
   LiveNetworkMonitor netMonitor; NetworkLossOverlay netOverlay; boolean netDown;
   static final long TUNE_DEADLINE_MS = 15000;
-  int tuneInitialCache = 3000; boolean holdPaused; View cover;
+  int tuneInitialCache = 3000; View cover;
   static final int BUILDUP_GOAL_MS = 30000;
   /** Frozen at tune start so the learned target growing cannot move the build-up base. */
   int initialCache() { return tuneInitialCache; }
@@ -51,7 +51,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   void showCover(boolean on) { if (cover != null) cover.setVisibility(on ? View.VISIBLE : View.GONE); }
   void resetBufferState() {
     long now = SystemClock.elapsedRealtime();
-    tuneStart = now; tuneInitialCache = Math.min((int) TUNE_DEADLINE_MS, liveBuffer.cacheMs); holdPaused = false; holdActive = false; hold = null; buildUp = null; lastRate = 1f; playBytes0 = -1; lastSave = now;
+    tuneStart = now; tuneInitialCache = Math.min((int) TUNE_DEADLINE_MS, liveBuffer.cacheMs); holdActive = false; hold = null; buildUp = null; nativePct = 0; lastRate = 1f; playBytes0 = -1; lastSave = now;
   }
   /** Sample VLC byte counters, or -1 when unavailable. Widened unsigned. */
   long readStat(boolean demux) {
@@ -81,18 +81,37 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   void startHold() {
     LiveBufferStore.Entry server = bufStore == null || channels == null ? null : bufStore.server(channels[index].url);
     hold = new TuneInHold(tuneStart, liveBuffer.cacheMs, streamBps(), server == null ? 0 : server.speedBps);
-    holdActive = true; holdPaused = false; showCover(true);
+    holdActive = true; showCover(true); muteForHold();
   }
-  /** First Playing event during the hold: really pause (mutes audio) behind the cover. */
-  void holdPause() {
-    if (!holdActive || holdPaused || mp == null) return;
-    try { mp.pause(); holdPaused = true; } catch (RuntimeException e) { }
+  /** Startup hold never pauses VLC (pausing halts the adaptive fetch). Audio is muted behind the cover instead. */
+  int savedVolume = -1; boolean volMuted; int nativePct;
+  void muteForHold() {
+    if (mp == null) return;
+    restoreVolume();
+    try { int v = mp.getVolume(); if (v > 0) savedVolume = v; else savedVolume = -1; mp.setVolume(0); volMuted = true; }
+    catch (RuntimeException e) { savedVolume = -1; volMuted = false; }
+  }
+  /** Restores exactly the volume captured before muting; never forces a value if capture failed. */
+  void restoreVolume() {
+    if (!volMuted) return;
+    volMuted = false;
+    try { if (mp != null && savedVolume > 0) mp.setVolume(savedVolume); } catch (RuntimeException e) { }
+  }
+  /** Raw decoder statistic only. Never changes playback flags; checkFrame owns hasDisplayedFrame. */
+  boolean rawDisplayed() {
+    IMedia media = null;
+    try { media = mp == null ? null : mp.getMedia(); IMedia.Stats s = media == null ? null : media.getStats(); return s != null && s.displayedPictures > 0; }
+    catch (RuntimeException e) { return false; }
+    finally { if (media != null) media.release(); }
+  }
+  String holdDiag() {
+    return "Initial cache " + tuneInitialCache + " ms, next tune " + (liveBuffer == null ? 0 : liveBuffer.cacheMs) + " ms, native buffering " + nativePct + "%"
+        + (holdActive ? ", muted hold" : "") + ".";
   }
   void endHold(long now) {
     if (!holdActive) return;
     holdActive = false;
     if (hold != null && hold.throughput(now) > 0 && channels != null) bufStore.saveServer(channels[index].url, hold.throughput(now));
-    if (holdPaused) { holdPaused = false; try { if (mp != null && !userPaused && ready) mp.play(); } catch (RuntimeException e) { } }
   }
   /** One-second live buffer tick. */
   void bufferTick() {
@@ -101,12 +120,12 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (holdActive) {
       long hb = readStat(false);
       if (hb >= 0) hold.sample(now, hb);
-      if (hold.release(now) || now - tuneStart >= TUNE_DEADLINE_MS) endHold(now);
+      if (hold.release(now, nativePct >= 100 && rawDisplayed()) || now - tuneStart >= TUNE_DEADLINE_MS) endHold(now);
       return;
     }
     checkFrame();
     if (!hasDisplayedFrame) return;
-    showCover(false);
+    restoreVolume(); showCover(false);
     viewTick(now);
     if (buildUp == null) { buildUp = new LiveBufferBuildUp(videoFps(), initialCache(), BUILDUP_GOAL_MS); buildUp.setStreamBytesPerSec(streamBps()); }
     long bytes = readStat(true);
@@ -180,7 +199,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     netOverlay.render(a);
     if (netDown && !wasDown) {
       generation++; h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck);
-      holdActive = false; holdPaused = false; hold = null; showCover(true);
+      holdActive = false; hold = null; showCover(true);
       try { if (mp != null) mp.pause(); } catch (RuntimeException e) { }
       if (buildUp != null) buildUp.reset(SystemClock.elapsedRealtime());
       try { if (mp != null) { mp.setRate(1f); lastRate = 1f; } } catch (RuntimeException e) { }
@@ -459,7 +478,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     switch (e.type) {
       case MediaPlayer.Event.Opening: setStatus("Tuning..." + (software ? " (software decoder)" : ""), false); break;
       case MediaPlayer.Event.Buffering:
-        int percent = Math.max(0,Math.min(100,Math.round(e.getBuffering())));
+        int percent = Math.max(0,Math.min(100,Math.round(e.getBuffering()))); nativePct = percent;
         if (live && !userPaused && !holdActive && !netDown && hasDisplayedFrame && liveBuffer.buffering(percent,SystemClock.elapsedRealtime())) {
           bufStore.saveChannel(channels[index].slot, channels[index].id, channels[index].tvgId, liveBuffer.cacheMs, 0);
           ChannelHealth.noteStall(this, channels[index]);
@@ -470,7 +489,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
         if (percent >= 100 && mp.isPlaying() && !holdActive) setStatus("Playing" + (software ? " (software decoder)" : ""), false);
         break;
       case MediaPlayer.Event.Playing:
-        if (holdActive) { holdPause(); inspectVideoTrack(); inspectAudioTrack(); break; }
+        if (holdActive) { inspectVideoTrack(); inspectAudioTrack(); break; }
         setStatus("Playing" + (software ? " (software decoder)" : ""), false); if (!(live && countdownStarted)) showInfo();
         h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck); h.postDelayed(frameCheck, 12000);
         inspectVideoTrack(); inspectAudioTrack(); break;
@@ -597,7 +616,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (banner != null) updateStatusText();
     if (changed) {
       if (isError) Log.e(TAG, text); else Log.i(TAG, text);
-      if (isError) { holdActive = false; holdPaused = false; showCover(false); }
+      if (isError) { holdActive = false; restoreVolume(); showCover(false); }
       if (isError && banner != null) { updateFormatBadge(); banner.floatingFormat.setVisibility(View.GONE); banner.view.setVisibility(View.VISIBLE); h.removeCallbacks(hide); }
       else if (banner != null && PlayerRetry.autoShowOnBuffer(live, hasDisplayedFrame, text) && banner.view.getVisibility() != View.VISIBLE) showInfo();
     }
@@ -620,6 +639,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     StringBuilder text = new StringBuilder();
     if (pcmNote.length() > 0) text.append(pcmNote).append('\n');
     text.append("VLC state ").append(playbackStatus).append(". Decoder ").append(software ? "software" : "automatic").append('.');
+    if (live) text.append(" ").append(holdDiag());
     if (live && liveBuffer != null) text.append(" Network buffer ").append(liveBuffer.cacheMs).append(" ms").append(liveBuffer.bumped ? " (auto-raised once)." : ".");
     if (mp != null && !destroyed) {
       IMedia media = mp.getMedia();
@@ -637,7 +657,6 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
           }
           IMedia.Stats stats = media.getStats();
           if (stats != null) {
-            if (stats.displayedPictures > 0) hasDisplayedFrame = true;
             text.append("\nRead ").append(stats.readBytes).append(" bytes, video decoded ").append(stats.decodedVideo)
                 .append(", displayed ").append(stats.displayedPictures).append(", audio decoded ").append(stats.decodedAudio);
           }

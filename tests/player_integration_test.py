@@ -7,7 +7,7 @@ def method(sig):
     for k in range(j,len(code)):
         d+= (code[k]=="{") - (code[k]=="}")
         if d==0: return code[i:k+1]
-names=["int initialCache()","void showCover(boolean on)","void resetBufferState()","long readStat(boolean demux)","float videoFps()","void viewTick(long now)","void flushView()","void forcePcm()","void startHold()","void holdPause()","void endHold(long now)","void bufferTick()","void checkFrame()","void onNetwork(NetworkLossPolicy.Action a)"]
+names=["int initialCache()","void showCover(boolean on)","void resetBufferState()","long readStat(boolean demux)","float videoFps()","void viewTick(long now)","void flushView()","void forcePcm()","void muteForHold()","void restoreVolume()","boolean rawDisplayed()","String holdDiag()","void startHold()","void endHold(long now)","void bufferTick()","void checkFrame()","void onNetwork(NetworkLossPolicy.Action a)"]
 body="\n".join(method(n) for n in names)
 harness='''package com.android.cts.kitsunebihome;
 import java.util.*;
@@ -15,7 +15,7 @@ class SystemClock{static long t=100000; static long elapsedRealtime(){return t;}
 class IMedia{ static class Stats{int readBytes,demuxReadBytes,displayedPictures;} static class Track{} static class VideoTrack extends Track{int frameRateNum=25,frameRateDen=1;}
  Stats s=new Stats(); Stats getStats(){return s;} int getTrackCount(){return 1;} Track getTrack(int i){return new VideoTrack();} void release(){} }
 class Sess{boolean enabled;}
-class MediaPlayer{ int digCalls; boolean digArg=true, digRet=true, digThrow; boolean setAudioDigitalOutputEnabled(boolean b){digCalls++;digArg=b; if(digThrow) throw new IllegalStateException(); return digRet;}  IMedia m=new IMedia(); boolean playing; int pauses,plays; float rate=1f, setRate=1f; long time;
+class MediaPlayer{ int vol=80, volSets; int getVolume(){return vol;} void setVolume(int v){vol=v;volSets++;}  int digCalls; boolean digArg=true, digRet=true, digThrow; boolean setAudioDigitalOutputEnabled(boolean b){digCalls++;digArg=b; if(digThrow) throw new IllegalStateException(); return digRet;}  IMedia m=new IMedia(); boolean playing; int pauses,plays; float rate=1f, setRate=1f; long time;
  IMedia getMedia(){return m;} boolean isReleased(){return false;} boolean isPlaying(){return playing;} void pause(){pauses++;playing=false;} void play(){plays++;playing=true;}
  float getRate(){return rate;} void setRate(float r){setRate=r;rate=r;} long getTime(){return time;} }
 class Ov{int renders; void render(NetworkLossPolicy.Action a){renders++;}}
@@ -29,23 +29,32 @@ class Harness{
  MediaPlayer mp=new MediaPlayer(); Ov netOverlay=new Ov(); Ch[] channels={new Ch()}; int index; Store bufStore=new Store(); Fail failures=new Fail(); Acq acq=new Acq(); HandlerS h=new HandlerS();
  LiveBufferPolicy liveBuffer=new LiveBufferPolicy(3000); LiveBufferBuildUp buildUp; TuneInHold hold; View cover=new View();
  Object watchdog=new Object(),frameCheck=new Object();
- String pcmNote=""; Sess normalizationSession=new Sess(); long viewAcc,lastViewTick; Object ctx=null; boolean holdActive,holdPaused,destroyed,pendingTune,error,netDown,hasDisplayedFrame,active=true,ready=true,userPaused,live=true,countdownStarted;
+ String pcmNote=""; Sess normalizationSession=new Sess(); long viewAcc,lastViewTick; Object ctx=null; int savedVolume=-1,nativePct; boolean volMuted; boolean holdActive,destroyed,pendingTune,error,netDown,hasDisplayedFrame,active=true,ready=true,userPaused,live=true,countdownStarted;
  long tuneStart,lastSave,playBytes0,playTime0; float lastRate=1f; int generation,tuneInitialCache=3000,startMedias; static final long TUNE_DEADLINE_MS=15000; static final int BUILDUP_GOAL_MS=30000;
  static final String TAG="t"; double streamBps(){return 0;} void startMedia(){startMedias++;}
  void checkFrameStub(){}
 '''+body+'''
  static NetworkLossPolicy.Action act(int st,boolean retune){ NetworkLossPolicy p=new NetworkLossPolicy(); try{ java.lang.reflect.Constructor<NetworkLossPolicy.Action> c=NetworkLossPolicy.Action.class.getDeclaredConstructor(int.class,int.class,boolean.class,boolean.class); c.setAccessible(true); return c.newInstance(st,0,retune,true);}catch(Exception e){throw new RuntimeException(e);} }
- public static void main(String[] x){
-  Harness H=new Harness(); H.resetBufferState(); H.startHold();
+ public static void main(String[] x) throws Exception {
+  Harness H=new Harness(); H.resetBufferState(); H.mp.vol=70; H.startHold();
   chk(H.holdActive&&H.cover.v&&H.tuneInitialCache==3000,"hold+cover at tune");
-  H.mp.playing=true; H.holdPause(); chk(H.mp.pauses==1&&H.holdPaused,"paused behind cover");
-  H.mp.m.s.displayedPictures=5; H.checkFrame(); chk(!H.hasDisplayedFrame,"frame not counted under hold");
-  H.bufferTick(); chk(H.holdActive&&!H.hasDisplayedFrame,"no release before probe");
-  for(int i=0;i<20&&H.holdActive;i++){SystemClock.t+=1000; H.mp.m.s.readBytes+=2000000; H.bufferTick();}
-  chk(!H.holdActive&&H.mp.plays==1&&H.holdPaused==false,"hold released and resumed");
-  H.bufferTick(); chk(H.hasDisplayedFrame&&!H.cover.v,"frame counted and cover hidden after release");
+  chk(H.mp.vol==0&&H.savedVolume==70&&H.volMuted,"muted, volume saved");
+  H.mp.playing=true; chk(H.mp.pauses==0,"startup never pauses (fetch continues)");
+  H.mp.m.s.displayedPictures=5; H.checkFrame(); chk(!H.hasDisplayedFrame,"raw frame does not set flag under hold");
+  chk(H.rawDisplayed(),"rawDisplayed reads stat only");
+  H.nativePct=100; SystemClock.t+=2500; H.bufferTick();
+  chk(!H.holdActive&&H.mp.pauses==0&&H.mp.vol==0&&H.cover.v,"native-ready zero-counter releases >=2s; still muted+covered until frame");
+  H.bufferTick(); chk(H.hasDisplayedFrame&&!H.cover.v&&H.mp.vol==70&&!H.volMuted,"frame visible: volume restored exactly, cover hidden");
   H.bufferTick(); chk(H.buildUp!=null&&H.buildUp.goalMs==30000&&!H.buildUp.done(),"buildup goal 30000 not done on first play");
-  Harness D=new Harness(); D.resetBufferState(); D.startHold();
+  Harness M=new Harness(); M.resetBufferState(); M.mp.vol=55; M.startHold(); M.restoreVolume(); chk(M.mp.vol==55,"error/manual restore");
+  M.startHold(); M.startHold(); chk(M.mp.vol==0&&M.savedVolume==55,"channel change: restore before recapture, no latched zero");
+  M.restoreVolume(); chk(M.mp.vol==55,"restored after repeat");
+  Harness Z=new Harness(); Z.mp.vol=0; Z.startHold(); Z.restoreVolume(); chk(Z.mp.vol==0&&Z.savedVolume==-1,"zero volume not forced to 100");
+  Harness Q=new Harness(); Q.resetBufferState(); Q.startHold(); Q.nativePct=0;
+  for(int i=0;i<20&&Q.holdActive;i++){SystemClock.t+=1000; Q.mp.m.s.readBytes+=100000; Q.bufferTick();}
+  chk(!Q.holdActive&&SystemClock.t-Q.tuneStart>=3000,"measured slow evidence is respected, not instant");
+  chk(H.holdDiag().contains("native buffering 100%")&&H.holdDiag().contains("Initial cache 3000"),"diag text");
+  Harness D=new Harness(); D.resetBufferState(); D.startHold(); D.nativePct=0;
   for(int i=0;i<20&&D.holdActive;i++){SystemClock.t+=1000; D.bufferTick();}
   chk(!D.holdActive,"15s absolute deadline releases without byte stats"); chk(SystemClock.t-D.tuneStart<=15000,"deadline <=15s");
   Harness N=new Harness(); N.resetBufferState(); N.startHold(); N.hasDisplayedFrame=true; N.holdActive=false;
@@ -58,6 +67,10 @@ class Harness{
   P.normalizationSession.enabled=true; P.forcePcm(); chk(P.mp.digCalls==1&&!P.mp.digArg&&P.pcmNote.isEmpty(),"ON: calls false once");
   P.mp.digRet=false; P.forcePcm(); chk(!P.pcmNote.isEmpty(),"unconfirmed noted");
   P.mp.digThrow=true; P.forcePcm(); chk(P.pcmNote.contains("could not"),"exception noted, no crash");
+  String src=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("src/com/android/cts/kitsunebihome/PlayerActivity.java")));
+  chk(!src.contains("holdPause")&&!src.contains("holdPaused"),"no startup pause code");
+  chk(src.contains("if (isError) { holdActive = false; restoreVolume(); showCover(false); }"),"error restores volume before cover");
+  chk(!src.contains("if (stats.displayedPictures > 0) hasDisplayedFrame = true;"),"diagnostics no longer sets frame flag");
   System.out.println("player integration executed checks pass");
  }
  static void chk(boolean b,String m){ if(!b) throw new AssertionError(m); }
