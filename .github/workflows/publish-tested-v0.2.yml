@@ -73,11 +73,13 @@ jobs:
           unzip -q a.zip -d x
           cp "x/$name" "KitsunebiHome-$TAG.apk"
           stage=tools
-          bt=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          if [ ! -x "$bt/apksigner" ]; then yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0" >/dev/null; fi
+          [ -x "$bt/apksigner" ]
           echo "::notice::ANDROID_HOME=$ANDROID_HOME bt=$bt"
           stage=apksigner
           "$bt/apksigner" verify --print-certs "KitsunebiHome-$TAG.apk" > certs.txt
-          echo "::notice::$(grep -c Signer certs.txt) signer lines; $(grep -F "SHA-256" certs.txt)"
+          echo "::notice::certs $(tr "\n" ";" < certs.txt)"
           stage=certcheck
           # BEGIN cert-check
           [ "$(grep -c '^Signer #[0-9][0-9]* certificate SHA-256 digest:' certs.txt)" = "1" ]
