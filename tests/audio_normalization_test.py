@@ -121,9 +121,9 @@ class AudioNormalizationTest {
   List<String> limitedOpts=new ArrayList<String>();limited.addOptions(limitedOpts);
   ok(limitedOpts.contains("--audiotrack-session-id=42"));
   ok(limitedOpts.contains("--aout=audiotrack"));
-  ok(limitedOpts.contains("--compressor-makeup-gain=12"));
-  ok(!limitedOpts.contains("--compressor-makeup-gain=6"));
-  ok(limited.description.contains("platform limiter"));
+  ok(!limitedOpts.contains("--compressor-makeup-gain=12"));
+  ok(limitedOpts.contains("--compressor-makeup-gain=6"));
+  ok(limited.description.equals("Compressor (6 dB makeup) + platform limiter configured (best effort)"));
   // Reuse must not allocate another effect across retries.
   int created=android.media.audiofx.DynamicsProcessing.created;
   limited.addOptions(new ArrayList<String>());
@@ -224,11 +224,11 @@ with tempfile.TemporaryDirectory() as d:
         verify.VERIFIED = originals
 
 # Steady-state transfer only, deliberately NOT a transient peak guarantee.
-threshold, ratio, makeup = -20.0, 4.0, 12.0
+threshold, ratio, makeup = -20.0, 4.0, 6.0
 def transfer(db):
     return (db if db < threshold else threshold + (db - threshold) / ratio) + makeup
-assert transfer(-40) == -28  # quiet signals gain 12 dB
-assert transfer(0) == -3    # settled loud signals retain 3 dB headroom
+assert transfer(-40) == -34  # quiet signals gain 6 dB
+assert transfer(0) == -9    # steady transfer, not a transient ceiling
 assert transfer(-3) < -3   # settled loud reference reduced, not boosted
 assert transfer(-40) > -40
 print("General-only switch, fail-closed two-ABI/AAR verifier and steady transfer checks passed; no hard limiter claimed")

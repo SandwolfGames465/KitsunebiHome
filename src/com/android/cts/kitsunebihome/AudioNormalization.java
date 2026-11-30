@@ -29,13 +29,14 @@ final class AudioNormalization {
       limited = handle != null;
       sessionId = limited ? handle.sessionId : 0;
       description = !on ? "Volume normalization off" : limited
-          ? "Compressor + platform limiter (-1 dBFS)"
+          ? "Compressor (6 dB makeup) + platform limiter configured (best effort)"
           : "Compressor only (6 dB makeup; platform limiter unavailable)";
     }
 
     void addOptions(List<String> opts) {
       if (!enabled) return;
-      compressorOptions(opts, limited ? 12 : 6);
+      // Integer PCM conversion may clip before the platform effect.
+      compressorOptions(opts, 6);
       if (limited) {
         opts.add("--aout=audiotrack");
         opts.add("--audiotrack-session-id=" + sessionId);
