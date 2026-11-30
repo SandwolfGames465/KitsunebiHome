@@ -124,6 +124,10 @@ def verify(root, deep=False):
                 print(abi, "executed compressor registration", hex(entry), ", ".join(flags))
                 entry, flags = registered_module(data, "android_audiotrack", {"audio output", "audiotrack", "audiotrack-session-id"})
                 print(abi, "executed AudioTrack session option registration", hex(entry), ", ".join(flags))
+                entry, flags = registered_module(data, "scaletempo", {"audio filter"})
+                print(abi, "executed normal-pitch rate filter registration", hex(entry), ", ".join(flags))
+                entry, flags = registered_module(data, "adaptive", {"demux", "adaptive-maxbuffer", "adaptive-livedelay", "adaptive-lowlatency"})
+                print(abi, "executed adaptive read-ahead option registration", hex(entry), ", ".join(flags))
             else:
                 print(abi, "matches registration-audited compressor binary and AAR")
     return True
