@@ -13,6 +13,10 @@ final class DebugOverlay {
     if (debug) return error && !text.contains("Press Play to retry") ? text + " Press Play to retry." : text;
     if (error) return "Unable to play. Press Play to retry.";
     if (text.startsWith("Playing")) return "";
+    if (text.startsWith("Acquiring Satellite: ")) {
+      int end = text.indexOf('%');
+      return end >= 0 ? text.substring(0, end + 1) : "Acquiring Satellite...";
+    }
     if (text.startsWith("Buffering")) {
       int end = text.indexOf('%');
       return end >= 0 ? text.substring(0, end + 1) : "Buffering...";

@@ -40,7 +40,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }};
   final Runnable hide = new Runnable() { public void run() {
     if (banner == null || error) return;
-    if (active && ((live && !hasDisplayedFrame) || playbackStatus.startsWith("Tuning") || playbackStatus.startsWith("Buffering") || playbackStatus.startsWith("Retrying"))) {
+    if (active && ((live && !hasDisplayedFrame) || playbackStatus.startsWith("Tuning") || PlayerRetry.isBuffering(playbackStatus) || playbackStatus.startsWith("Retrying"))) {
       h.postDelayed(this, 1000); return;
     }
     banner.view.setVisibility(View.GONE);
@@ -279,7 +279,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       case MediaPlayer.Event.Buffering:
         int percent = Math.max(0,Math.min(100,Math.round(e.getBuffering())));
         if (live && !userPaused && liveBuffer.buffering(percent,SystemClock.elapsedRealtime())) { bumpLiveCache(); break; }
-        setStatus("Buffering " + percent + "%" + (live ? " (" + liveBuffer.cacheMs + " ms buffer)" : "") + (software ? " (software decoder)" : ""), false);
+        setStatus(PlayerRetry.bufferingText(live, percent, liveBuffer == null ? 0 : liveBuffer.cacheMs, software), false);
         if (percent >= 100 && mp.isPlaying()) setStatus("Playing" + (software ? " (software decoder)" : ""), false);
         break;
       case MediaPlayer.Event.Playing:
@@ -411,7 +411,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (changed) {
       if (isError) Log.e(TAG, text); else Log.i(TAG, text);
       if (isError && banner != null) { updateFormatBadge(); banner.floatingFormat.setVisibility(View.GONE); banner.view.setVisibility(View.VISIBLE); h.removeCallbacks(hide); }
-      else if (banner != null && text.startsWith("Buffering") && banner.view.getVisibility() != View.VISIBLE) showInfo();
+      else if (banner != null && PlayerRetry.isBuffering(text) && banner.view.getVisibility() != View.VISIBLE) showInfo();
     }
   }
   void updateBanner() {

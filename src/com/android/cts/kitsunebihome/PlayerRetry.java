@@ -20,4 +20,12 @@ final class PlayerRetry {
   static boolean liveStreamEnded(boolean live, boolean endedOrStopped, boolean pendingTune, boolean error) {
     return live && endedOrStopped && !pendingTune && !error;
   }
+  static final String LIVE_BUFFER_PREFIX = "Acquiring Satellite: ";
+  static String bufferingText(boolean live, int percent, int cacheMs, boolean software) {
+    if (live) return LIVE_BUFFER_PREFIX + percent + "%";
+    return "Buffering " + percent + "%" + (software ? " (software decoder)" : "");
+  }
+  static boolean isBuffering(String text) {
+    return text != null && (text.startsWith("Buffering") || text.startsWith(LIVE_BUFFER_PREFIX));
+  }
 }
