@@ -23,7 +23,7 @@ FLAGS = {
     "compressor-makeup-gain",
 }
 
-def registered_compressor(data):
+def registered_module(data, target, required):
     # Optional audit dependencies, never downloaded or installed by the build.
     from elftools.elf.elffile import ELFFile
     from unicorn import Uc, UC_ARCH_ARM64, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
@@ -74,9 +74,13 @@ def registered_compressor(data):
             vm.mem_write(extra(), (0x5678).to_bytes(width, "little"))
         elif prop == 0x107:  # VLC_MODULE_NAME
             state["name"] = text(value)
-            if state["name"] != "compressor":
+            if state["name"] != target:
                 vm.emu_stop()
                 return
+        elif prop == 0x101:  # VLC_MODULE_SHORTCUT count + string-pointer array
+            array = extra()
+            for index in range(value):
+                state.setdefault("strings", set()).add(text(pointer(array + index * width)))
         elif prop in (0x102, 0x1000):  # capability and config names
             state.setdefault("strings", set()).add(text(value))
         elif prop in (0x104, 0x105):  # Open and Close callbacks
@@ -94,16 +98,15 @@ def registered_compressor(data):
         uc.reg_write(regs[0], callback)
         uc.reg_write(regs[1], 0)
         uc.emu_start(entry, end, count=10000)
-        if state.get("name") == "compressor":
-            required = FLAGS | {"audio filter"}
+        if state.get("name") == target:
             if not required.issubset(state.get("strings", set())):
-                raise ValueError("compressor missing registered capability/config options")
+                raise ValueError(target + " missing registered capability/config options")
             callbacks = state.get("callbacks", [])
             executable = [s for s in segments if s["p_flags"] & 1]
             if len(callbacks) != 2 or not all(any(s["p_vaddr"] <= (v & ~1) < s["p_vaddr"] + s["p_memsz"] for s in executable) for v in callbacks):
-                raise ValueError("compressor Open/Close callbacks are not executable")
+                raise ValueError(target + " Open/Close callbacks are not executable")
             return entry, sorted(state["strings"])
-    raise ValueError("compressor not registered")
+    raise ValueError(target + " not registered")
 
 def verify(root, deep=False):
     with zipfile.ZipFile(root / "libs/vlc.aar") as archive:
@@ -117,8 +120,10 @@ def verify(root, deep=False):
             if archive.read("jni/" + abi + "/libvlc.so") != data:
                 raise ValueError(abi + ": unpacked library does not match the shipped AAR")
             if deep:
-                entry, flags = registered_compressor(data)
+                entry, flags = registered_module(data, "compressor", FLAGS | {"audio filter"})
                 print(abi, "executed compressor registration", hex(entry), ", ".join(flags))
+                entry, flags = registered_module(data, "android_audiotrack", {"audio output", "audiotrack", "audiotrack-session-id"})
+                print(abi, "executed AudioTrack session option registration", hex(entry), ", ".join(flags))
             else:
                 print(abi, "matches registration-audited compressor binary and AAR")
     return True

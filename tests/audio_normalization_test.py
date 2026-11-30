@@ -13,6 +13,9 @@ with tempfile.TemporaryDirectory() as d:
     p = Path(d)
     (p / "Context.java").write_text("""package android.content;
 public class Context {
+ public static final String AUDIO_SERVICE="audio";
+ public Object manager=new android.media.AudioManager();
+ public Object getSystemService(String s){return manager;}
  public SharedPreferences prefs=new SharedPreferences();
  public SharedPreferences getSharedPreferences(String k,int m){
   if(!"k".equals(k)||m!=0)throw new AssertionError("wrong preference file");return prefs;
@@ -24,6 +27,61 @@ public class SharedPreferences {
  public boolean getBoolean(String k,boolean v){return values.containsKey(k)?values.get(k):v;}
 }""")
     shutil.copy(src / "AudioNormalization.java", p / "AudioNormalization.java")
+    shutil.copy(src / "AudioLimiter.java", p / "AudioLimiter.java")
+    (p / "Build.java").write_text("""package android.os;
+public class Build { public static class VERSION {public static int SDK_INT=21;} }""")
+    (p / "AudioManager.java").write_text("""package android.media;
+public class AudioManager {
+ public static int id=42,calls=0;public static boolean fail=false;
+ public int generateAudioSessionId(){calls++;if(fail)throw new SecurityException();return id;}
+}""")
+    (p / "DynamicsProcessing.java").write_text("""package android.media.audiofx;
+public class DynamicsProcessing {
+ public static final int VARIANT_FAVOR_TIME_RESOLUTION=1;
+ public static int mode=0,created=0,released=0,session=0;
+ Config config;
+ public DynamicsProcessing(int priority,int id,Config cfg) {
+  created++;session=id;
+  if(id<=0)throw new AssertionError("session zero");
+  if(mode==1)throw new UnsupportedOperationException();
+  if(mode==2)throw new NoClassDefFoundError();
+  config=cfg;
+ }
+ public boolean hasControl(){return mode!=3;}
+ public int setEnabled(boolean on){return mode==4?-1:0;}
+ public boolean getEnabled(){return mode!=5;}
+ public int getChannelCount(){return mode==6?0:6;}
+ public Config getConfig(){return config;}
+ public Limiter getLimiterByChannelIndex(int i) {
+  if(mode==7)return new Limiter(true,true,0,.1f,60f,4,0,1);
+  return config.limiter;
+ }
+ public void release(){released++;}
+ public static class Limiter {
+  boolean use,enabled;float attack,release,ratio,threshold,gain;int group;
+  public Limiter(boolean u,boolean e,int g,float a,float r,float ratio,float t,float p) {
+   use=u;enabled=e;group=g;attack=a;release=r;this.ratio=ratio;threshold=t;gain=p;
+   if(!u||!e||g!=0||a!=.1f||r!=60f)throw new AssertionError("bad limiter");
+  }
+  public boolean isInUse(){return use;}public boolean isEnabled(){return enabled;}
+  public float getThreshold(){return threshold;}public float getRatio(){return ratio;}
+  public float getPostGain(){return gain;}
+ }
+ public static class Config {
+  Limiter limiter;
+  public boolean isLimiterInUse(){return true;}
+  public static class Builder {
+   Config cfg=new Config();
+   public Builder(int v,int channels,boolean pre,int pn,boolean mbc,int mn,boolean post,int on,boolean lim) {
+    if(v!=1||channels!=2||pre||pn!=0||mbc||mn!=0||post||on!=0||!lim)
+     throw new AssertionError("not limiter only");
+   }
+   public Builder setInputGainAllChannelsTo(float g){if(g!=0)throw new AssertionError();return this;}
+   public Builder setLimiterAllChannelsTo(Limiter l){cfg.limiter=l;return this;}
+   public Config build(){return cfg;}
+  }
+ }
+}""")
     (p / "AudioNormalizationTest.java").write_text("""package com.android.cts.kitsunebihome;
 import android.content.Context;import java.util.*;
 class AudioNormalizationTest {
@@ -32,7 +90,7 @@ class AudioNormalizationTest {
   Context c=new Context();List<String> opts=new ArrayList<String>();
   opts.add("--network-caching=3000");AudioNormalization.addOptions(c,opts);
   ok(opts.size()==9);ok(opts.get(0).equals("--network-caching=3000"));
-  String[] expected={"--audio-filter=compressor","--compressor-makeup-gain=12",
+  String[] expected={"--audio-filter=compressor","--compressor-makeup-gain=6",
    "--compressor-ratio=4","--compressor-threshold=-20","--compressor-attack=1.5",
    "--compressor-release=100","--compressor-rms-peak=1","--compressor-knee=1"};
   for(String e:expected)ok(opts.contains(e));
@@ -44,11 +102,70 @@ class AudioNormalizationTest {
   ok(on.equals(Arrays.asList(expected)));
   ok(new HashSet<String>(on).size()==on.size());
   ok(AudioNormalization.KEY.equals("audioNormalization"));
-  System.out.println(checks+" actual helper JVM preference/options checks passed");
+  android.os.Build.VERSION.SDK_INT=21;
+  AudioNormalization.Session legacy=AudioNormalization.create(c);
+  ok(legacy.enabled&&!legacy.limited&&legacy.sessionId==0);
+  List<String> legacyOpts=new ArrayList<String>();legacy.addOptions(legacyOpts);
+  ok(legacyOpts.contains("--compressor-makeup-gain=6"));
+  ok(android.media.AudioManager.calls==0);
+  android.os.Build.VERSION.SDK_INT=28;
+  c.prefs.values.put(AudioNormalization.KEY,false);
+  AudioNormalization.Session disabled=AudioNormalization.create(c);
+  List<String> disabledOpts=new ArrayList<String>();disabled.addOptions(disabledOpts);
+  ok(!disabled.enabled&&!disabled.limited&&disabledOpts.isEmpty());
+  ok(android.media.AudioManager.calls==0);
+  c.prefs.values.put(AudioNormalization.KEY,true);
+  AudioNormalization.Session limited=AudioNormalization.create(c);
+  ok(limited.enabled&&limited.limited&&limited.sessionId==42);
+  ok(android.media.audiofx.DynamicsProcessing.session==42);
+  List<String> limitedOpts=new ArrayList<String>();limited.addOptions(limitedOpts);
+  ok(limitedOpts.contains("--audiotrack-session-id=42"));
+  ok(limitedOpts.contains("--aout=audiotrack"));
+  ok(limitedOpts.contains("--compressor-makeup-gain=12"));
+  ok(!limitedOpts.contains("--compressor-makeup-gain=6"));
+  ok(limited.description.contains("platform limiter"));
+  // Reuse must not allocate another effect across retries.
+  int created=android.media.audiofx.DynamicsProcessing.created;
+  limited.addOptions(new ArrayList<String>());
+  ok(android.media.audiofx.DynamicsProcessing.created==created);
+  for(int mode=1;mode<=7;mode++) {
+   android.media.audiofx.DynamicsProcessing.mode=mode;
+   AudioNormalization.Session fallback=AudioNormalization.create(c);
+   ok(fallback.enabled&&!fallback.limited&&fallback.sessionId==0);
+   List<String> fallbackOpts=new ArrayList<String>();fallback.addOptions(fallbackOpts);
+   ok(fallbackOpts.contains("--compressor-makeup-gain=6"));
+   for(String o:fallbackOpts)ok(!o.startsWith("--aout=")&&!o.startsWith("--audiotrack-session-id="));
+  }
+  ok(android.media.audiofx.DynamicsProcessing.released==5);
+  android.media.audiofx.DynamicsProcessing.mode=0;
+  for(int id:new int[]{0,-1}) {
+   android.media.AudioManager.id=id;
+   int n=android.media.audiofx.DynamicsProcessing.created;
+   ok(!AudioNormalization.create(c).limited);
+   ok(android.media.audiofx.DynamicsProcessing.created==n);
+  }
+  android.media.AudioManager.id=42;android.media.AudioManager.fail=true;
+  ok(!AudioNormalization.create(c).limited);android.media.AudioManager.fail=false;
+  c.manager=null;ok(!AudioNormalization.create(c).limited);
+  System.out.println(checks+" actual helper JVM preference/session/effect fallback checks passed");
+ }
+}""")
+    (p / "LowApiTest.java").write_text("""package com.android.cts.kitsunebihome;
+public class LowApiTest {
+ public static void main(String[] args) {
+  android.os.Build.VERSION.SDK_INT=21;
+  AudioNormalization.Session s=AudioNormalization.create(new android.content.Context());
+  if(s.limited||!s.enabled||s.sessionId!=0)throw new AssertionError();
+  System.out.println("API21 loads and runs with DynamicsProcessing classes absent");
  }
 }""")
     subprocess.run(["javac", "--release", "8", "-d", d, *map(str, p.glob("*.java"))], check=True)
     subprocess.run(["java", "-cp", d, "com.android.cts.kitsunebihome.AudioNormalizationTest"], check=True)
+    for compiled in (p / "android/media/audiofx").glob("*.class"):
+        compiled.unlink()
+    subprocess.run(["java", "-cp", d, "com.android.cts.kitsunebihome.LowApiTest"], check=True)
+    outer=(p / "com/android/cts/kitsunebihome/AudioLimiter.class").read_bytes()
+    assert b"android/media/audiofx/DynamicsProcessing" not in outer
 
 controls = (src / "LauncherControls.java").read_text()
 assert controls.count('toggle(a, body, "Volume normalization", AudioNormalization.KEY') == 1
