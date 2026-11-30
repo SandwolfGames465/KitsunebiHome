@@ -578,13 +578,32 @@ public class MainActivity extends Activity {
 
   // ---- widgets ----
   boolean pickFull;
-  View hostView(int id) {
+  View hostView(int id) { return hostView(id, false); }
+  View hostView(int id, final boolean searchSlot) {
     if (!widgetsOk) return null;
     AppWidgetProviderInfo info = awm.getAppWidgetInfo(id); if (info == null) return null;
     final AppWidgetHostView v = host.createView(this, id, info); v.setAppWidget(id, info);
     final float dn = getResources().getDisplayMetrics().density;
     int mw = Math.round(info.minWidth / dn), mh = Math.round(info.minHeight / dn);
     try { v.updateAppWidgetSize(null, mw, mh, Math.max(mw, mw), Math.max(mh, mh)); } catch (Throwable t) {}
+    if (searchSlot) {
+      v.setPadding(0, 0, 0, 0);
+      final int[] last = {-1, -1};
+      v.addOnLayoutChangeListener(new View.OnLayoutChangeListener() { public void onLayoutChange(View x, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+        if (isFinishing() || !x.isAttachedToWindow()) return;
+        if (x.getPaddingLeft() != 0 || x.getPaddingTop() != 0 || x.getPaddingRight() != 0 || x.getPaddingBottom() != 0) x.setPadding(0, 0, 0, 0);
+        int w = Math.round((r - l) / dn), hh = Math.round((b - t) / dn); if (w <= 0 || hh <= 0) return;
+        if (w == last[0] && hh == last[1]) return;
+        last[0] = w; last[1] = hh;
+        try {
+          android.os.Bundle o = new android.os.Bundle();
+          o.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, w); o.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, w);
+          o.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, hh); o.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, hh);
+          awm.updateAppWidgetOptions(((AppWidgetHostView) x).getAppWidgetId(), o);
+          ((AppWidgetHostView) x).updateAppWidgetSize(o, w, hh, w, hh);
+        } catch (Throwable e) {} }});
+      return v;
+    }
     v.addOnLayoutChangeListener(new View.OnLayoutChangeListener() { public void onLayoutChange(View x, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
       if (r - l == or - ol && b - t == ob - ot) return;
       int w = Math.round((r - l) / dn), hh = Math.round((b - t) / dn); if (w <= 0 || hh <= 0) return;
@@ -688,7 +707,13 @@ public class MainActivity extends Activity {
   View searchSlot(View def) {
     LPFrame f = new LPFrame(this);
     View v = null; int id = sp.getInt("searchWidget", -1);
-    if (id >= 0 && widgetsOk) v = hostView(id);
+    if (id >= 0 && widgetsOk) v = hostView(id, true);
+    if (v != null) {
+      f.setBackground(rr(0x66000000, 24));
+      f.setClipToOutline(true);
+      f.setOutlineProvider(new android.view.ViewOutlineProvider() { public void getOutline(View x, android.graphics.Outline o) { o.setRoundRect(0, 0, x.getWidth(), x.getHeight(), dp(24)); }});
+      f.setMinimumHeight(dp(48));
+    }
     f.addView(v != null ? v : def, new FrameLayout.LayoutParams(-1, -1));
     f.cb = new Runnable() { public void run() { searchMenu(); }};
     return f;
