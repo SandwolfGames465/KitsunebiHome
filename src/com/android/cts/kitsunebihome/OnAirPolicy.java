@@ -26,6 +26,7 @@ final class OnAirPolicy {
   static State seenOn(State s, long now) { s.kind = ON; s.fails = 0; s.at = now; return s; }
   /** High-confidence failed probe. Needs consecutive failures before the channel is called off air. */
   static State seenFail(State s, long now) {
+    if (s.at != 0 && (now - s.at < 0 || now - s.at >= OFF_EXPIRY_MS)) { s.kind = UNKNOWN; s.fails = 0; } // stale or future history never counts
     s.fails = Math.min(1000, s.fails + 1); s.at = now;
     if (s.fails >= FAILS_TO_OFF) s.kind = OFF;
     return s;

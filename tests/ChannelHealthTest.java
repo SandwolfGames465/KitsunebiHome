@@ -10,8 +10,8 @@ public class ChannelHealthTest {
     public Editor edit(){return new Editor(){final Map<String,String> put=new HashMap<String,String>();final Set<String> rm=new HashSet<String>();
       public Editor putString(String k,String v){put.put(k,v);return this;} public Editor remove(String k){rm.add(k);return this;}
       public void apply(){sets++;d.putAll(put);for(String r:rm)d.remove(r);}};}}
-  static class Ctx extends Context{ Prefs p=new Prefs(); ChannelHealthProvider prov; Ctx main; int calls; boolean player;
-    public SharedPreferences getSharedPreferences(String n,int m){ if(player) throw new AssertionError("player touched prefs"); ok(n.equals("channel_health")||n.equals("channel_onair"),"prefs name"); return p;}
+  static class Ctx extends Context{ Prefs p=new Prefs(), po=new Prefs(); ChannelHealthProvider prov; Ctx main; int calls; boolean player;
+    public SharedPreferences getSharedPreferences(String n,int m){ if(player) throw new AssertionError("player touched prefs"); ok(n.equals("channel_health")||n.equals("channel_onair"),"prefs name"); return n.equals("channel_onair")?po:p;}
     public ContentResolver getContentResolver(){return new ContentResolver(){public Bundle call(Uri u,String m,String a,Bundle e){calls++;ok(u.getAuthority().equals(ChannelHealthProvider.AUTHORITY),"auth");return main.prov.call(m,a,e);}};}}
   static LiveData.Channel ch(String id){LiveData.Channel c=new LiveData.Channel();c.id=id;c.tvgId="t"+id;c.slot=1;c.url="http://secret/x?pw=1";return c;}
   static void drain() throws Exception { ChannelHealth.EXEC.submit(new Runnable(){public void run(){}}).get(); }
@@ -63,6 +63,7 @@ public class ChannelHealthTest {
     ok(c.p.d.containsKey(id),"provider wrote");
     ChannelHealthPolicy.State w2=ChannelHealthPolicy.State.decode(c.p.d.get(id)); ok(w2.evView==30000&&w2.evStalls==1,"provider state");
     ok(c.p.d.get(id).indexOf("secret")<0,"no url");
+    // NOTE: Ctx.getContentResolver delegates in one JVM to the provider object. It checks the call contract only; it is NOT cross-process proof.
     // calls with bad input
     Bundle bad=new Bundle(); c.prov.call("viewing",id,bad); c.prov.call("viewing","short",bad); c.prov.call("zzz",id,bad); ok(ChannelHealthPolicy.State.decode(c.p.d.get(id)).evView==30000,"invalid ignored");
     // main process direct + color
@@ -89,6 +90,9 @@ public class ChannelHealthTest {
     ChannelHealth.noteOnAir(pc,oa); drain(); ok(ChannelHealth.onAir(pc,oa)==OnAirPolicy.ON,"tune clears");
     ok(ChannelHealth.onAir(pc,null)==OnAirPolicy.UNKNOWN&&ChannelHealth.onAir(null,oa)==OnAirPolicy.UNKNOWN,"onair null safe");
     c.prov.call("onair_fail","short",null); ok(c.prov.call("onair_get","short",null).getInt("onair",9)==OnAirPolicy.UNKNOWN,"bad id ignored");
+    { String oid=ChannelHealth.identity(oa); ok(c.po.d.containsKey(oid)||pc.main.po.d.containsKey(oid),"onair id in onair map"); ok(!c.p.d.containsKey(oid),"onair write never lands in health map");
+      LiveData.Channel hc=ch("hh"); ChannelHealth.noteStall(c,hc); drain(); String hid=ChannelHealth.identity(hc); ok(c.p.d.containsKey(hid)&&!c.po.d.containsKey(hid),"health write never lands in onair map");
+      ok(ChannelHealth.onAir(c,hc)==OnAirPolicy.UNKNOWN,"health write is not on-air evidence"); }
     System.out.println("channel health ok: "+checks+" checks");
   }
 }

@@ -12,6 +12,11 @@ public class OnAirTest {
     OnAirPolicy.seenFail(s,t+5); ok(OnAirPolicy.effective(s,t+6)==OnAirPolicy.ON,"single fail after on stays on");
     OnAirPolicy.State d=OnAirPolicy.State.decode(s.encode()); ok(d.kind==s.kind&&d.fails==s.fails&&d.at==s.at,"roundtrip");
     for(String x:new String[]{null,"","9|0|1","1|0","a|b|c","1|0|1|2"}) ok(OnAirPolicy.State.decode(x).kind==OnAirPolicy.UNKNOWN,"bad "+x);
+    OnAirPolicy.State z=new OnAirPolicy.State(); OnAirPolicy.seenFail(z,t); OnAirPolicy.seenFail(z,t+1); ok(OnAirPolicy.effective(z,t+2)==OnAirPolicy.OFF,"z off");
+    long later=t+OnAirPolicy.OFF_EXPIRY_MS+10; OnAirPolicy.seenFail(z,later); ok(OnAirPolicy.effective(z,later)==OnAirPolicy.UNKNOWN&&z.fails==1,"expired OFF needs 2 fresh fails");
+    OnAirPolicy.seenFail(z,later+1); ok(OnAirPolicy.effective(z,later+2)==OnAirPolicy.OFF,"fresh streak off");
+    OnAirPolicy.State f=new OnAirPolicy.State(); OnAirPolicy.seenFail(f,t+5000); OnAirPolicy.seenFail(f,t); ok(OnAirPolicy.effective(f,t+1)==OnAirPolicy.UNKNOWN&&f.fails==1,"future stamp reset");
+    OnAirPolicy.State g2=new OnAirPolicy.State(); OnAirPolicy.seenFail(g2,t); OnAirPolicy.seenFail(g2,t+OnAirPolicy.OFF_EXPIRY_MS+1); ok(g2.fails==1&&g2.kind==OnAirPolicy.UNKNOWN,"stale single fail not combined");
     System.out.println("onair ok: "+n+" checks");
   }
 }
