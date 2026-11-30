@@ -21,6 +21,7 @@ public class MainActivity extends Activity {
   static final int ORANGE = 0xffff9900, DARK = 0xff232f3e, GRAY = 0xffe3e6e6;
   SharedPreferences sp;
   LinearLayout root, tabRow, content, hint;
+  StatusIp statusIp;
   TabPager pager; PageRecord incoming; HorizontalScrollView tabScroll;
   String cur = "home";
   GuidePager guidePager;
@@ -186,6 +187,8 @@ public class MainActivity extends Activity {
   }
 
   void build() {
+    boolean restartStatusIp = statusIp != null && statusIp.started;
+    if (statusIp != null) statusIp.stop();
     if (pager != null) pager.abort();
     land = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
     root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
@@ -219,7 +222,15 @@ public class MainActivity extends Activity {
     pager = new TabPager(this); content.addView(pager, new LinearLayout.LayoutParams(-1, -1));
     root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
     hint = new LinearLayout(this); hint.setBackgroundColor(DARK);
-    root.addView(hint, new LinearLayout.LayoutParams(-1, -2));
+    LinearLayout statusStrip = new LinearLayout(this); statusStrip.setBackgroundColor(DARK);
+    statusStrip.setGravity(Gravity.CENTER_VERTICAL);
+    root.addView(statusStrip, new LinearLayout.LayoutParams(-1, -2));
+    statusStrip.addView(hint, new LinearLayout.LayoutParams(0, -2, 1));
+    TextView ipLabel = new TextView(this); ipLabel.setTextColor(0xffffffff); ipLabel.setSingleLine(true);
+    ipLabel.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL); ipLabel.setPadding(dp(12), dp(6), dp(12), dp(6));
+    ipLabel.setVisibility(View.GONE); statusStrip.addView(ipLabel, new LinearLayout.LayoutParams(-2, -2));
+    statusIp = new StatusIp(this, ipLabel);
+    if (restartStatusIp) statusIp.start();
     if (wallpaper == null) wallpaper = new LauncherWallpaper(this);
     wallpaper.attach(root);
     refreshTabs(); select(cur); updateHint();
@@ -1108,10 +1119,11 @@ public class MainActivity extends Activity {
   @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) { if (rq == 10) { askedPhone = false; return; }
     if (rq == 9) { ensureDirs(); select(cur); return; }
     if ((rq == 7 || rq == 8) && (cur.equals("recommendations") || cur.equals("video") || cur.equals("music") || cur.equals("audiobooks") || cur.equals("books"))) select(cur); }
-  @Override protected void onStart() { super.onStart(); registerRemoved(); try { host.startListening(); } catch (Exception e) {} }
-  @Override protected void onStop() { super.onStop(); try { host.stopListening(); } catch (Exception e) {} stopTick(); }
+  @Override protected void onStart() { super.onStart(); if (statusIp != null) statusIp.start(); registerRemoved(); try { host.startListening(); } catch (Exception e) {} }
+  @Override protected void onStop() { if (statusIp != null) statusIp.stop(); super.onStop(); try { host.stopListening(); } catch (Exception e) {} stopTick(); }
   @Override protected void onPause() { if (foreground == this) foreground = null; super.onPause(); }
   @Override protected void onDestroy() {
+    if (statusIp != null) statusIp.stop();
     if (pager != null) pager.abort(); if (page != null) page.destroy(this); unregisterRemoved(); super.onDestroy(); }
   @Override protected void onResume() { super.onResume(); SecureSettingsAccess.ensure(this); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
   @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {

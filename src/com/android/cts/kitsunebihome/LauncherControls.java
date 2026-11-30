@@ -159,6 +159,9 @@ final class LauncherControls {
     toggle(a, body, "Volume normalization", AudioNormalization.KEY, new Runnable() { public void run() {
       Toast.makeText(a, "Applies the next time playback opens", Toast.LENGTH_SHORT).show();
     }});
+    if (StatusIp.offered(a)) toggle(a, body, "Show IP on Status Bar", StatusIp.KEY, new Runnable() { public void run() {
+      if (a.statusIp != null) a.statusIp.refresh();
+    }});
     action(a, body, d, "Launcher wallpaper", new Runnable() { public void run() { a.wallpaper.menu(); }});
     toggle(a, body, "Force app wallpaper", "wallForce", new Runnable() { public void run() { a.wallpaper.refresh(false); }});
     toggle(a, body, "Hide Games from Apps", "hideGamesFromApps", new Runnable() { public void run() { a.select(a.cur); }});
