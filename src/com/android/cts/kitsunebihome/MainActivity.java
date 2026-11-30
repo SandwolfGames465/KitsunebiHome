@@ -184,6 +184,7 @@ public class MainActivity extends Activity {
     else if (id.equals("games")) v = appsPage(true);
     else if (id.equals("widgets")) v = widgetsPage();
     else if (id.equals("recommendations")) v = recoPage();
+    else if (id.equals("notifications")) v = NotificationsPage.build(this);
     else if (id.equals("livetv")) v = LiveGuide.build(this);
     else if (id.equals("video") || id.equals("music") || id.equals("audiobooks")) v = MediaPage.build(this, id);
     else if (id.equals("files")) v = filesPage();

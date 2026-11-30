@@ -35,7 +35,7 @@ final class TabOrder {
     return out;
   }
   static final String FILES = "files";
-  static final String[] ADDABLE = {"books", "video", "games", "apps", "music", "audiobooks", "livetv", "widgets", "recommendations"};
+  static final String[] ADDABLE = {"books", "video", "games", "apps", "music", "audiobooks", "livetv", "widgets", "recommendations", "notifications"};
 
   /** Removes id unless it is home or the last tab. Returns the tab to show (a neighbor if cur was removed). */
   static String remove(List<String> tabs, String cur, String id) {
