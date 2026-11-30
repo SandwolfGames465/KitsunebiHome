@@ -53,7 +53,7 @@ public class BadgeRenderTest {
   assertEquals(View.VISIBLE,b.format.getVisibility());assertEquals(View.VISIBLE,b.formatSlot.getVisibility());assertEquals(View.GONE,b.floatingFormat.getVisibility());
   android.graphics.Bitmap bm=android.graphics.Bitmap.createBitmap(b.format.getWidth(),b.format.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);bm.eraseColor(0xff202020);b.format.draw(new android.graphics.Canvas(bm));
   try(java.io.FileOutputStream o=new java.io.FileOutputStream(System.getProperty("badge.out")+"/badges-live.png")){bm.compress(android.graphics.Bitmap.CompressFormat.PNG,100,o);}catch(Exception e){throw new RuntimeException(e);}
-  int W=bm.getWidth(),H=bm.getHeight(),lit=0,audioLit=0,satLit=0; int audioTop=b.format.getChildAt(2).getTop(),audioBot=b.format.getChildAt(2).getBottom();
+  int W=bm.getWidth(),H=bm.getHeight(),lit=0,audioLit=0,satLit=0; int audioTop=b.format.getChildAt(1).getTop(),audioBot=b.format.getChildAt(1).getBottom();
   for(int y=0;y<H;y++)for(int x=0;x<W;x++){int p=bm.getPixel(x,y); boolean white=((p>>16)&255)>200&&((p>>8)&255)>200&&(p&255)>200; if(white){lit++; if(y>=audioTop&&y<audioBot)audioLit++; if(y<b.format.getChildAt(0).getBottom())satLit++;}}
   assertTrue("white art present "+lit,lit>200); assertTrue("audio art "+audioLit,audioLit>100); 
   assertTrue("SAT text "+satLit,satLit>40);

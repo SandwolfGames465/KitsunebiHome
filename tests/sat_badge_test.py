@@ -13,7 +13,7 @@ package com.android.cts.kitsunebihome;
 public class T{ public static void main(String[] x){
  if(!PlayerBanner.showSat(true)||PlayerBanner.showSat(false)) throw new AssertionError(1);
  if(!"SAT over IP".equals(PlayerBanner.SAT_LABEL)) throw new AssertionError(2);
- String[] k=PlayerBanner.badgeKinds(true,1,1); if(!String.join(",",k).equals("sat,video,audio")) throw new AssertionError(3);
+ String[] k=PlayerBanner.badgeKinds(true,1,1); if(!String.join(",",k).equals("sat,audio,video")) throw new AssertionError(3);
  if(!String.join(",",PlayerBanner.badgeKinds(false,0,1)).equals("audio")||PlayerBanner.badgeKinds(false,0,0).length!=0) throw new AssertionError(4);}}
 """)
 sdk=str(repo/"sdk/android-36/android.jar"); cls=str(repo/"out/cls")

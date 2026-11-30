@@ -77,7 +77,7 @@ class PlayerBanner {
     setFormat("", "");
   }
   static final int BADGE_DP = 20;
-  /** Vertical right-aligned chip: SAT over IP, video tier, audio flag, each BADGE_DP tall. */
+  /** Vertical right-aligned chip: SAT over IP, audio flag, video tier last, each BADGE_DP tall. */
   LinearLayout formatText() {
     LinearLayout c = new LinearLayout(activity); c.setOrientation(LinearLayout.VERTICAL);
     c.setGravity(Gravity.RIGHT); c.setFocusable(false); c.setClickable(false);
@@ -88,7 +88,7 @@ class PlayerBanner {
   /** Pure policy: ordered visible badge kinds. Unknown values are omitted entirely. */
   static String[] badgeKinds(boolean sat, int videoRes, int audioRes) {
     ArrayList<String> k = new ArrayList<>();
-    if (sat) k.add("sat"); if (videoRes != 0) k.add("video"); if (audioRes != 0) k.add("audio");
+    if (sat) k.add("sat"); if (audioRes != 0) k.add("audio"); if (videoRes != 0) k.add("video");
     return k.toArray(new String[0]);
   }
   static int videoResource(String video) {
@@ -136,8 +136,8 @@ class PlayerBanner {
       t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, satTextPx(dp(wide ? 118 : 108) - dp(10)));
       chip.addView(t, row(-2)); desc.append(SAT_LABEL);
     }
-    if (vr != 0 && addFlag(chip, vr, !sat)) desc.append(desc.length() > 0 ? ", " : "").append(video);
-    if (ar != 0 && addFlag(chip, ar, chip.getChildCount() == 0)) desc.append(desc.length() > 0 ? ", " : "").append(audio);
+    if (ar != 0 && addFlag(chip, ar, !sat)) desc.append(desc.length() > 0 ? ", " : "").append(audio);
+    if (vr != 0 && addFlag(chip, vr, chip.getChildCount() == 0)) desc.append(desc.length() > 0 ? ", " : "").append(video);
     chip.setContentDescription(desc.toString());
   }
   /** Largest size up to 20dp (glyphs ~14dp, comparable to flags) that fits the reserved slot width. */
