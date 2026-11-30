@@ -45,7 +45,7 @@ public final class RebootCountdownService extends Service {
     if(running)return START_NOT_STICKY;
     if(i==null||!RebootSchedule.claim(this,i.getStringExtra("occurrence"),clock.wall())){stopSelf();return START_NOT_STICKY;}
     barrier=UpdateRebootBarrier.forContext(this);
-    reservation=barrier.reserveCountdown();
+    reservation=UpdaterRunner.reserveCountdown(this,barrier);
     if(reservation==null){ending=true;RebootSchedule.defer(this,clock.wall(),"Reboot deferred: update or recovery in progress");stopSelf();return START_NOT_STICKY;}
     running=true;
     revision=RebootSchedule.prefs(this).getString(RebootSchedule.REVISION,"");

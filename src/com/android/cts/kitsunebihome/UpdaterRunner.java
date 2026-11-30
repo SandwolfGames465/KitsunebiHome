@@ -12,6 +12,51 @@ import java.util.concurrent.locks.ReentrantLock;
 /** One serial background pass. Busy means defer, not queue an installer behind another installer. */
 final class UpdaterRunner {
     private static final ReentrantLock RUN_GATE=new ReentrantLock();
+    /** Whole-pass interlock. Gate BEFORE opening any fd for this stable inode.
+     * POSIX closing even a losing local contender fd can drop our process-wide OS lock.
+     * Never unlink the inode, wait, expire a pass, or infer an install is terminal here.
+     */
+    static final class PassGate implements Closeable {
+        private final RandomAccessFile fd;
+        private final FileLock held;
+        private boolean closed;
+        private PassGate(RandomAccessFile fd,FileLock held){this.fd=fd;this.held=held;}
+        static PassGate acquire(Context c) {
+            if(RUN_GATE.isHeldByCurrentThread()||!RUN_GATE.tryLock())return null;
+            RandomAccessFile fd=null;FileLock held=null;boolean owned=false;
+            try {
+                File directory=c.getNoBackupFilesDir();
+                if(!directory.isDirectory()&&!directory.mkdirs())return null;
+                fd=new RandomAccessFile(new File(directory,"updater-run.lock"),"rw");
+                held=fd.getChannel().tryLock();
+                if(held==null)return null;
+                PassGate gate=new PassGate(fd,held);owned=true;return gate;
+            }catch(IOException|RuntimeException unavailable){return null;}
+            finally {
+                if(!owned){
+                    try {if(held!=null)held.release();}catch(IOException ignored){}
+                    try {if(fd!=null)fd.close();}catch(IOException ignored){}
+                    finally {RUN_GATE.unlock();}
+                }
+            }
+        }
+        public void close()throws IOException {
+            if(closed)return;
+            if(!RUN_GATE.isHeldByCurrentThread())throw new IllegalStateException("Pass gate owner changed");
+            closed=true;
+            try {try{held.release();}finally{fd.close();}}
+            finally {RUN_GATE.unlock();}
+        }
+    }
+    /** Same interlock as the entire check/download/verify pass, held through reservation.
+     * Once countdown wins, the durable barrier blocks a subsequently starting updater.
+     */
+    static String reserveCountdown(Context c,UpdateRebootBarrier barrier) {
+        if(barrier==null)return null;
+        try(PassGate gate=PassGate.acquire(c)){
+            return gate==null?null:barrier.reserveCountdown();
+        }catch(IOException|RuntimeException unavailable){return null;}
+    }
     private static final ExecutorService WORKER=new ThreadPoolExecutor(1,1,15,TimeUnit.SECONDS,
         new SynchronousQueue<Runnable>(),new ThreadFactory(){public Thread newThread(Runnable r){
             Thread t=new Thread(r,"updater-runner");t.setDaemon(true);return t;}});
@@ -40,16 +85,15 @@ final class UpdaterRunner {
     /** Worker-only, injectable for offline tests. Never invokes network/installer from the main thread. */
     static void run(Context c,String only,boolean manual,Dependencies deps,UpdaterHttp.Transport http)throws Exception {
         if(Looper.myLooper()==Looper.getMainLooper())throw new IllegalStateException("Updater needs a worker");
-        if(RUN_GATE.isHeldByCurrentThread()||!RUN_GATE.tryLock()){status="Updater already checking";return;}
-        running=true;
-        try{
-            File directory=c.getNoBackupFilesDir();
-            if(!directory.isDirectory()&&!directory.mkdirs())throw new IOException("Private storage unavailable");
-            try(RandomAccessFile fd=new RandomAccessFile(new File(directory,"updater-run.lock"),"rw");
-                FileLock held=fd.getChannel().tryLock()){
-                if(held==null){status="Updater already checking";return;}
-                UpdaterStore store=new UpdaterStore(c);store.ensureSelf(c.getPackageName());
+        try(PassGate gate=PassGate.acquire(c)){
+            if(gate==null){status="Updater pass or countdown reservation is busy";return;}
+            running=true;
+            try{
                 deps.recover();
+                if(UpdateRebootBarrier.forContext(c).read().busy()){
+                    status="Deferred. Another install or reboot is busy";return;
+                }
+                UpdaterStore store=new UpdaterStore(c);store.ensureSelf(c.getPackageName());
                 UpdaterStore.State initial=store.read();
                 for(UpdaterStore.Entry entry:initial.entries.values()){
                     if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Updater cancelled");
@@ -58,8 +102,8 @@ final class UpdaterRunner {
                     check(c,store,entry,manual,deps,http);
                     if(deps.busy())break;
                 }
-            }
-        }finally{running=false;RUN_GATE.unlock();}
+            }finally{running=false;}
+        }
     }
     private static void check(Context c,final UpdaterStore store,final UpdaterStore.Entry entry,boolean manual,
                               Dependencies deps,UpdaterHttp.Transport http)throws Exception {

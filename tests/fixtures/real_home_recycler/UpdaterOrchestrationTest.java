@@ -149,4 +149,112 @@ public class UpdaterOrchestrationTest {
         try{UpdaterRunner.run(context,PKG,true,new Fake(),http);fail();}catch(IllegalStateException expected){}
         assertEquals(0,http.requests);
     }
+    static void await(CountDownLatch latch)throws IOException {
+        try{if(!latch.await(10,TimeUnit.SECONDS))throw new IOException("test latch timeout");}
+        catch(InterruptedException e){Thread.currentThread().interrupt();throw new InterruptedIOException("interrupted");}
+    }
+    void blockedPass(final String phase)throws Exception {
+        if("metadata".equals(phase))store.put(UpdaterStore.Entry.github(PKG,"example","repo",""));
+        else direct();
+        final CountDownLatch entered=new CountDownLatch(1),release=new CountDownLatch(1);
+        final Fake fake=new Fake(){
+            boolean blocked;
+            void block()throws IOException{if(!blocked){blocked=true;entered.countDown();await(release);}}
+            @Override public boolean busy(){
+                if("gap".equals(phase)&&installs>0)try{block();}catch(IOException e){throw new RuntimeException(e);}
+                return super.busy();
+            }
+            @Override public UpdaterRunner.Verified verify(File file,UpdaterStore.Entry entry,UpdaterSources.Candidate source)throws Exception{
+                if("verification".equals(phase))block();
+                final UpdaterRunner.Verified value=super.verify(file,entry,source);
+                return new UpdaterRunner.Verified(){
+                    public void recheck()throws Exception{if("recheck".equals(phase))block();value.recheck();}
+                    public void close()throws IOException{value.close();}
+                };
+            }
+        };
+        final Http http=new Http(){
+            @Override public UpdaterHttp.Response get(String url,Map<String,String> headers)throws IOException{
+                if("metadata".equals(phase)||"download".equals(phase)){
+                    entered.countDown();await(release);
+                    if("metadata".equals(phase))throw new IOException("offline metadata after release");
+                }
+                return super.get(url,headers);
+            }
+        };
+        ExecutorService executor=Executors.newSingleThreadExecutor();
+        Future<?> pass=executor.submit(new Callable<Void>(){public Void call()throws Exception{
+            UpdaterRunner.run(context,PKG,true,fake,http);return null;
+        }});
+        UpdateRebootBarrier barrier=UpdateRebootBarrier.forContext(context);
+        try{
+            assertTrue("phase not reached "+phase,entered.await(10,TimeUnit.SECONDS));
+            assertNull("countdown raced "+phase,UpdaterRunner.reserveCountdown(context,barrier));
+            assertEquals(UpdateRebootBarrier.Kind.IDLE,barrier.read().kind);
+        }finally{release.countDown();try{pass.get(10,TimeUnit.SECONDS);}finally{executor.shutdownNow();}}
+        String token=UpdaterRunner.reserveCountdown(context,barrier);
+        assertNotNull("pass did not release gate "+phase,token);assertTrue(barrier.cancelCountdown(token));
+    }
+    @Test public void metadataPassBlocksCountdown()throws Exception{blockedPass("metadata");}
+    @Test public void downloadPassBlocksCountdown()throws Exception{blockedPass("download");}
+    @Test public void verificationPassBlocksCountdown()throws Exception{blockedPass("verification");}
+    @Test public void finalRecheckPassBlocksCountdown()throws Exception{blockedPass("recheck");}
+    @Test public void betweenEntryGapBlocksCountdown()throws Exception{blockedPass("gap");}
+    @Test public void countdownWinningFirstPreventsAnyMetadataOrDownload()throws Exception{
+        store.put(UpdaterStore.Entry.github(PKG,"example","repo",""));
+        UpdateRebootBarrier barrier=UpdateRebootBarrier.forContext(context);
+        String token=UpdaterRunner.reserveCountdown(context,barrier);assertNotNull(token);
+        Fake fake=new Fake();Http http=new Http();run(fake,http);
+        assertEquals(0,http.requests);assertEquals(0,fake.verifies);assertEquals(0,fake.installs);
+        assertEquals(UpdateRebootBarrier.Kind.COUNTDOWN,barrier.read().kind);
+        assertTrue(barrier.cancelCountdown(token));
+    }
+    File passLock(){return new File(context.getNoBackupFilesDir(),"updater-run.lock");}
+    String pythonProbe()throws Exception{
+        String script="import fcntl,sys\nf=open(sys.argv[1],'a+b')\ntry:\n fcntl.lockf(f,fcntl.LOCK_EX|fcntl.LOCK_NB);print('free')\nexcept BlockingIOError:\n print('held')\n";
+        java.lang.Process process=new ProcessBuilder("python3","-c",script,passLock().getAbsolutePath()).redirectErrorStream(true).start();
+        try{
+            assertTrue(process.waitFor(5,TimeUnit.SECONDS));
+            BufferedReader out=new BufferedReader(new InputStreamReader(process.getInputStream(),"UTF-8"));
+            String answer=out.readLine();assertEquals(0,process.exitValue());return answer;
+        }finally{process.destroy();}
+    }
+    @Test public void localContendersNeverOpenAndCloseAnFdThatDropsPassOsLock()throws Exception{
+        final UpdateRebootBarrier barrier=UpdateRebootBarrier.forContext(context);
+        ExecutorService contender=Executors.newSingleThreadExecutor();
+        try(UpdaterRunner.PassGate gate=UpdaterRunner.PassGate.acquire(context)){
+            assertNotNull(gate);assertNull(UpdaterRunner.PassGate.acquire(context));
+            assertEquals("held",pythonProbe());
+            contender.submit(new Callable<Void>(){public Void call()throws Exception{
+                for(int i=0;i<30;i++){
+                    assertNull(UpdaterRunner.PassGate.acquire(context));
+                    assertNull(UpdaterRunner.reserveCountdown(context,barrier));
+                }
+                return null;
+            }}).get(5,TimeUnit.SECONDS);
+            assertEquals("held",pythonProbe());
+        }finally{contender.shutdownNow();}
+        assertEquals("free",pythonProbe());
+    }
+    @Test public void externalProcessCrashReleasesPassButUnknownInstallRemainsBusy()throws Exception{
+        String script="import fcntl,sys\nf=open(sys.argv[1],'a+b')\nfcntl.lockf(f,fcntl.LOCK_EX)\nprint('held',flush=True)\nsys.stdin.read()\n";
+        java.lang.Process process=new ProcessBuilder("python3","-c",script,passLock().getAbsolutePath()).redirectErrorStream(true).start();
+        try{
+            assertEquals("held",new BufferedReader(new InputStreamReader(process.getInputStream(),"UTF-8")).readLine());
+            assertNull(UpdaterRunner.PassGate.acquire(context));
+            assertNull(UpdaterRunner.reserveCountdown(context,UpdateRebootBarrier.forContext(context)));
+            assertEquals("held",pythonProbe());
+        }finally{process.destroy();assertTrue(process.waitFor(5,TimeUnit.SECONDS));}
+        // OS lock death by itself permits a new pre-install pass, never durable install recovery.
+        direct();Fake fake=new Fake();Http http=new Http();run(fake,http);
+        assertEquals(1,http.requests);assertEquals(1,fake.installs);
+        UpdateRebootBarrier barrier=UpdateRebootBarrier.forContext(context);
+        String install=barrier.reserveInstall("app",PKG,2);assertNotNull(install);
+        assertNull(UpdaterRunner.reserveCountdown(context,barrier));
+        Fake blocked=new Fake();Http untouched=new Http();run(blocked,untouched);
+        assertEquals(0,untouched.requests);assertEquals(0,blocked.installs);
+        assertEquals(UpdateRebootBarrier.Kind.INSTALL,barrier.read().kind);
+        assertEquals(install,barrier.read().token);
+    }
+
 }
