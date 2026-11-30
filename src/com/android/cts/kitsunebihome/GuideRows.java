@@ -162,8 +162,8 @@ final class GuideRows extends RecyclerView.Adapter<GuideRows.Holder> {
     h.channel.setOnClickListener(play);h.channel.setOnLongClickListener(fav);
     h.channel.setOnFocusChangeListener(new View.OnFocusChangeListener(){public void onFocusChange(View v,boolean has){if(has&&owner.active)LiveGuide.noteFocus(pager,ids,ix,false,0);}});
     h.programmes.removeAllViews();long end=t0+LiveGuide.HOURS*3600000L,cur=t0;
-    List<LiveData.Prog> original=LiveData.progs.get(ch.id);List<LiveData.Prog> pl=null;
-    synchronized(LiveData.progs){if(original!=null)pl=new ArrayList<LiveData.Prog>(original);}
+    List<LiveData.Prog> pl=null;
+    synchronized(LiveData.progs){List<LiveData.Prog> original=LiveData.progs.get(ch.id);if(original!=null)pl=new ArrayList<LiveData.Prog>(original);}
     if(pl!=null)for(LiveData.Prog p:pl){
       if(p.stop<=cur||p.start>=end)continue;
       if(p.start>cur){h.programmes.addView(LiveGuide.cell(a,"",(p.start-cur)/60000f*ppm,rowHeight,null,null,false));cur=p.start;}
@@ -181,11 +181,16 @@ final class GuideRows extends RecyclerView.Adapter<GuideRows.Holder> {
   }
   long anchor(View v){Object tag=v==null?null:v.getTag();if(tag instanceof long[])return ((long[])tag)[0];return t0+Math.round(pager.timeX/ppm)*60000L;}
   View programTarget(Holder h,long anchor){
-    for(int i=0;i<h.programmes.getChildCount();i++){
+    int n=h.programmes.getChildCount(),k=0;
+    long[] starts=new long[n],stops=new long[n];View[] cells=new View[n];
+    for(int i=0;i<n;i++){
       View v=h.programmes.getChildAt(i);Object tag=v.getTag();
-      if(v.isFocusable()&&tag instanceof long[]){long[] range=(long[])tag;if(anchor>=range[0]&&anchor<range[1])return v;}
+      if(v.isFocusable()&&tag instanceof long[]){
+        long[] range=(long[])tag;starts[k]=range[0];stops[k]=range[1];cells[k++]=v;
+      }
     }
-    for(int i=0;i<h.programmes.getChildCount();i++)if(h.programmes.getChildAt(i).isFocusable())return h.programmes.getChildAt(i);
-    return h.channel;
+    if(k==0)return h.channel;
+    int ix=GuideFocus.programIndex(java.util.Arrays.copyOf(starts,k),java.util.Arrays.copyOf(stops,k),anchor);
+    return ix<0?h.channel:cells[ix];
   }
 }

@@ -49,6 +49,24 @@ public class GuideRecyclerTest {
  }
  void focus(int row,boolean program){pager.requestRow(row,program,GuideTimeline.floorSlot(System.currentTimeMillis()),null,null,true);layout();layout();}
  int focused(){View v=a.getCurrentFocus();View item=v==null?null:pager.findContainingItemView(v);return item==null?-1:pager.getChildAdapterPosition(item)-1;}
+ @Test public void programmeAnchorFallbackBeforeGapsAfterAndRecycling(){
+  build(data);focus(0,true);
+  for(int row:new int[]{0,351,0,405}){
+    focus(row,true);GuideRows.Holder h=pager.holder(row);
+    h.programmes.removeAllViews();
+    long[] starts={100,300,500},stops={200,400,600};
+    View[] cells=new View[3];
+    for(int i=0;i<3;i++){TextView v=new TextView(a);v.setFocusable(true);v.setTag(new long[]{starts[i],stops[i]});h.programmes.addView(v);cells[i]=v;}
+    assertSame(cells[0],pager.content.programTarget(h,0));
+    assertSame(cells[0],pager.content.programTarget(h,150));
+    assertSame(cells[1],pager.content.programTarget(h,250));
+    assertSame(cells[2],pager.content.programTarget(h,450));
+    assertSame(cells[2],pager.content.programTarget(h,600));
+    assertSame(cells[2],pager.content.programTarget(h,999));
+    h.programmes.removeAllViews();TextView untagged=new TextView(a);untagged.setFocusable(true);h.programmes.addView(untagged);
+    assertSame(h.channel,pager.content.programTarget(h,999));
+  }
+ }
  @Test public void allRowsExistButOnlyViewportViewsAndStableIdentity(){
   build(data);assertEquals(421,pager.getAdapter().getItemCount());assertTrue(pager.getChildCount()<30);
   long id=pager.getAdapter().getItemId(352);focus(351,false);assertEquals(351,focused());assertTrue(pager.getChildCount()<30);
