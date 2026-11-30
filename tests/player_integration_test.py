@@ -1,0 +1,65 @@
+import re,subprocess,tempfile
+from pathlib import Path
+repo=Path(__file__).resolve().parents[1]; src=repo/"src/com/android/cts/kitsunebihome"
+code=(src/"PlayerActivity.java").read_text()
+def method(sig):
+    i=code.index(sig); j=code.index("{",i); d=0
+    for k in range(j,len(code)):
+        d+= (code[k]=="{") - (code[k]=="}")
+        if d==0: return code[i:k+1]
+names=["int initialCache()","void showCover(boolean on)","void resetBufferState()","long readStat(boolean demux)","float videoFps()","void startHold()","void holdPause()","void endHold(long now)","void bufferTick()","void checkFrame()","void onNetwork(NetworkLossPolicy.Action a)"]
+body="\n".join(method(n) for n in names)
+harness='''package com.android.cts.kitsunebihome;
+import java.util.*;
+class SystemClock{static long t=100000; static long elapsedRealtime(){return t;}}
+class IMedia{ static class Stats{int readBytes,demuxReadBytes,displayedPictures;} static class Track{} static class VideoTrack extends Track{int frameRateNum=25,frameRateDen=1;}
+ Stats s=new Stats(); Stats getStats(){return s;} int getTrackCount(){return 1;} Track getTrack(int i){return new VideoTrack();} void release(){} }
+class MediaPlayer{ IMedia m=new IMedia(); boolean playing; int pauses,plays; float rate=1f, setRate=1f; long time;
+ IMedia getMedia(){return m;} boolean isReleased(){return false;} boolean isPlaying(){return playing;} void pause(){pauses++;playing=false;} void play(){plays++;playing=true;}
+ float getRate(){return rate;} void setRate(float r){setRate=r;rate=r;} long getTime(){return time;} }
+class Ov{int renders; void render(NetworkLossPolicy.Action a){renders++;}}
+class Ch{int slot;String id="a",tvgId="",url="http://x/";}
+class Store{void saveServer(String u,double d){} void saveChannel(int a,String b,String c,int d,double e){}}
+class Fail{void reset(){} void played(){}}
+class Log{static void w(String a,String b,Throwable t){}} class Acq{void reset(long a,long b){}}
+class HandlerS{void removeCallbacks(Object o){}}
+class Harness{
+ MediaPlayer mp=new MediaPlayer(); Ov netOverlay=new Ov(); Ch[] channels={new Ch()}; int index; Store bufStore=new Store(); Fail failures=new Fail(); Acq acq=new Acq(); HandlerS h=new HandlerS();
+ LiveBufferPolicy liveBuffer=new LiveBufferPolicy(3000); LiveBufferBuildUp buildUp; TuneInHold hold; View cover=new View();
+ Object watchdog=new Object(),frameCheck=new Object();
+ boolean holdActive,holdPaused,destroyed,pendingTune,error,netDown,hasDisplayedFrame,active=true,ready=true,userPaused,live=true,countdownStarted;
+ long tuneStart,lastSave,playBytes0,playTime0; float lastRate=1f; int generation,tuneInitialCache=3000,startMedias; static final long TUNE_DEADLINE_MS=15000; static final int BUILDUP_GOAL_MS=30000;
+ static final String TAG="t"; double streamBps(){return 0;} void startMedia(){startMedias++;}
+ void checkFrameStub(){}
+'''+body+'''
+ static NetworkLossPolicy.Action act(int st,boolean retune){ NetworkLossPolicy p=new NetworkLossPolicy(); try{ java.lang.reflect.Constructor<NetworkLossPolicy.Action> c=NetworkLossPolicy.Action.class.getDeclaredConstructor(int.class,int.class,boolean.class,boolean.class); c.setAccessible(true); return c.newInstance(st,0,retune,true);}catch(Exception e){throw new RuntimeException(e);} }
+ public static void main(String[] x){
+  Harness H=new Harness(); H.resetBufferState(); H.startHold();
+  chk(H.holdActive&&H.cover.v&&H.tuneInitialCache==3000,"hold+cover at tune");
+  H.mp.playing=true; H.holdPause(); chk(H.mp.pauses==1&&H.holdPaused,"paused behind cover");
+  H.mp.m.s.displayedPictures=5; H.checkFrame(); chk(!H.hasDisplayedFrame,"frame not counted under hold");
+  H.bufferTick(); chk(H.holdActive&&!H.hasDisplayedFrame,"no release before probe");
+  for(int i=0;i<20&&H.holdActive;i++){SystemClock.t+=1000; H.mp.m.s.readBytes+=2000000; H.bufferTick();}
+  chk(!H.holdActive&&H.mp.plays==1&&H.holdPaused==false,"hold released and resumed");
+  H.bufferTick(); chk(H.hasDisplayedFrame&&!H.cover.v,"frame counted and cover hidden after release");
+  H.bufferTick(); chk(H.buildUp!=null&&H.buildUp.goalMs==30000&&!H.buildUp.done(),"buildup goal 30000 not done on first play");
+  Harness D=new Harness(); D.resetBufferState(); D.startHold();
+  for(int i=0;i<20&&D.holdActive;i++){SystemClock.t+=1000; D.bufferTick();}
+  chk(!D.holdActive,"15s absolute deadline releases without byte stats"); chk(SystemClock.t-D.tuneStart<=15000,"deadline <=15s");
+  Harness N=new Harness(); N.resetBufferState(); N.startHold(); N.hasDisplayedFrame=true; N.holdActive=false;
+  N.buildUp=new LiveBufferBuildUp(25f,3000,30000); int g=N.generation;
+  N.onNetwork(act(NetworkLossPolicy.CHECKING,false));
+  chk(N.netDown&&N.generation==g+1&&N.mp.pauses==0&&N.mp.setRate==1f&&!N.holdActive,"loss: rate 1 no pause, stale generation");
+  N.pendingTune=false; N.checkFrame(); N.bufferTick(); chk(N.mp.pauses==0,"no ticks while down");
+  N.onNetwork(act(NetworkLossPolicy.ONLINE,true)); chk(!N.netDown&&N.startMedias==1&&N.pendingTune&&!N.hasDisplayedFrame,"reconnect retunes");
+  System.out.println("player integration executed checks pass");
+ }
+ static void chk(boolean b,String m){ if(!b) throw new AssertionError(m); }
+}
+class View{static final int VISIBLE=0,GONE=8; boolean v; void setVisibility(int i){v=(i==0);}}
+'''
+d=tempfile.mkdtemp(); Path(d,"Harness.java").write_text(harness)
+sub=["LiveBufferPolicy","LiveBufferBuildUp","TuneInHold","NetworkLossPolicy"]
+r=subprocess.run(["javac","-nowarn","--release","8","-d",d,d+"/Harness.java"]+[str(src/(s+".java")) for s in sub],capture_output=True,text=True)
+if r.returncode: print(r.stderr[:3000]); raise SystemExit(1)
+subprocess.run(["java","-cp",d,"com.android.cts.kitsunebihome.Harness"],check=True)
