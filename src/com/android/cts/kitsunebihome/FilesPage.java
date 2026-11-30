@@ -119,6 +119,9 @@ class FilesPage extends LinearLayout {
     try {
       File c = f.getCanonicalFile();
       if (FileOps.rootOf(c, roots(a)) == null) { say("Outside the allowed storage"); return; }
+      if (mime.startsWith("image/")) {
+        a.startActivity(new Intent(a, PhotoActivity.class).setData(Uri.fromFile(c))); return;
+      }
       if (mime.equals("video/*") || mime.equals("audio/*")) {
         Intent in = new Intent(a, PlayerActivity.class); in.putExtra("uris", new String[]{Uri.fromFile(c).toString()}); in.putExtra("titles", new String[]{MediaPage.strip(f.getName())}); in.putExtra("index", 0); a.startActivity(in); return;
       }
