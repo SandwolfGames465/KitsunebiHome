@@ -911,7 +911,36 @@ public class MainActivity extends Activity {
     return f; }
   static class LPFrame extends FrameLayout {
     Runnable cb; boolean fired; float dx, dy; Runnable t;
-    LPFrame(Context c) { super(c); }
+    boolean entered; int pendingUp = -1;
+    LPFrame(Context c) { super(c); setFocusable(true); setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS); if (android.os.Build.VERSION.SDK_INT >= 26) setDefaultFocusHighlightEnabled(true); }
+    static boolean enterKey(int k) { return k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_BUTTON_A; }
+    static boolean exitKey(int k) { return k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B; }
+    /** Shell is one remote stop. A/OK enters the widget, B/Back leaves it. Touch is untouched. */
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+      int k = e.getKeyCode();
+      if (e.getAction() == KeyEvent.ACTION_UP && k == pendingUp) { pendingUp = -1; return true; }
+      if (e.getAction() == KeyEvent.ACTION_DOWN) {
+        if (!entered && isFocused() && enterKey(k)) { pendingUp = k; enter(); return true; }
+        if (entered && exitKey(k)) { pendingUp = k; exit(); return true; }
+      }
+      return super.dispatchKeyEvent(e);
+    }
+    void enter() {
+      entered = true; setDescendantFocusability(FOCUS_AFTER_DESCENDANTS);
+      View g = getChildCount() > 0 ? getChildAt(0) : null;
+      if (g != null && g.requestFocus()) return;
+      View c = g == null ? null : firstClickable(g);
+      entered = false; setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
+      if (c != null) c.performClick();
+    }
+    static View firstClickable(View v) {
+      if (v.isClickable() && v.isShown()) return v;
+      if (v instanceof ViewGroup) { ViewGroup g = (ViewGroup) v; for (int i = 0; i < g.getChildCount(); i++) { View r = firstClickable(g.getChildAt(i)); if (r != null) return r; } }
+      return null;
+    }
+    void exit() { entered = false; setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS); requestFocus(); }
+    @Override public void clearChildFocus(View child) { super.clearChildFocus(child); if (entered && !hasFocus()) post(new Runnable() { public void run() { if (entered && !hasFocus()) { entered = false; setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS); } }}); }
+    @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); entered = false; pendingUp = -1; setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS); }
     @Override public boolean onInterceptTouchEvent(MotionEvent e) {
       int a = e.getActionMasked();
       if (a == MotionEvent.ACTION_DOWN) { fired = false; dx = e.getX(); dy = e.getY(); cancelT(); t = new Runnable() { public void run() { fired = true; if (cb != null) cb.run(); }}; postDelayed(t, ViewConfiguration.getLongPressTimeout()); }
