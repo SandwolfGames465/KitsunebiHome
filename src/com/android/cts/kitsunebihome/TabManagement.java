@@ -54,7 +54,7 @@ final class TabManagement {
 
   static void addTab(final Context a) {
     final TabState s = TabState.load(a);
-    final List<String> avail = TabOrder.available(s.tabs, s.widgetsOk, s.recoOk);
+    final List<String> avail = TabOrder.available(s.tabs, s.widgetsOk, s.recoOk, s.liveTvOk);
     if (s.widgetsOk) avail.add("(fullscreen widget page)");
     if (avail.isEmpty()) { Toast.makeText(a, "All tabs are already shown", Toast.LENGTH_SHORT).show(); return; }
     new OsdDialog.Builder(a).setTitle("Add tab").setItems(avail.toArray(new String[0]), new DialogInterface.OnClickListener() {

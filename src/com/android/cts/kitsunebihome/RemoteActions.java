@@ -28,6 +28,12 @@ final class RemoteActions {
     return action.equals("home") || action.equals("settings") || action.equals("guide") || action.equals("inputs");
   }
   static void run(Context c, String action) {
+    // A mapped TV key reaches this path before MainActivity.onKeyDown.
+    // With no playlist it must not dismiss controls, switch apps or stop playback.
+    if (action.equals("guide") && !TabState.detectLiveTv(c)) {
+      android.widget.Toast.makeText(c, "Configure a playlist in Control Panel / Live TV Settings", android.widget.Toast.LENGTH_SHORT).show();
+      return;
+    }
     if (action.equals("options")) {
       android.app.Activity a = optionsActivity();
       if (a != null) {
@@ -56,6 +62,13 @@ final class RemoteActions {
     if (!canHandle(c, action)) return;
     if (action.equals("settings")) { OsdWindow.open(c); return; }
     if (!action.equals("settings")) GlobalOsd.dismiss();
+    MainActivity foreground = MainActivity.foreground;
+    if (action.equals("guide") && foreground != null && !foreground.isFinishing() && !foreground.isDestroyed()) {
+      // Use the same reload-and-select path without restarting the visible launcher.
+      foreground.onKeyDown(KeyEvent.KEYCODE_GUIDE, new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_GUIDE));
+      PlayerActivity.stopCurrent(c);
+      return;
+    }
     Intent i = new Intent(c, MainActivity.class);
     if (action.equals("guide")) i.putExtra("openTab", "livetv");
     else if (action.equals("inputs")) i.putExtra("showInputs", true);

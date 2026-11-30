@@ -16,12 +16,22 @@ final class TabOrder {
 
   /** True when the tab needs a framework this device lacks. Gates are independent. */
   static boolean unavailable(String id, boolean widgetsOk, boolean recoOk) {
+    return unavailable(id, widgetsOk, recoOk, true);
+  }
+
+  static boolean unavailable(String id, boolean widgetsOk, boolean recoOk, boolean liveTvOk) {
+    if (!liveTvOk && id.equals("livetv")) return true;
     if (!widgetsOk && (id.equals("widgets") || id.startsWith("w:"))) return true;
     return !recoOk && id.equals("recommendations");
   }
 
   /** Same as above, hiding tabs whose framework (widgets, TV provider) is missing. */
   static List<String> resolve(String saved, boolean customized, boolean recoEnabled, boolean widgetsOk, boolean recoOk) {
+    return resolve(saved, customized, recoEnabled, widgetsOk, recoOk, true);
+  }
+
+  /** Live TV is hidden by configuration only, without modifying the saved order. */
+  static List<String> resolve(String saved, boolean customized, boolean recoEnabled, boolean widgetsOk, boolean recoOk, boolean liveTvOk) {
     String use;
     if (saved == null) use = fresh(recoEnabled);
     else if (!customized && (saved.equals(LEGACY) || saved.equals(LEGACY_NO_WIDGETS))) use = fresh(recoEnabled);
@@ -29,7 +39,7 @@ final class TabOrder {
     List<String> out = new ArrayList<String>();
     for (String s : use.split(",")) {
       if (s.length() == 0 || out.contains(s)) continue;
-      if (unavailable(s, widgetsOk, recoOk)) continue;
+      if (unavailable(s, widgetsOk, recoOk, liveTvOk)) continue;
       out.add(s);
     }
     return out;
@@ -51,18 +61,26 @@ final class TabOrder {
   static List<String> available(List<String> tabs, boolean widgetsOk) { return available(tabs, widgetsOk, true); }
 
   static List<String> available(List<String> tabs, boolean widgetsOk, boolean recoOk) {
+    return available(tabs, widgetsOk, recoOk, true);
+  }
+
+  static List<String> available(List<String> tabs, boolean widgetsOk, boolean recoOk, boolean liveTvOk) {
     List<String> out = new ArrayList<String>();
-    for (String s : ADDABLE) if (!tabs.contains(s) && !unavailable(s, widgetsOk, recoOk)) out.add(s);
+    for (String s : ADDABLE) if (!tabs.contains(s) && !unavailable(s, widgetsOk, recoOk, liveTvOk)) out.add(s);
     return out;
   }
 
-  /** Saved order to persist: visible tabs as shown, plus hidden-by-framework ids kept after their old predecessor. */
+  /** Saved order to persist, retaining gated ids after their old predecessor. */
   static List<String> merge(List<String> full, List<String> visible, boolean widgetsOk, boolean recoOk) {
+    return merge(full, visible, widgetsOk, recoOk, true);
+  }
+
+  static List<String> merge(List<String> full, List<String> visible, boolean widgetsOk, boolean recoOk, boolean liveTvOk) {
     List<String> out = new ArrayList<String>(visible);
     if (full == null) return out;
     for (int i = 0; i < full.size(); i++) {
       String s = full.get(i);
-      if (!unavailable(s, widgetsOk, recoOk) || out.contains(s)) continue;
+      if (!unavailable(s, widgetsOk, recoOk, liveTvOk) || out.contains(s)) continue;
       int at = 0;
       for (int j = i - 1; j >= 0; j--) { int k = out.indexOf(full.get(j)); if (k >= 0) { at = k + 1; break; } }
       out.add(Math.min(at, out.size()), s);

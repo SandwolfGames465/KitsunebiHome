@@ -27,7 +27,7 @@ public class TabFrameworkGateRobolectricTest {
   MainActivity a; ActivityController<MainActivity> c;
   void env(boolean reco,boolean widgets,String saved){
     Context app=RuntimeEnvironment.getApplication();
-    android.content.SharedPreferences.Editor e=app.getSharedPreferences("k",0).edit().clear().putBoolean("permOnboarded",true).putBoolean("hideDock",true).putString("homeApps","").putBoolean("tabsCustomized",true).putBoolean("recoEnabled",recoPref);
+    android.content.SharedPreferences.Editor e=app.getSharedPreferences("k",0).edit().clear().putBoolean("permOnboarded",true).putBoolean("hideDock",true).putString("homeApps","").putBoolean("tabsCustomized",true).putBoolean("recoEnabled",recoPref).putString("live_m3u_0","https://unreachable.invalid/framework-fixture.m3u");
     if(saved!=null)e.putString("tabs",saved);e.commit();
     PackageManager pm=app.getPackageManager();ShadowPackageManager sp=Shadows.shadowOf(pm);
     if(reco){ProviderInfo p=new ProviderInfo();p.authority="android.media.tv";p.packageName="com.android.providers.tv";p.name="TvProvider";p.applicationInfo=new ApplicationInfo();p.applicationInfo.packageName=p.packageName;PackageInfo pi=new PackageInfo();pi.packageName=p.packageName;pi.applicationInfo=p.applicationInfo;pi.providers=new ProviderInfo[]{p};sp.installPackage(pi);}

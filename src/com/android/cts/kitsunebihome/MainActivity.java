@@ -55,7 +55,7 @@ public class MainActivity extends Activity {
     recoOk = detectReco();
     String savedTabs = sp.getString("tabs", null); boolean custom = sp.getBoolean("tabsCustomized", false), recoOn = sp.getBoolean("recoEnabled", false);
     fullTabs.addAll(TabOrder.resolve(savedTabs, custom, recoOn, true, true));
-    tabs.addAll(TabOrder.resolve(savedTabs, custom, recoOn, widgetsOk, recoOk));
+    tabs.addAll(TabOrder.resolve(savedTabs, custom, recoOn, widgetsOk, recoOk, TabState.detectLiveTv(this)));
     loadGameList();
     build();
     Intent launch = getIntent();
@@ -108,12 +108,12 @@ public class MainActivity extends Activity {
     else if ("pickHome".equals(action)) { select("home"); pickWidget(false); }
     else if ("pickWidgetsTab".equals(action)) { if (!tabs.contains("widgets")) { tabs.add("widgets"); saveTabs(); } select("widgets"); pickWidget(false); }
     else if ("pickSearch".equals(action)) { pickSearch = true; pickWidgetReal(false); }
-    else if ("openLiveTv".equals(action)) select("livetv");
+    else if ("openLiveTv".equals(action)) { reloadFromPrefs(); select("livetv"); }
   }
 
   void saveTabs() {
     StringBuilder sb = new StringBuilder();
-    fullTabs = TabOrder.merge(fullTabs, tabs, widgetsOk, recoOk);
+    fullTabs = TabOrder.merge(fullTabs, tabs, widgetsOk, recoOk, TabState.detectLiveTv(this));
     for (String s : fullTabs) { if (sb.length() > 0) sb.append(','); sb.append(s); }
     sp.edit().putString("tabs", sb.toString()).putBoolean("tabsCustomized", true).apply();
   }
@@ -389,7 +389,7 @@ public class MainActivity extends Activity {
   }
 
   void addTab() {
-    final List<String> avail = TabOrder.available(tabs, widgetsOk, recoOk);
+    final List<String> avail = TabOrder.available(tabs, widgetsOk, recoOk, TabState.detectLiveTv(this));
     if (widgetsOk) avail.add("(fullscreen widget page)");
     if (avail.isEmpty()) { Toast.makeText(this, "All tabs are already shown", Toast.LENGTH_SHORT).show(); return; }
     new OsdDialog.Builder(this).setTitle("Add tab").setItems(avail.toArray(new String[0]), new DialogInterface.OnClickListener() {
@@ -403,8 +403,8 @@ public class MainActivity extends Activity {
 
   public void select(String id) {
     if (iconDrag != null) iconDrag.cancel();
+    if (TabOrder.unavailable(id, widgetsOk, recoOk, TabState.detectLiveTv(this))) id = "home";
     if ("livetv".equals(id)) ChannelHealthJob.kick(this);
-    if (TabOrder.unavailable(id, widgetsOk, recoOk)) id = "home";
     // Tab-triggered switch: keep focus on the selected tab button (never fall to Search).
     final boolean fromTab = tabRow != null && tabRow.hasFocus();
     int oldFocus = root.getDescendantFocusability();
@@ -1287,7 +1287,7 @@ public class MainActivity extends Activity {
     if (k == KeyEvent.KEYCODE_BUTTON_A) { View f = getCurrentFocus(); if (f != null) { f.performClick(); return true; } }
     if (k == KeyEvent.KEYCODE_BUTTON_B) { onBackPressed(); return true; }
     if (k == KeyEvent.KEYCODE_BUTTON_START) { View f = getCurrentFocus(); if (f != null && f.performLongClick()) return true; }
-    if (k == KeyEvent.KEYCODE_GUIDE || k == KeyEvent.KEYCODE_TV) { if (!tabs.contains("livetv")) { tabs.add("livetv"); saveTabs(); } select("livetv"); return true; }
+    if (k == KeyEvent.KEYCODE_GUIDE || k == KeyEvent.KEYCODE_TV) { reloadFromPrefs(); if (!TabState.detectLiveTv(this)) { Toast.makeText(this, "Configure a playlist in Control Panel / Live TV Settings", Toast.LENGTH_SHORT).show(); return true; } if (!tabs.contains("livetv")) { tabs.add("livetv"); saveTabs(); } select("livetv"); return true; }
     return super.onKeyDown(k, e);
   }
   @Override public void onBackPressed() {
@@ -1297,7 +1297,7 @@ public class MainActivity extends Activity {
     if (openFolder != null) { openFolder = null; select(cur); return; }
     if (!cur.equals("home")) select("home");
   }
-  @Override protected void onNewIntent(Intent i) { if (iconDrag != null) iconDrag.cancel(); super.onNewIntent(i); openFolder = null; if (i.hasExtra("launcherAction")) { final String la = i.getStringExtra("launcherAction"); i.removeExtra("launcherAction"); setIntent(i); h.post(new Runnable() { public void run() { runLauncherAction(la); }}); } if (i.hasExtra("addMedia")) { final String am = i.getStringExtra("addMedia"); i.removeExtra("addMedia"); setIntent(i); h.post(new Runnable() { public void run() { addMedia(am); }}); } if (i.hasExtra("pickWidgetFull")) { final boolean pf = i.getBooleanExtra("pickWidgetFull", true); i.removeExtra("pickWidgetFull"); setIntent(i); h.post(new Runnable() { public void run() { pickWidget(pf); }}); } final String osdSection = i.getStringExtra(GlobalOsd.EXTRA_SECTION); if (osdSection != null) { i.removeExtra(GlobalOsd.EXTRA_SECTION); setIntent(i); if (GlobalOsd.allowedSection(osdSection)) h.post(new Runnable() { public void run() { LauncherControls.open(MainActivity.this, shopButton != null ? shopButton : root, osdSection); }}); return; } if (i.getBooleanExtra("showInputs", false)) { i.removeExtra("showInputs"); h.post(new Runnable() { public void run() { HostInputs.show(MainActivity.this); }}); return; } if (i.getBooleanExtra("showOsd", false)) { i.removeExtra("showOsd"); h.post(new Runnable() { public void run() { LauncherControls.showOsd(MainActivity.this); }}); return; } String ot = i.getStringExtra("openTab"); if (ot != null) { if (TabOrder.unavailable(ot, widgetsOk, recoOk)) ot = "home"; if (!tabs.contains(ot)) { tabs.add(ot); saveTabs(); } select(ot); } else select("home"); }
+  @Override protected void onNewIntent(Intent i) { if (iconDrag != null) iconDrag.cancel(); super.onNewIntent(i); openFolder = null; if (i.hasExtra("launcherAction")) { final String la = i.getStringExtra("launcherAction"); i.removeExtra("launcherAction"); setIntent(i); h.post(new Runnable() { public void run() { runLauncherAction(la); }}); } if (i.hasExtra("addMedia")) { final String am = i.getStringExtra("addMedia"); i.removeExtra("addMedia"); setIntent(i); h.post(new Runnable() { public void run() { addMedia(am); }}); } if (i.hasExtra("pickWidgetFull")) { final boolean pf = i.getBooleanExtra("pickWidgetFull", true); i.removeExtra("pickWidgetFull"); setIntent(i); h.post(new Runnable() { public void run() { pickWidget(pf); }}); } final String osdSection = i.getStringExtra(GlobalOsd.EXTRA_SECTION); if (osdSection != null) { i.removeExtra(GlobalOsd.EXTRA_SECTION); setIntent(i); if (GlobalOsd.allowedSection(osdSection)) h.post(new Runnable() { public void run() { LauncherControls.open(MainActivity.this, shopButton != null ? shopButton : root, osdSection); }}); return; } if (i.getBooleanExtra("showInputs", false)) { i.removeExtra("showInputs"); h.post(new Runnable() { public void run() { HostInputs.show(MainActivity.this); }}); return; } if (i.getBooleanExtra("showOsd", false)) { i.removeExtra("showOsd"); h.post(new Runnable() { public void run() { LauncherControls.showOsd(MainActivity.this); }}); return; } String ot = i.getStringExtra("openTab"); if (ot != null) { if ("livetv".equals(ot)) reloadFromPrefs(); if (TabOrder.unavailable(ot, widgetsOk, recoOk, TabState.detectLiveTv(this))) ot = "home"; if (!tabs.contains(ot)) { tabs.add(ot); saveTabs(); } select(ot); } else select("home"); }
   @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); build(); }
   @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) { if (rq == 10) { askedPhone = false; return; }
     if (rq == 9) { ensureDirs(); select(cur); return; }

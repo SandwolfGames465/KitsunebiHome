@@ -13,20 +13,20 @@ import java.util.List;
 final class TabState {
   final Context c; final SharedPreferences sp;
   final List<String> tabs; List<String> full;
-  final boolean widgetsOk, recoOk;
+  final boolean widgetsOk, recoOk, liveTvOk;
 
   private TabState(Context c) {
     this.c = c; sp = c.getSharedPreferences("k", 0);
-    widgetsOk = detectWidgets(c); recoOk = detectReco(c);
+    widgetsOk = detectWidgets(c); recoOk = detectReco(c); liveTvOk = detectLiveTv(c);
     String saved = sp.getString("tabs", null); boolean custom = sp.getBoolean("tabsCustomized", false), recoOn = sp.getBoolean("recoEnabled", false);
     full = new ArrayList<String>(TabOrder.resolve(saved, custom, recoOn, true, true));
-    tabs = new ArrayList<String>(TabOrder.resolve(saved, custom, recoOn, widgetsOk, recoOk));
+    tabs = new ArrayList<String>(TabOrder.resolve(saved, custom, recoOn, widgetsOk, recoOk, liveTvOk));
   }
   static TabState load(Context c) { return new TabState(c); }
 
   void save() {
     StringBuilder sb = new StringBuilder();
-    full = TabOrder.merge(full, tabs, widgetsOk, recoOk);
+    full = TabOrder.merge(full, tabs, widgetsOk, recoOk, liveTvOk);
     for (String s : full) { if (sb.length() > 0) sb.append(','); sb.append(s); }
     sp.edit().putString("tabs", sb.toString()).putBoolean("tabsCustomized", true).apply();
     LauncherSync.changed(c);
@@ -36,6 +36,11 @@ final class TabState {
     if (id.startsWith("w:")) return "Widget";
     if (id.equals("audiobooks")) return "Audiobooks"; if (id.equals("books")) return "Documents"; if (id.equals("livetv")) return "Live TV";
     return id.substring(0, 1).toUpperCase() + id.substring(1);
+  }
+  /** A configured slot counts even if unreachable, empty, uncached, or missing XMLTV. */
+  static boolean detectLiveTv(Context c) {
+    for (int i = 0; i < LiveData.SLOTS; i++) if (!LiveData.m3u(c, i).trim().isEmpty()) return true;
+    return false;
   }
   static boolean detectWidgets(Context c) {
     try {
