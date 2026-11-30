@@ -38,6 +38,12 @@ public class PlayerSurfacesTest {
  }
 }
 '''
+act=(repo/'src/com/android/cts/kitsunebihome/PlayerActivity.java').read_text()
+a=act.index('surfaces = new PlayerSurfaces(this); surfaces.addTo(root);')
+assert a<act.index('cover = new View(this)') and a<act.index('banner = new PlayerBanner(this, root)')
+assert 'surfaces.attach(out, this)' in act and 'surfaces.resize(vw, vh)' in act
+assert 'setVideoView' not in act and 'setSubtitlesView' not in act and 'attachViews' not in act
+assert '--vout' not in act and 'vout=' not in act.replace('getVLCVout=','')
 with tempfile.TemporaryDirectory(prefix='badge-render-') as tmp:
     work=Path(tmp); dst=work/'src/test/java'; pkg=dst/'com/android/cts/kitsunebihome'; pkg.mkdir(parents=True)
     shutil.copy(repo/'src/com/android/cts/kitsunebihome/PlayerSurfaces.java',pkg)
