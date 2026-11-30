@@ -57,7 +57,7 @@ class HomeFavoritesGrid{
  RV rv=new RV();int submission;
  '''+submit+r'''
 }
-class MainActivity{
+class MainActivity{ String uninstallRequested; void requestUninstall(String p){uninstallRequested=p;}
  Prefs sp;String cur="home";HomeFavoritesGrid favGrid=new HomeFavoritesGrid();int selects;
  MainActivity(Map<String,String> d){sp=new Prefs(d);}
  PackageManager getPackageManager(){return new PackageManager();}void select(String s){selects++;}

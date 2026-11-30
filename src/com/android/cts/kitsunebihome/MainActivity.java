@@ -495,9 +495,41 @@ public class MainActivity extends Activity {
         if (w == 5) { List<String> hl = favApps(); if (!hl.contains(a.packageName)) { hl.add(a.packageName); saveFavApps(hl); } Toast.makeText(MainActivity.this, "Added to Home", Toast.LENGTH_SHORT).show(); }
         if (w == 2) folderPick(a);
         if (w == 3) startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.packageName)));
-        if (w == 4) startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.packageName)));
+        if (w == 4) requestUninstall(a.packageName);
       }}).show();
   }
+
+  /** Opens the system uninstall dialog, else app details. A visible message is shown only if both fail. */
+  void requestUninstall(final String pkg) {
+    int r = Uninstall.request(new Uninstall.Launcher() {
+      public boolean resolves(Intent i) { return i.resolveActivity(getPackageManager()) != null; }
+      public void start(Intent i) { startActivity(i); }
+    }, pkg);
+    if (r == Uninstall.DETAILS) Toast.makeText(this, "Opened app info. Uninstall it from there.", Toast.LENGTH_LONG).show();
+    else if (r == Uninstall.FAILED) Toast.makeText(this, "Could not open uninstall or app info for " + pkg, Toast.LENGTH_LONG).show();
+  }
+  /** Receiver stays registered until onDestroy so removals during the system dialog are seen. Only the app list is refreshed, never pins. */
+  BroadcastReceiver removedReceiver;
+  boolean appsDirty;
+  static boolean shouldRefreshRemoved(Intent i) {
+    return i != null && Intent.ACTION_PACKAGE_REMOVED.equals(i.getAction()) && !i.getBooleanExtra(Intent.EXTRA_REPLACING, false);
+  }
+  void onPackageRemoved(Intent i) {
+    if (!shouldRefreshRemoved(i) || isFinishing() || isDestroyed()) return;
+    appsDirty = true;
+    if (foreground == this) refreshAppsIfDirty();
+  }
+  void refreshAppsIfDirty() {
+    if (!appsDirty) return;
+    appsDirty = false; loadApps(); select(cur);
+  }
+  void registerRemoved() {
+    if (removedReceiver != null) return;
+    removedReceiver = new BroadcastReceiver() { public void onReceive(Context c, Intent i) { onPackageRemoved(i); } };
+    IntentFilter f = new IntentFilter(Intent.ACTION_PACKAGE_REMOVED); f.addDataScheme("package");
+    if (Build.VERSION.SDK_INT >= 33) registerReceiver(removedReceiver, f, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(removedReceiver, f);
+  }
+  void unregisterRemoved() { if (removedReceiver != null) { try { unregisterReceiver(removedReceiver); } catch (RuntimeException e) {} removedReceiver = null; } }
 
   void reportPrompt(final ApplicationInfo a, final String cat) {
     if (sp.getInt("reportAsked_" + a.packageName, 0) == 1) return;
@@ -988,10 +1020,11 @@ public class MainActivity extends Activity {
   @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) { if (rq == 10) { askedPhone = false; return; }
     if (rq == 9) { ensureDirs(); select(cur); return; }
     if ((rq == 7 || rq == 8) && (cur.equals("recommendations") || cur.equals("video") || cur.equals("music") || cur.equals("audiobooks"))) select(cur); }
-  @Override protected void onStart() { super.onStart(); try { host.startListening(); } catch (Exception e) {} }
+  @Override protected void onStart() { super.onStart(); registerRemoved(); try { host.startListening(); } catch (Exception e) {} }
   @Override protected void onStop() { super.onStop(); try { host.stopListening(); } catch (Exception e) {} stopTick(); }
   @Override protected void onPause() { if (foreground == this) foreground = null; super.onPause(); }
-  @Override protected void onResume() { super.onResume(); foreground = this; ChannelHealthJob.schedule(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
+  @Override protected void onDestroy() { unregisterRemoved(); super.onDestroy(); }
+  @Override protected void onResume() { super.onResume(); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
   @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {
     LastInput.note(this, e); return super.dispatchGenericMotionEvent(e);
   }
