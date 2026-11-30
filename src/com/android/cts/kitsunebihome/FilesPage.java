@@ -67,9 +67,14 @@ class FilesPage extends LinearLayout {
 
   /** Call from MainActivity.onResume when this page is current, e.g. after returning from a permission screen. */
   void refresh() { refresh(false); }
+  private int lastAccess = -1;
+  private static boolean hasAccess() { return Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager(); }
+  /** MainActivity.onResume: refreshes only if the all-files permission state changed since last build. */
+  void onHostResume() { int now = hasAccess() ? 1 : 0; if (lastAccess != -1 && now != lastAccess) refresh(false); }
   private boolean hasFocusInside() { View fv = findFocus(); return fv != null; }
   void refresh(boolean explicit) {
     final boolean wantFocus = explicit || hasFocusInside();
+    lastAccess = hasAccess() ? 1 : 0;
     final int gen = ++generation; final File d = dir; final String want = focusName; focusName = null;
     say(d == null ? "Storage" : d.getAbsolutePath()); list.removeAllViews();
     if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
