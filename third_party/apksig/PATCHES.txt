@@ -1,1 +1,28 @@
-apksig 3.0.0 sources (Google Maven, sha256 of sources jar db90feca08038629edfbf528e81bb81beab9a9d4f02de6a38feab52d944939f0), Apache-2.0. Patched only: java.util.Base64 replaced by internal util/Base64Compat for API 21. R8 --min-api 21 against API21 android.jar reports no missing classes. Supports v1+v2 verification only.
+Upstream com.android.tools.build:apksig:9.5.3, stable Google Maven release.
+Source https://dl.google.com/dl/android/maven2/com/android/tools/build/apksig/9.5.3/apksig-9.5.3-sources.jar
+SHA256 c7a0f43d1e40fdf39725ac090f5c7bbaeae82d1e0bfd9cf2ee507a70eb5136b5
+License Apache-2.0, retained in LICENSE and each upstream file header.
+All upstream com/ Java sources retained. No production APK signing key bundled.
+
+Local compatibility changes are recorded exactly against that sources JAR in
+api21.patch, plus four new internal/util/*Compat.java files:
+- Stream min/sum/anyMatch operations replaced with equivalent loops; no crypto
+  algorithm, signature choice, digest, signer or lineage policy changes.
+- OptionalInt, Function and Supplier mapped to tiny local value/interface shims.
+- java.util.Base64 calls mapped to Android's API8+ android.util.Base64, with
+  explicit alphabet validation to retain strict decoder behavior. No custom
+  Base64 codec. Same adapter uses NO_WRAP for standard padded encoding.
+- List.sort and Comparator.comparing use Collections.sort and direct comparator.
+- Source-stamp signing timestamp uses currentTimeMillis()/1000 instead of
+  Instant. Pre-epoch timestamps are rejected by the existing nonpositive check.
+- Reflection getDeclaredAnnotation uses getAnnotation. apksig's Asn1Class and
+  Asn1Field annotations are NOT @Inherited; Field has no inherited annotations.
+- ASN.1 generic element lookup uses ParameterizedType/actualTypeArguments,
+  accepts exactly one concrete Class and fails closed for other shapes, instead
+  of Type.getTypeName (not present on API21). No stringly typed class loading.
+
+No desugar_jdk_libs runtime needed. The initial desugaring experiment was removed
+because the generated runtime referenced hidden sun.misc.Unsafe. Production
+retains the unchanged strict DEX class-reference audit, with zero unresolved.
+
+Evidence and reproducible commands: docs/apk-trust-verifier.md.

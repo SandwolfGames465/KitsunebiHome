@@ -25,42 +25,42 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 
 /**
- * {@link DataSource} backed by a {@link RandomAccessFile}.
+ * {@link DataSource} backed by a {@link FileChannel} for {@link RandomAccessFile} access.
  */
-public class RandomAccessFileDataSource implements DataSource {
+public class FileChannelDataSource implements DataSource {
 
-    private static final int MAX_READ_CHUNK_SIZE = 65536;
+    private static final int MAX_READ_CHUNK_SIZE = 1024 * 1024;
 
-    private final RandomAccessFile mFile;
+    private final FileChannel mChannel;
     private final long mOffset;
     private final long mSize;
 
     /**
-     * Constructs a new {@code RandomAccessFileDataSource} based on the data contained in the
-     * specified the whole file. Changes to the contents of the file, including the size of the
-     * file, will be visible in this data source.
+     * Constructs a new {@code FileChannelDataSource} based on the data contained in the
+     * whole file. Changes to the contents of the file, including the size of the file,
+     * will be visible in this data source.
      */
-    public RandomAccessFileDataSource(RandomAccessFile file) {
-        mFile = file;
+    public FileChannelDataSource(FileChannel channel) {
+        mChannel = channel;
         mOffset = 0;
         mSize = -1;
     }
 
     /**
-     * Constructs a new {@code RandomAccessFileDataSource} based on the data contained in the
+     * Constructs a new {@code FileChannelDataSource} based on the data contained in the
      * specified region of the provided file. Changes to the contents of the file will be visible in
      * this data source.
      *
      * @throws IndexOutOfBoundsException if {@code offset} or {@code size} is negative.
      */
-    public RandomAccessFileDataSource(RandomAccessFile file, long offset, long size) {
+    public FileChannelDataSource(FileChannel channel, long offset, long size) {
         if (offset < 0) {
             throw new IndexOutOfBoundsException("offset: " + size);
         }
         if (size < 0) {
             throw new IndexOutOfBoundsException("size: " + size);
         }
-        mFile = file;
+        mChannel = channel;
         mOffset = offset;
         mSize = size;
     }
@@ -69,7 +69,7 @@ public class RandomAccessFileDataSource implements DataSource {
     public long size() {
         if (mSize == -1) {
             try {
-                return mFile.length();
+                return mChannel.size();
             } catch (IOException e) {
                 return 0;
             }
@@ -79,14 +79,14 @@ public class RandomAccessFileDataSource implements DataSource {
     }
 
     @Override
-    public RandomAccessFileDataSource slice(long offset, long size) {
+    public FileChannelDataSource slice(long offset, long size) {
         long sourceSize = size();
         checkChunkValid(offset, size, sourceSize);
         if ((offset == 0) && (size == sourceSize)) {
             return this;
         }
 
-        return new RandomAccessFileDataSource(mFile, mOffset + offset, size);
+        return new FileChannelDataSource(mChannel, mOffset + offset, size);
     }
 
     @Override
@@ -99,14 +99,25 @@ public class RandomAccessFileDataSource implements DataSource {
 
         long chunkOffsetInFile = mOffset + offset;
         long remaining = size;
-        byte[] buf = new byte[(int) Math.min(remaining, MAX_READ_CHUNK_SIZE)];
+        ByteBuffer buf = ByteBuffer.allocateDirect((int) Math.min(remaining, MAX_READ_CHUNK_SIZE));
+
         while (remaining > 0) {
-            int chunkSize = (int) Math.min(remaining, buf.length);
-            synchronized (mFile) {
-                mFile.seek(chunkOffsetInFile);
-                mFile.readFully(buf, 0, chunkSize);
+            int chunkSize = (int) Math.min(remaining, buf.capacity());
+            int chunkRemaining = chunkSize;
+            buf.limit(chunkSize);
+            synchronized (mChannel) {
+                mChannel.position(chunkOffsetInFile);
+                while (chunkRemaining > 0) {
+                    int read = mChannel.read(buf);
+                    if (read < 0) {
+                        throw new IOException("Unexpected EOF encountered");
+                    }
+                    chunkRemaining -= read;
+                }
             }
-            sink.consume(buf, 0, chunkSize);
+            buf.flip();
+            sink.consume(buf);
+            buf.clear();
             chunkOffsetInFile += chunkSize;
             remaining -= chunkSize;
         }
@@ -130,12 +141,11 @@ public class RandomAccessFileDataSource implements DataSource {
             // FileChannel.read(ByteBuffer) reads up to dest.remaining(). Thus, we need to adjust
             // the buffer's limit to avoid reading more than size bytes.
             dest.limit(dest.position() + size);
-            FileChannel fileChannel = mFile.getChannel();
             while (remaining > 0) {
                 int chunkSize;
-                synchronized (mFile) {
-                    fileChannel.position(offsetInFile);
-                    chunkSize = fileChannel.read(dest);
+                synchronized (mChannel) {
+                    mChannel.position(offsetInFile);
+                    chunkSize = mChannel.read(dest);
                 }
                 offsetInFile += chunkSize;
                 remaining -= chunkSize;

@@ -1,0 +1,556 @@
+--- a/com/android/apksig/ApkVerifier.java
++++ b/com/android/apksig/ApkVerifier.java
+@@ -233,8 +233,10 @@
+                             .build()
+                             .verify();
+                     foundApkSigSchemeIds.add(VERSION_APK_SIGNATURE_SCHEME_V31);
+-                    rotationMinSdkVersion = v31Result.signers.stream().mapToInt(
+-                            signer -> signer.minSdkVersion).min().orElse(0);
++                    rotationMinSdkVersion = v31Result.signers.isEmpty() ? 0 : Integer.MAX_VALUE;
++                    for (ApkSigningBlockUtils.Result.SignerInfo signer : v31Result.signers) {
++                        rotationMinSdkVersion = Math.min(rotationMinSdkVersion, signer.minSdkVersion);
++                    }
+                     result.mergeFrom(v31Result);
+                     signatureSchemeApkContentDigests.put(
+                             VERSION_APK_SIGNATURE_SCHEME_V31,
+@@ -1007,8 +1009,10 @@
+             return false;
+         }
+ 
+-        return (result.getAllErrors().stream().map(i -> i.getIssue())
+-                .anyMatch(error -> LINEAGE_RELATED_ISSUES.contains(error)));
++        for (IssueWithParams error : result.getAllErrors()) {
++            if (LINEAGE_RELATED_ISSUES.contains(error.getIssue())) return true;
++        }
++        return false;
+     }
+ 
+ 
+@@ -1840,9 +1844,7 @@
+                 mMinSdkVersion = result.minSdkVersion;
+                 mMaxSdkVersion = result.maxSdkVersion;
+                 mSigningCertificateLineage = result.signingCertificateLineage;
+-                mRotationTargetsDevRelease = result.additionalAttributes.stream().mapToInt(
+-                        attribute -> attribute.getId()).anyMatch(
+-                        attrId -> attrId == V3SchemeConstants.ROTATION_ON_DEV_RELEASE_ATTR_ID);
++                mRotationTargetsDevRelease = V3SchemeVerifier.signerTargetsDevRelease(result);
+             }
+ 
+             /**
+--- a/com/android/apksig/DefaultApkSignerEngine.java
++++ b/com/android/apksig/DefaultApkSignerEngine.java
+@@ -443,8 +443,10 @@
+ 
+         // When there are multiple signing configs, the signer with the minimum SDK version should
+         // be used for the V3.0 block, and all other signers should be used for the V3.1 block.
+-        int signerMinSdkVersion = v3SignerConfigs.stream().mapToInt(
+-                signer -> signer.minSdkVersion).min().orElse(AndroidSdkVersion.P);
++        int signerMinSdkVersion = v3SignerConfigs.isEmpty() ? AndroidSdkVersion.P : Integer.MAX_VALUE;
++        for (ApkSigningBlockUtils.SignerConfig signer : v3SignerConfigs) {
++            signerMinSdkVersion = Math.min(signerMinSdkVersion, signer.minSdkVersion);
++        }
+         List<ApkSigningBlockUtils.SignerConfig> v31SignerConfigs = new ArrayList<>();
+         Iterator<ApkSigningBlockUtils.SignerConfig> v3SignerIterator = v3SignerConfigs.iterator();
+         while (v3SignerIterator.hasNext()) {
+@@ -1100,8 +1102,10 @@
+             if (v31SignerConfigs != null && !v31SignerConfigs.isEmpty()) {
+                 // The V3.1 stripping protection writes the minimum SDK version from the targeted
+                 // signers as an additional attribute in the V3.0 signing block.
+-                int minSdkVersionForV31 = v31SignerConfigs.stream().mapToInt(
+-                        signer -> signer.minSdkVersion).min().orElse(MIN_SDK_WITH_V31_SUPPORT);
++                int minSdkVersionForV31 = v31SignerConfigs.isEmpty() ? MIN_SDK_WITH_V31_SUPPORT : Integer.MAX_VALUE;
++                for (ApkSigningBlockUtils.SignerConfig signer : v31SignerConfigs) {
++                    minSdkVersionForV31 = Math.min(minSdkVersionForV31, signer.minSdkVersion);
++                }
+                 builder.setMinSdkVersionForV31(minSdkVersionForV31);
+             }
+             v3SigningSchemeBlockAndDigests =
+@@ -1967,7 +1971,7 @@
+         private void setTargetedSignerConfigs() throws InvalidKeyException {
+             // If the caller specified any SDK targeted signer configs, then the min SDK version
+             // should be set for those configs, all others should have a default 0 min SDK version.
+-            mSignerConfigs.sort(((signerConfig1, signerConfig2) -> signerConfig1.getMinSdkVersion()
++            Collections.sort(mSignerConfigs, ((signerConfig1, signerConfig2) -> signerConfig1.getMinSdkVersion()
+                     - signerConfig2.getMinSdkVersion()));
+             // With the signer configs sorted, find the first targeted signer config with a min
+             // SDK version > 0 to create the separate targeted signer configs.
+--- a/com/android/apksig/KeyConfig.java
++++ b/com/android/apksig/KeyConfig.java
+@@ -18,7 +18,7 @@
+ 
+ 
+ import java.security.PrivateKey;
+-import java.util.function.Function;
++import com.android.apksig.internal.util.FunctionCompat;
+ 
+ /**
+  * Represents the private key that will be used for signing, where that key could either be locally
+@@ -28,7 +28,7 @@
+     private KeyConfig() {}
+ 
+     /** Helper function to perform some operation on a {@link KeyConfig} regardless of subtype. */
+-    public abstract <T> T match(Function<Jca, T> local, Function<Kms, T> kms);
++    public abstract <T> T match(FunctionCompat<Jca, T> local, FunctionCompat<Kms, T> kms);
+ 
+     /**
+      * For signing via Java Crypto Architecture (JCA). Simply wraps a {@link PrivateKey} that is
+@@ -38,7 +38,7 @@
+         public final PrivateKey privateKey;
+ 
+         @Override
+-        public <T> T match(Function<Jca, T> jca, Function<Kms, T> kms) {
++        public <T> T match(FunctionCompat<Jca, T> jca, FunctionCompat<Kms, T> kms) {
+             return jca.apply(this);
+         }
+ 
+@@ -53,7 +53,7 @@
+         public final String keyAlias;
+ 
+         @Override
+-        public <T> T match(Function<Jca, T> jca, Function<Kms, T> kms) {
++        public <T> T match(FunctionCompat<Jca, T> jca, FunctionCompat<Kms, T> kms) {
+             return kms.apply(this);
+         }
+ 
+--- a/com/android/apksig/internal/apk/ApkSigningBlockUtils.java
++++ b/com/android/apksig/internal/apk/ApkSigningBlockUtils.java
+@@ -84,7 +84,7 @@
+ import java.util.Map;
+ import java.util.Set;
+ import java.util.concurrent.atomic.AtomicInteger;
+-import java.util.function.Supplier;
++import com.android.apksig.internal.util.SupplierCompat;
+ 
+ import javax.security.auth.x500.X500Principal;
+ 
+@@ -515,7 +515,7 @@
+      * are NOT concatenated. Only the next call to get() will fetch from the
+      * next {@link DataSource} in the input {@link DataSource} array.
+      */
+-    private static class ChunkSupplier implements Supplier<ChunkSupplier.Chunk> {
++    private static class ChunkSupplier implements SupplierCompat<ChunkSupplier.Chunk> {
+         private final DataSource[] dataSources;
+         private final int[] chunkCounts;
+         private final int totalChunkCount;
+--- a/com/android/apksig/internal/apk/stamp/V1SourceStampSigner.java
++++ b/com/android/apksig/internal/apk/stamp/V1SourceStampSigner.java
+@@ -65,7 +65,7 @@
+         for (Map.Entry<ContentDigestAlgorithm, byte[]> digest : digestInfo.entrySet()) {
+             digests.add(Pair.of(digest.getKey().getId(), digest.getValue()));
+         }
+-        Collections.sort(digests, Comparator.comparing(Pair::getFirst));
++        Collections.sort(digests, (left, right) -> Integer.compare(left.getFirst(), right.getFirst()));
+ 
+         SourceStampBlock sourceStampBlock = new SourceStampBlock();
+ 
+--- a/com/android/apksig/internal/apk/stamp/V1SourceStampVerifier.java
++++ b/com/android/apksig/internal/apk/stamp/V1SourceStampVerifier.java
+@@ -133,7 +133,7 @@
+                 apkContentDigests.entrySet()) {
+             digests.add(Pair.of(apkContentDigest.getKey().getId(), apkContentDigest.getValue()));
+         }
+-        Collections.sort(digests, Comparator.comparing(Pair::getFirst));
++        Collections.sort(digests, (left, right) -> Integer.compare(left.getFirst(), right.getFirst()));
+         return digests;
+     }
+ }
+--- a/com/android/apksig/internal/apk/stamp/V2SourceStampSigner.java
++++ b/com/android/apksig/internal/apk/stamp/V2SourceStampSigner.java
+@@ -35,7 +35,7 @@
+ import java.security.NoSuchAlgorithmException;
+ import java.security.SignatureException;
+ import java.security.cert.CertificateEncodingException;
+-import java.time.Instant;
++
+ import java.util.ArrayList;
+ import java.util.Collections;
+ import java.util.Comparator;
+@@ -101,7 +101,7 @@
+                 mSignatureSchemeDigestInfos,
+                 mSourceStampSignerConfig,
+                 signatureSchemeDigests);
+-        Collections.sort(signatureSchemeDigests, Comparator.comparing(Pair::getFirst));
++        Collections.sort(signatureSchemeDigests, (left, right) -> Integer.compare(left.getFirst(), right.getFirst()));
+ 
+         SourceStampBlock sourceStampBlock = new SourceStampBlock();
+ 
+@@ -163,7 +163,7 @@
+         for (Map.Entry<ContentDigestAlgorithm, byte[]> digest : digestInfo.entrySet()) {
+             digests.add(Pair.of(digest.getKey().getId(), digest.getValue()));
+         }
+-        Collections.sort(digests, Comparator.comparing(Pair::getFirst));
++        Collections.sort(digests, (left, right) -> Integer.compare(left.getFirst(), right.getFirst()));
+ 
+         // FORMAT:
+         // * length-prefixed sequence of length-prefixed digests:
+@@ -219,7 +219,7 @@
+ 
+         if (mSourceStampTimestampEnabled) {
+             // Write the current epoch time as the timestamp for the source stamp.
+-            long timestamp = Instant.now().getEpochSecond();
++            long timestamp = System.currentTimeMillis() / 1000L;
+             if (timestamp > 0) {
+                 ByteBuffer attributeBuffer = ByteBuffer.allocate(8);
+                 attributeBuffer.order(ByteOrder.LITTLE_ENDIAN);
+--- a/com/android/apksig/internal/apk/v1/V1SchemeSigner.java
++++ b/com/android/apksig/internal/apk/v1/V1SchemeSigner.java
+@@ -46,7 +46,7 @@
+ import java.security.cert.CertificateException;
+ import java.security.cert.X509Certificate;
+ import java.util.ArrayList;
+-import java.util.Base64;
++import com.android.apksig.internal.util.Base64Compat;
+ import java.util.Collections;
+ import java.util.HashSet;
+ import java.util.List;
+@@ -391,7 +391,7 @@
+             Attributes entryAttrs = new Attributes();
+             entryAttrs.putValue(
+                     entryDigestAttributeName,
+-                    Base64.getEncoder().encodeToString(entryDigest));
++                    Base64Compat.getEncoder().encodeToString(entryDigest));
+             ByteArrayOutputStream sectionOut = new ByteArrayOutputStream();
+             byte[] sectionBytes;
+             try {
+@@ -464,7 +464,7 @@
+         MessageDigest md = getMessageDigestInstance(manifestDigestAlgorithm);
+         mainAttrs.putValue(
+                 getManifestDigestAttributeName(manifestDigestAlgorithm),
+-                Base64.getEncoder().encodeToString(md.digest(manifest.contents)));
++                Base64Compat.getEncoder().encodeToString(md.digest(manifest.contents)));
+         ByteArrayOutputStream out = new ByteArrayOutputStream();
+         try {
+             SignatureFileWriter.writeMainSection(out, mainAttrs);
+@@ -480,7 +480,7 @@
+             Attributes attrs = new Attributes();
+             attrs.putValue(
+                     entryDigestAttributeName,
+-                    Base64.getEncoder().encodeToString(sectionDigest));
++                    Base64Compat.getEncoder().encodeToString(sectionDigest));
+ 
+             try {
+                 SignatureFileWriter.writeIndividualSection(out, sectionName, attrs);
+--- a/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java
++++ b/com/android/apksig/internal/apk/v1/V1SchemeVerifier.java
+@@ -69,8 +69,8 @@
+ import java.security.spec.X509EncodedKeySpec;
+ import java.util.ArrayList;
+ import java.util.Arrays;
+-import java.util.Base64;
+-import java.util.Base64.Decoder;
++import com.android.apksig.internal.util.Base64Compat;
++import com.android.apksig.internal.util.Base64Compat.Decoder;
+ import java.util.Collection;
+ import java.util.Collections;
+ import java.util.HashMap;
+@@ -971,8 +971,8 @@
+                             V1SchemeConstants.MANIFEST_ENTRY_NAME,
+                             jcaDigestAlgorithm,
+                             mSignatureFileEntry.getName(),
+-                            Base64.getEncoder().encodeToString(actual),
+-                            Base64.getEncoder().encodeToString(expected));
++                            Base64Compat.getEncoder().encodeToString(actual),
++                            Base64Compat.getEncoder().encodeToString(expected));
+                     verified = false;
+                 }
+             }
+@@ -1013,8 +1013,8 @@
+                             Issue.JAR_SIG_MANIFEST_MAIN_SECTION_DIGEST_DID_NOT_VERIFY,
+                             jcaDigestAlgorithm,
+                             mSignatureFileEntry.getName(),
+-                            Base64.getEncoder().encodeToString(actual),
+-                            Base64.getEncoder().encodeToString(expected));
++                            Base64Compat.getEncoder().encodeToString(actual),
++                            Base64Compat.getEncoder().encodeToString(expected));
+                 }
+             }
+         }
+@@ -1066,8 +1066,8 @@
+                             entryName,
+                             jcaDigestAlgorithm,
+                             mSignatureFileEntry.getName(),
+-                            Base64.getEncoder().encodeToString(actual),
+-                            Base64.getEncoder().encodeToString(expected));
++                            Base64Compat.getEncoder().encodeToString(actual),
++                            Base64Compat.getEncoder().encodeToString(expected));
+                 }
+             }
+         }
+@@ -1142,7 +1142,7 @@
+             String digestAttrSuffix,
+             int minSdkVersion,
+             int maxSdkVersion) {
+-        Decoder base64Decoder = Base64.getDecoder();
++        Decoder base64Decoder = Base64Compat.getDecoder();
+         List<NamedDigest> result = new ArrayList<>(1);
+         if (minSdkVersion < AndroidSdkVersion.JELLY_BEAN_MR2) {
+             // Prior to JB MR2, Android platform's logic for picking a digest algorithm to verify is
+@@ -1373,8 +1373,8 @@
+                             entryName,
+                             expectedDigest.jcaDigestAlgorithm,
+                             V1SchemeConstants.MANIFEST_ENTRY_NAME,
+-                            Base64.getEncoder().encodeToString(actualDigest),
+-                            Base64.getEncoder().encodeToString(expectedDigest.digest));
++                            Base64Compat.getEncoder().encodeToString(actualDigest),
++                            Base64Compat.getEncoder().encodeToString(expectedDigest.digest));
+                 }
+             }
+         }
+--- a/com/android/apksig/internal/apk/v3/V3SchemeSigner.java
++++ b/com/android/apksig/internal/apk/v3/V3SchemeSigner.java
+@@ -46,7 +46,7 @@
+ import java.util.Collections;
+ import java.util.List;
+ import java.util.Map;
+-import java.util.OptionalInt;
++import com.android.apksig.internal.util.OptionalIntCompat;
+ 
+ /**
+  * APK Signature Scheme v3 signer.
+@@ -70,7 +70,7 @@
+     private final DataSource mEocd;
+     private final List<SignerConfig> mSignerConfigs;
+     private final int mBlockId;
+-    private final OptionalInt mOptionalV31MinSdkVersion;
++    private final OptionalIntCompat mOptionalV31MinSdkVersion;
+     private final boolean mRotationTargetsDevRelease;
+ 
+     private V3SchemeSigner(DataSource beforeCentralDir,
+@@ -79,7 +79,7 @@
+             List<SignerConfig> signerConfigs,
+             RunnablesExecutor executor,
+             int blockId,
+-            OptionalInt optionalV31MinSdkVersion,
++            OptionalIntCompat optionalV31MinSdkVersion,
+             boolean rotationTargetsDevRelease) {
+         mBeforeCentralDir = beforeCentralDir;
+         mCentralDir = centralDir;
+@@ -391,7 +391,8 @@
+             attributes.add(generateV3RotationMinSdkVersionStrippingProtectionAttribute(
+                     mOptionalV31MinSdkVersion.getAsInt()));
+         }
+-        int attributesSize = attributes.stream().mapToInt(attribute -> attribute.length).sum();
++        int attributesSize = 0;
++        for (byte[] attribute : attributes) attributesSize += attribute.length;
+         byte[] attributesBuffer = new byte[attributesSize];
+         if (attributesSize == 0) {
+             return new byte[0];
+@@ -431,7 +432,7 @@
+ 
+         private RunnablesExecutor mExecutor = RunnablesExecutor.MULTI_THREADED;
+         private int mBlockId = V3SchemeConstants.APK_SIGNATURE_SCHEME_V3_BLOCK_ID;
+-        private OptionalInt mOptionalV31MinSdkVersion = OptionalInt.empty();
++        private OptionalIntCompat mOptionalV31MinSdkVersion = OptionalIntCompat.empty();
+         private boolean mRotationTargetsDevRelease = false;
+ 
+         /**
+@@ -489,7 +490,7 @@
+             if (minSdkVersion == V3SchemeConstants.DEV_RELEASE) {
+                 minSdkVersion = V3SchemeConstants.PROD_RELEASE;
+             }
+-            mOptionalV31MinSdkVersion = OptionalInt.of(minSdkVersion);
++            mOptionalV31MinSdkVersion = OptionalIntCompat.of(minSdkVersion);
+             return this;
+         }
+ 
+--- a/com/android/apksig/internal/apk/v3/V3SchemeVerifier.java
++++ b/com/android/apksig/internal/apk/v3/V3SchemeVerifier.java
+@@ -55,7 +55,7 @@
+ import java.util.Arrays;
+ import java.util.HashSet;
+ import java.util.List;
+-import java.util.OptionalInt;
++import com.android.apksig.internal.util.OptionalIntCompat;
+ import java.util.Set;
+ import java.util.SortedMap;
+ import java.util.TreeMap;
+@@ -78,7 +78,7 @@
+     private final int mMinSdkVersion;
+     private final int mMaxSdkVersion;
+     private final int mBlockId;
+-    private final OptionalInt mOptionalRotationMinSdkVersion;
++    private final OptionalIntCompat mOptionalRotationMinSdkVersion;
+     private final boolean mFullVerification;
+ 
+     private ByteBuffer mApkSignatureSchemeV3Block;
+@@ -92,7 +92,7 @@
+             int minSdkVersion,
+             int maxSdkVersion,
+             int blockId,
+-            OptionalInt optionalRotationMinSdkVersion,
++            OptionalIntCompat optionalRotationMinSdkVersion,
+             boolean fullVerification) {
+         mExecutor = executor;
+         mApk = apk;
+@@ -616,10 +616,11 @@
+      */
+     public static boolean signerTargetsDevRelease(
+             ApkSigningBlockUtils.Result.SignerInfo signerInfo) {
+-        boolean result = signerInfo.additionalAttributes.stream()
+-                .mapToInt(attribute -> attribute.getId())
+-                .anyMatch(attrId -> attrId == V3SchemeConstants.ROTATION_ON_DEV_RELEASE_ATTR_ID);
+-        return result;
++        for (ApkSigningBlockUtils.Result.SignerInfo.AdditionalAttribute attribute
++                : signerInfo.additionalAttributes) {
++            if (attribute.getId() == V3SchemeConstants.ROTATION_ON_DEV_RELEASE_ATTR_ID) return true;
++        }
++        return false;
+     }
+ 
+     /** Builder of {@link V3SchemeVerifier} instances. */
+@@ -634,7 +635,7 @@
+         private int mMaxSdkVersion;
+         private int mBlockId = V3SchemeConstants.APK_SIGNATURE_SCHEME_V3_BLOCK_ID;
+         private boolean mFullVerification = true;
+-        private OptionalInt mOptionalRotationMinSdkVersion = OptionalInt.empty();
++        private OptionalIntCompat mOptionalRotationMinSdkVersion = OptionalIntCompat.empty();
+ 
+         /**
+          * Instantiates a new {@code Builder} for a {@code V3SchemeVerifier} that can be used to
+@@ -690,7 +691,7 @@
+          * v3.1 signing block, the minimum SDK version from all the signers should be used.
+          */
+         public Builder setRotationMinSdkVersion(int rotationMinSdkVersion) {
+-            mOptionalRotationMinSdkVersion = OptionalInt.of(rotationMinSdkVersion);
++            mOptionalRotationMinSdkVersion = OptionalIntCompat.of(rotationMinSdkVersion);
+             return this;
+         }
+ 
+--- a/com/android/apksig/internal/asn1/Asn1BerParser.java
++++ b/com/android/apksig/internal/asn1/Asn1BerParser.java
+@@ -311,7 +311,7 @@
+ 
+     private static Asn1Type getContainerAsn1Type(Class<?> containerClass)
+             throws Asn1DecodingException {
+-        Asn1Class containerAnnotation = containerClass.getDeclaredAnnotation(Asn1Class.class);
++        Asn1Class containerAnnotation = containerClass.getAnnotation(Asn1Class.class);
+         if (containerAnnotation == null) {
+             throw new Asn1DecodingException(
+                     containerClass.getName() + " is not annotated with "
+@@ -332,19 +332,15 @@
+ 
+     private static Class<?> getElementType(Field field)
+             throws Asn1DecodingException, ClassNotFoundException {
+-        String type = field.getGenericType().getTypeName();
+-        int delimiterIndex =  type.indexOf('<');
+-        if (delimiterIndex == -1) {
+-            throw new Asn1DecodingException("Not a container type: " + field.getGenericType());
+-        }
+-        int startIndex = delimiterIndex + 1;
+-        int endIndex = type.indexOf('>', startIndex);
+-        // TODO: handle comma?
+-        if (endIndex == -1) {
+-            throw new Asn1DecodingException("Not a container type: " + field.getGenericType());
+-        }
+-        String elementClassName = type.substring(startIndex, endIndex);
+-        return Class.forName(elementClassName);
++        java.lang.reflect.Type type = field.getGenericType();
++        if (type instanceof java.lang.reflect.ParameterizedType) {
++            java.lang.reflect.Type[] args =
++                    ((java.lang.reflect.ParameterizedType) type).getActualTypeArguments();
++            if (args.length == 1 && args[0] instanceof Class<?>) {
++                return (Class<?>) args[0];
++            }
++        }
++        throw new Asn1DecodingException("Not a concrete single-element container type: " + type);
+     }
+ 
+     private static final class AnnotatedField {
+@@ -530,7 +526,7 @@
+         Field[] declaredFields = containerClass.getDeclaredFields();
+         List<AnnotatedField> result = new ArrayList<>(declaredFields.length);
+         for (Field field : declaredFields) {
+-            Asn1Field annotation = field.getDeclaredAnnotation(Asn1Field.class);
++            Asn1Field annotation = field.getAnnotation(Asn1Field.class);
+             if (annotation == null) {
+                 continue;
+             }
+@@ -645,7 +641,7 @@
+                 case SEQUENCE:
+                 {
+                     Asn1Class containerAnnotation =
+-                            targetType.getDeclaredAnnotation(Asn1Class.class);
++                            targetType.getAnnotation(Asn1Class.class);
+                     if ((containerAnnotation != null)
+                             && (containerAnnotation.type() == Asn1Type.SEQUENCE)) {
+                         return parseSequence(dataValue, targetType);
+@@ -655,7 +651,7 @@
+                 case CHOICE:
+                 {
+                     Asn1Class containerAnnotation =
+-                            targetType.getDeclaredAnnotation(Asn1Class.class);
++                            targetType.getAnnotation(Asn1Class.class);
+                     if ((containerAnnotation != null)
+                             && (containerAnnotation.type() == Asn1Type.CHOICE)) {
+                         return parseChoice(dataValue, targetType);
+--- a/com/android/apksig/internal/asn1/Asn1DerEncoder.java
++++ b/com/android/apksig/internal/asn1/Asn1DerEncoder.java
+@@ -53,7 +53,7 @@
+      */
+     public static byte[] encode(Object container) throws Asn1EncodingException {
+         Class<?> containerClass = container.getClass();
+-        Asn1Class containerAnnotation = containerClass.getDeclaredAnnotation(Asn1Class.class);
++        Asn1Class containerAnnotation = containerClass.getAnnotation(Asn1Class.class);
+         if (containerAnnotation == null) {
+             throw new Asn1EncodingException(
+                     containerClass.getName() + " not annotated with " + Asn1Class.class.getName());
+@@ -216,7 +216,7 @@
+         Field[] declaredFields = containerClass.getDeclaredFields();
+         List<AnnotatedField> result = new ArrayList<>(declaredFields.length);
+         for (Field field : declaredFields) {
+-            Asn1Field annotation = field.getDeclaredAnnotation(Asn1Field.class);
++            Asn1Field annotation = field.getAnnotation(Asn1Field.class);
+             if (annotation == null) {
+                 continue;
+             }
+@@ -561,7 +561,7 @@
+                 case SEQUENCE:
+                 {
+                     Asn1Class containerAnnotation =
+-                            sourceType.getDeclaredAnnotation(Asn1Class.class);
++                            sourceType.getAnnotation(Asn1Class.class);
+                     if ((containerAnnotation != null)
+                             && (containerAnnotation.type() == Asn1Type.SEQUENCE)) {
+                         return toSequence(source);
+@@ -571,7 +571,7 @@
+                 case CHOICE:
+                 {
+                     Asn1Class containerAnnotation =
+-                            sourceType.getDeclaredAnnotation(Asn1Class.class);
++                            sourceType.getAnnotation(Asn1Class.class);
+                     if ((containerAnnotation != null)
+                             && (containerAnnotation.type() == Asn1Type.CHOICE)) {
+                         return toChoice(source);
+--- a/com/android/apksig/internal/util/ChainedDataSource.java
++++ b/com/android/apksig/internal/util/ChainedDataSource.java
+@@ -31,7 +31,9 @@
+ 
+     public ChainedDataSource(DataSource... sources) {
+         mSources = sources;
+-        mTotalSize = Arrays.stream(sources).mapToLong(src -> src.size()).sum();
++        long totalSize = 0;
++        for (DataSource source : sources) totalSize += source.size();
++        mTotalSize = totalSize;
+     }
+ 
+     @Override
+--- a/com/android/apksig/internal/util/X509CertificateUtils.java
++++ b/com/android/apksig/internal/util/X509CertificateUtils.java
+@@ -30,7 +30,7 @@
+ import java.security.cert.CertificateFactory;
+ import java.security.cert.X509Certificate;
+ import java.util.ArrayList;
+-import java.util.Base64;
++import com.android.apksig.internal.util.Base64Compat;
+ import java.util.Collection;
+ 
+ /**
+@@ -265,7 +265,7 @@
+                                 + "valid certificate footer");
+             }
+         }
+-        byte[] derEncoding = Base64.getDecoder().decode(pemEncoding.toString());
++        byte[] derEncoding = Base64Compat.getDecoder().decode(pemEncoding.toString());
+         // consume any trailing whitespace in the byte buffer
+         int nextEncodedChar = certificateBuffer.position();
+         while (certificateBuffer.hasRemaining()) {
