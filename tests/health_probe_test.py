@@ -34,6 +34,8 @@ def mk(name):
             if p=="/okts.m3u8": return self.send(200,b"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100000\no.m3u8\n")
             if p=="/o.m3u8": return self.send(200,b"#EXTM3U\n#EXTINF:2.0,\nt.ts\n#EXTINF:2.0,\nt.ts\n")
             if p=="/fmp4.m3u8": return self.send(200,b"#EXTM3U\n#EXTINF:2.0,\nm.m4s\n")
+            if p=="/frag.m3u8": return self.send(200,b"#EXTM3U\n#EXTINF:2.0,\nf.m4s\n")
+            if p=="/f.m4s": return self.send(200,b"\0\0\0\x18ftypiso5\0\0\0\0iso5iso6\0\0\x80\0moof"+b"\0"*60000,"video/mp4")
             if p=="/m.m4s": return self.send(200,b"\0\0\0\x18ftypiso5"+b"\0"*60000,"video/mp4")
             if p=="/empty.m3u8": return self.send(200,b"#EXTM3U\n#EXTINF:2.0,\ne.ts\n#EXTINF:2.0,\ne.ts\n")
             if p=="/e.ts": return self.send(200,b"","video/mp2t")
@@ -85,7 +87,7 @@ cp=str(out)+":"+js
 def run(sc):
     r=subprocess.run(["java","-cp",cp,"com.android.cts.kitsunebihome.HealthProbeTest",sc,str(pa),str(pb)],capture_output=True,text=True)
     print(r.stdout.strip(),r.stderr[-400:]); assert r.returncode==0,sc
-for sc in ("policy","ok","slow","big","range","redir","loop","chain","404","503","mpd","ts","hang","gate","budget","html","tsunk","fmp4","empty","seg401","segtimeout","okts"): run(sc)
+for sc in ("policy","ok","slow","big","range","redir","loop","chain","404","503","mpd","ts","hang","gate","budget","html","tsunk","fmp4","frag","empty","seg401","segtimeout","okts"): run(sc)
 # redirect: Cookie/Auth only to original origin; Referer kept; Host/Range/odd headers never forwarded
 log.clear(); run("hdr")
 a=[e for e in log if e[0]=="A" and e[1]=="/xorigin"][0][2]; b=[e for e in log if e[0]=="B"]

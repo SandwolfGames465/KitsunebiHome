@@ -66,7 +66,10 @@ public class HealthProbeTest {
     byte[] ts = new byte[400]; ts[0] = 0x47; ts[188] = 0x47; ts[376] = 0x47;
     byte[] ts2 = new byte[400]; ts2[0] = 0x47;
     byte[] mp4 = new byte[16]; mp4[3] = 16; mp4[4] = 'f'; mp4[5] = 't'; mp4[6] = 'y'; mp4[7] = 'p';
-    ok(HealthProbePolicy.validMedia(ts, 400) && !HealthProbePolicy.validMedia(ts2, 400) && HealthProbePolicy.validMedia(mp4, 16), 200);
+    ok(HealthProbePolicy.validMedia(ts, 400) && !HealthProbePolicy.validMedia(ts2, 400) && !HealthProbePolicy.validMedia(mp4, 16), 200);
+    byte[] fm = new byte[48]; fm[3] = 16; fm[4] = 'f'; fm[5] = 't'; fm[6] = 'y'; fm[7] = 'p'; fm[19] = 32; fm[20] = 'm'; fm[21] = 'o'; fm[22] = 'o'; fm[23] = 'f';
+    byte[] id3 = new byte[16]; id3[0] = 'I'; id3[1] = 'D'; id3[2] = '3'; id3[9] = 6;
+    ok(HealthProbePolicy.validMedia(fm, 48) && !HealthProbePolicy.validMedia(id3, 16), 201);
     ok(!HealthProbePolicy.validMedia(null, 0) && !HealthProbePolicy.validMedia(new byte[0], 0) && !HealthProbePolicy.validMedia("<html><body>nope</body></html>".getBytes(), 29)
        && !HealthProbePolicy.validMedia("{\"error\":\"denied\",\"code\":403}".getBytes(), 30) && !HealthProbePolicy.validMedia(ts, 100), 201);
     System.out.println("policy ok");
@@ -103,7 +106,8 @@ public class HealthProbeTest {
     else if (sc.equals("budget")) { budget.bytes = HealthProbePolicy.JOB_BYTES - 1000; r = go(A + "/big.m3u8"); ok(r.kind == HealthProbePolicy.ABORT, 20); }
     else if (sc.equals("html")) { r = go(A + "/html.m3u8"); ok(!r.media, 30); ok(r.kind != HealthProbePolicy.FAIL, 31); System.out.println("html k" + r.kind + " media " + r.media); }
     else if (sc.equals("tsunk")) { r = go(A + "/tsunk.m3u8"); ok(r.media && r.kind == HealthProbePolicy.UNSURE && Double.isNaN(r.ratio), 32); }
-    else if (sc.equals("fmp4")) { r = go(A + "/fmp4.m3u8"); ok(r.media, 33); }
+    else if (sc.equals("fmp4")) { r = go(A + "/fmp4.m3u8"); ok(!r.media && r.kind != HealthProbePolicy.FAIL, 33); }
+    else if (sc.equals("frag")) { r = go(A + "/frag.m3u8"); ok(r.media, 35); }
     else if (sc.equals("empty")) { r = go(A + "/empty.m3u8"); ok(!r.media && r.kind != HealthProbePolicy.FAIL, 34); }
     else if (sc.equals("seg401")) { r = go(A + "/au401.m3u8"); ok(!r.media && r.kind == HealthProbePolicy.FAIL, 35); }
     else if (sc.equals("segtimeout")) { r = go(A + "/au_timeout.m3u8"); ok(!r.media && r.kind != HealthProbePolicy.FAIL && r.kind != HealthProbePolicy.OK, 36); }

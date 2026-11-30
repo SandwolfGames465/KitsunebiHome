@@ -66,6 +66,6 @@ final class HealthPlaybackGate {
    */
   static void playerStarting(Context c) {
     try { JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
-      if (js != null) js.cancel(HealthProbePolicy.JOB_ID); } catch (RuntimeException ignored) {}
+      if (js != null) { js.cancel(HealthProbePolicy.JOB_ID); js.cancel(HealthProbePolicy.KICK_JOB_ID); } } catch (RuntimeException ignored) {}
   }
 }

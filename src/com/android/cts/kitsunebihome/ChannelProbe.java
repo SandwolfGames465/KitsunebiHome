@@ -28,7 +28,9 @@ final class ChannelProbe {
   private final Host host; private final Budget budget;
   private volatile boolean cancelled; private volatile HttpURLConnection current;
   private long deadline, http, requests;
-  ChannelProbe(Host host, Budget budget) { this.host = host; this.budget = budget; }
+  private final boolean reach; // tiny on-air reachability mode: first segment, REACH_BYTES only, no throughput
+  ChannelProbe(Host host, Budget budget) { this(host, budget, false); }
+  ChannelProbe(Host host, Budget budget, boolean reach) { this.host = host; this.budget = budget; this.reach = reach; }
 
   void cancel() {
     cancelled = true; final HttpURLConnection c = current;
@@ -57,17 +59,19 @@ final class ChannelProbe {
       if (segs.isEmpty()) return new Result(HealthProbePolicy.UNSURE, Double.NaN);
       List<HealthProbePolicy.Sample> samples = new ArrayList<HealthProbePolicy.Sample>(); boolean sawMedia = false;
       for (HealthProbePolicy.Segment s : segs) {
+        if (reach && !samples.isEmpty()) break;
         if (http >= HealthProbePolicy.MAX_HTTP) break;
         long from = s.offset >= 0 ? s.offset : 0;
-        long cap = HealthProbePolicy.SEGMENT_CAP;
+        int capI = reach ? HealthProbePolicy.REACH_BYTES : HealthProbePolicy.SEGMENT_CAP; long cap = capI;
         long to = from + (s.length > 0 ? Math.min(s.length, cap) : cap) - 1;
-        Body sb = fetch(start, resolve(mediaUri, s.uri), req.headers, from, to, HealthProbePolicy.SEGMENT_CAP, false);
+        Body sb = fetch(start, resolve(mediaUri, s.uri), req.headers, from, to, capI, false);
         HealthProbePolicy.Sample m = new HealthProbePolicy.Sample();
         m.bytes = sb.len; m.nanos = sb.nanos; m.duration = s.duration;
         m.fullBytes = s.length > 0 ? s.length : sb.total;
         m.complete = m.fullBytes > 0 ? sb.len >= m.fullBytes : sb.complete;
         samples.add(m); if (HealthProbePolicy.validMedia(sb.data, sb.len)) sawMedia = true;
       }
+      if (reach) return new Result(sawMedia ? HealthProbePolicy.OK : HealthProbePolicy.UNSURE, Double.NaN, sawMedia);
       double r = HealthProbePolicy.ratio(declared, samples);
       return new Result(Double.isNaN(r) ? HealthProbePolicy.UNSURE : HealthProbePolicy.OK, r, sawMedia);
     } catch (Bad e) {

@@ -5,4 +5,7 @@ public class ConnectivityManager { public Network active; public NetworkCapabili
   public NetworkCapabilities getNetworkCapabilities(Network n){return caps;}
 //D2
   public NetworkInfo getActiveNetworkInfo(){return info;}
-  public boolean isActiveNetworkMetered(){return metered;} }
+  public boolean isActiveNetworkMetered(){return metered;}
+  public NetworkCallback registered; public int registrations;
+  public void registerNetworkCallback(NetworkRequest r,NetworkCallback cb){registered=cb;registrations++;}
+  public static class NetworkCallback { public void onAvailable(Network n){} } }

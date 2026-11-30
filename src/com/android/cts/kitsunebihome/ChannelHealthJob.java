@@ -32,6 +32,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class ChannelHealthJob extends JobService {
   private static final String CURSOR = "health_probe_cursor";
+  static final String SWEEP_ACTIVE = "onair_sweep_active", SWEEP_CURSOR = "onair_sweep_cursor", SWEEP_TOTAL = "onair_sweep_total", SWEEP_DONE_AT = "onair_sweep_done_at";
   private final Object lock = new Object();
   private Worker current; private long generation;
   private BroadcastReceiver receiver;
@@ -47,18 +48,28 @@ public class ChannelHealthJob extends JobService {
           .setPersisted(false).setPeriodic(HealthProbePolicy.INTERVAL_MS).build());
     } catch (RuntimeException ignored) {}
   }
-  /** Launch, Live TV open: one resumable unmetered sweep, at most every 30 min. Pending one-shot also covers network regain (waits for unmetered). Runtime gates still apply. */
+  /** Launch, Live TV, network regain: one-shot unmetered job that resumes or starts a full sweep. Scheduling failure never consumes the throttle. */
   static void kick(Context c) {
     try {
       JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE); if (js == null) return;
       for (JobInfo j : js.getAllPendingJobs()) if (j.getId() == HealthProbePolicy.KICK_JOB_ID) return;
       android.content.SharedPreferences sp = c.getSharedPreferences("k", 0);
-      long now = System.currentTimeMillis(), last = sp.getLong("health_kick_at", 0);
-      if (last != 0 && now >= last && now - last < HealthProbePolicy.KICK_MIN_GAP_MS) return;
-      sp.edit().putLong("health_kick_at", now).apply();
+      if (!HealthProbePolicy.kickDue(sp.getInt(SWEEP_ACTIVE, 0) == 1, System.currentTimeMillis(), sp.getLong(SWEEP_DONE_AT, 0))) return;
       js.schedule(new JobInfo.Builder(HealthProbePolicy.KICK_JOB_ID, new ComponentName(c, ChannelHealthJob.class))
           .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED).setRequiresCharging(false).setPersisted(false).build());
     } catch (RuntimeException ignored) {}
+  }
+  private static android.net.ConnectivityManager.NetworkCallback netCb;
+  /** Real network-regain trigger while the app process lives: an unmetered internet network appearing kicks a sweep. */
+  static synchronized void watchNetwork(final Context c) {
+    if (netCb != null || Build.VERSION.SDK_INT < 21) return;
+    try {
+      final Context app = c.getApplicationContext();
+      ConnectivityManager cm = (ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE); if (cm == null) return;
+      android.net.NetworkRequest rq = new android.net.NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED).build();
+      netCb = new ConnectivityManager.NetworkCallback() { @Override public void onAvailable(Network n) { kick(app); } };
+      cm.registerNetworkCallback(rq, netCb);
+    } catch (RuntimeException e) { netCb = null; }
   }
   static void cancel(Context c) {
     try { JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE); if (js != null) { js.cancel(HealthProbePolicy.JOB_ID); js.cancel(HealthProbePolicy.KICK_JOB_ID); } }
@@ -96,10 +107,12 @@ public class ChannelHealthJob extends JobService {
 
   @Override public boolean onStartJob(JobParameters params) {
     Context c = getApplicationContext();
-    if (!HealthProbePolicy.allowed(snapshot(c, jobNetwork(params)))) return false;
+    final boolean event = params.getJobId() == HealthProbePolicy.KICK_JOB_ID;
+    HealthProbePolicy.Env env = snapshot(c, jobNetwork(params));
+    if (!(event ? HealthProbePolicy.allowedEvent(env) : HealthProbePolicy.allowed(env))) return false;
     final Worker w; synchronized (lock) {
-      if (current != null) current.cancel();
-      w = new Worker(c, params, ++generation); current = w;
+      if (current != null) return false; // never drop a running job's completion; the running sweep covers all channels, periodic reruns hourly
+      w = new Worker(c, params, ++generation, event); current = w;
     }
     watch(w);
     try { w.start(); } catch (RuntimeException e) { synchronized (lock) { current = null; } unwatch(); return false; }
@@ -109,7 +122,8 @@ public class ChannelHealthJob extends JobService {
     Worker w; synchronized (lock) { w = current; current = null; }
     if (w != null) w.cancel();
     unwatch();
-    return false; // periodic job continues; an interrupted sweep resumes from the saved cursor
+    // an interrupted event sweep resumes from its saved cursor; retry when the unmetered network returns
+    return params.getJobId() == HealthProbePolicy.KICK_JOB_ID && getApplicationContext().getSharedPreferences("k", 0).getInt(SWEEP_ACTIVE, 0) == 1 && w != null;
   }
 
   private void watch(final Worker w) {
@@ -127,10 +141,12 @@ public class ChannelHealthJob extends JobService {
     final Context ctx; final JobParameters params; final long gen; final Network net;
     final ThreadPoolExecutor exec = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<Runnable>(1));
     volatile boolean cancelled; volatile ChannelProbe active; long lastPoll; boolean lastAllowed = true;
-    Worker(Context c, JobParameters p, long g) { ctx = c; params = p; gen = g; net = jobNetwork(p); }
+    final boolean event;
+    Worker(Context c, JobParameters p, long g, boolean ev) { ctx = c; params = p; gen = g; net = jobNetwork(p); event = ev; }
+    boolean gate(HealthProbePolicy.Env e) { return event ? HealthProbePolicy.allowedEvent(e) : HealthProbePolicy.allowed(e); }
     void start() { exec.execute(new Runnable() { public void run() { work(); } }); exec.shutdown(); }
     void cancel() { cancelled = true; ChannelProbe p = active; if (p != null) p.cancel(); }
-    void recheck() { if (!HealthProbePolicy.allowed(snapshotSafe())) cancel(); }
+    void recheck() { if (!gate(snapshotSafe())) cancel(); }
     HealthProbePolicy.Env snapshotSafe() { try { return snapshot(ctx, net); } catch (RuntimeException e) { return null; } }
 
     public long nanos() { return SystemClock.elapsedRealtimeNanos(); }
@@ -139,14 +155,14 @@ public class ChannelHealthJob extends JobService {
       synchronized (this) {
         if (lastPoll != 0 && SystemClock.elapsedRealtime() - lastPoll < 200) return lastAllowed;
       }
-      boolean ok = HealthProbePolicy.allowed(snapshotSafe());
+      boolean ok = gate(snapshotSafe());
       synchronized (this) { lastAllowed = ok; lastPoll = SystemClock.elapsedRealtime() | 1; } // value and stamp published together
       if (!ok) cancelled = true;
       return ok;
     }
     public URLConnection open(URL url) throws IOException {
       // Fresh, uncached check before every request; fail closed.
-      if (cancelled || !HealthProbePolicy.allowed(snapshotSafe())) { cancelled = true; throw new IOException("blocked"); }
+      if (cancelled || !gate(snapshotSafe())) { cancelled = true; throw new IOException("blocked"); }
       return net != null ? net.openConnection(url) : url.openConnection();
     }
 
@@ -154,25 +170,52 @@ public class ChannelHealthJob extends JobService {
       try {
         LiveData.loadCache(ctx);
         List<LiveData.Channel> list; synchronized (LiveData.channels) { list = new ArrayList<LiveData.Channel>(LiveData.channels); }
-        int cursor = ctx.getSharedPreferences("k", 0).getInt(CURSOR, 0);
-        List<Integer> picks = HealthProbePolicy.pick(list, cursor, HealthProbePolicy.MAX_CHANNELS_RUN);
-        ChannelProbe.Budget budget = new ChannelProbe.Budget();
-        int last = cursor;
-        for (int idx : picks) {
-          if (cancelled || budget.bytes >= HealthProbePolicy.JOB_BYTES - HealthProbePolicy.SEGMENT_CAP) break;
-          LiveData.Channel ch = list.get(idx); last = idx + 1;
-          ChannelProbe p = new ChannelProbe(this, budget); active = p;
-          if (cancelled) { p.cancel(); break; }
-          ChannelProbe.Result r = p.run(new PlaybackRequest(ch.url, ch)); active = null;
-          if (cancelled) break; // a result gathered while conditions changed is not trusted
-          if (r.kind == HealthProbePolicy.OK) ChannelHealth.noteProbe(ctx, ch, r.ratio, true);
-          else if (r.kind == HealthProbePolicy.FAIL) { ChannelHealth.noteProbe(ctx, ch, Double.NaN, false); ChannelHealth.noteOnAirFail(ctx, ch); }
-          if (r.media) ChannelHealth.noteOnAir(ctx, ch); // only validated media proves on air; a ratio alone does not
-          // UNSURE (no media), SKIP, ABORT: nothing else recorded
-        }
-        if (!picks.isEmpty()) ctx.getSharedPreferences("k", 0).edit().putInt(CURSOR, last).apply();
+        if (!event) throughput(list);
+        if (!cancelled) sweep(list);
       } catch (RuntimeException ignored) {
       } finally { finish(); }
+    }
+    /** Existing throughput health probe, unchanged semantics: rotating small chunk, ratio evidence only. */
+    void throughput(List<LiveData.Channel> list) {
+      int cursor = ctx.getSharedPreferences("k", 0).getInt(CURSOR, 0);
+      List<Integer> picks = HealthProbePolicy.pick(list, cursor, HealthProbePolicy.CHANNELS_PER_JOB);
+      ChannelProbe.Budget budget = new ChannelProbe.Budget();
+      int last = cursor;
+      for (int idx : picks) {
+        if (cancelled || budget.bytes >= HealthProbePolicy.JOB_BYTES - HealthProbePolicy.SEGMENT_CAP) break;
+        LiveData.Channel ch = list.get(idx); last = idx + 1;
+        ChannelProbe p = new ChannelProbe(this, budget); active = p;
+        if (cancelled) { p.cancel(); break; }
+        ChannelProbe.Result r = p.run(new PlaybackRequest(ch.url, ch)); active = null;
+        if (cancelled) break;
+        if (r.kind == HealthProbePolicy.OK) ChannelHealth.noteProbe(ctx, ch, r.ratio, true);
+        else if (r.kind == HealthProbePolicy.FAIL) ChannelHealth.noteProbe(ctx, ch, Double.NaN, false);
+      }
+      if (!picks.isEmpty()) ctx.getSharedPreferences("k", 0).edit().putInt(CURSOR, last).apply();
+    }
+    /** Tiny on-air reachability sweep over every channel in serial chunks until the whole snapshot was considered. Gate changes stop it; the cursor persists and the next event resumes. */
+    void sweep(List<LiveData.Channel> list) {
+      android.content.SharedPreferences sp = ctx.getSharedPreferences("k", 0);
+      int size = list.size(), idx = sp.getInt(SWEEP_ACTIVE, 0) == 1 ? sp.getInt(SWEEP_CURSOR, 0) : 0;
+      if (idx < 0 || idx >= size) idx = 0;
+      sp.edit().putInt(SWEEP_ACTIVE, 1).putInt(SWEEP_TOTAL, size).putInt(SWEEP_CURSOR, idx).apply();
+      while (idx < size && !cancelled) {
+        ChannelProbe.Budget budget = new ChannelProbe.Budget(); // one budget per chunk of CHUNK_CHANNELS
+        int end = Math.min(size, idx + HealthProbePolicy.CHUNK_CHANNELS);
+        for (; idx < end; idx++) {
+          if (cancelled) return;
+          LiveData.Channel ch = list.get(idx);
+          if (!HealthProbePolicy.probeable(ch)) continue;
+          ChannelProbe p = new ChannelProbe(this, budget, true); active = p;
+          if (cancelled) { p.cancel(); return; }
+          ChannelProbe.Result r = p.run(new PlaybackRequest(ch.url, ch)); active = null;
+          if (cancelled || r.kind == HealthProbePolicy.ABORT) return; // result gathered while conditions changed is not trusted; do not advance
+          if (r.media) ChannelHealth.noteOnAir(ctx, ch);
+          else if (r.kind == HealthProbePolicy.FAIL) ChannelHealth.noteOnAirFail(ctx, ch);
+          sp.edit().putInt(SWEEP_CURSOR, idx + 1).apply(); // real progress, per channel
+        }
+      }
+      if (!cancelled && idx >= size) sp.edit().putInt(SWEEP_ACTIVE, 0).putInt(SWEEP_CURSOR, 0).putLong(SWEEP_DONE_AT, System.currentTimeMillis()).apply();
     }
     void finish() {
       boolean mine; synchronized (lock) { mine = current == this; if (mine) current = null; }

@@ -7,7 +7,7 @@ import java.util.*;
 final class HealthProbePolicy {
   static final int JOB_ID = 0x4B48;
   static final long INTERVAL_MS = 60L * 60 * 1000; // hourly, powered only
-  static final int KICK_JOB_ID = 0x4B49; static final long KICK_MIN_GAP_MS = 30L * 60 * 1000; static final int MAX_CHANNELS_RUN = 40;
+  static final int KICK_JOB_ID = 0x4B49; static final long KICK_MIN_GAP_MS = 30L * 60 * 1000; static final int CHUNK_CHANNELS = 40, REACH_BYTES = 2048;
   static final int CHANNELS_PER_JOB = 12, MAX_HTTP = 4, MAX_REDIRECTS = 3, MAX_REQUESTS = 7;
   static final int PLAYLIST_CAP = 128 * 1024, SEGMENT_CAP = 512 * 1024, JOB_BYTES = 6 * 1024 * 1024;
   static final int CHANNEL_MS = 6000, TIMEOUT_MS = 1500, MIN_SAMPLE_BYTES = 32 * 1024, MIN_SAMPLE_MS = 20;
@@ -86,18 +86,31 @@ final class HealthProbePolicy {
     }
     return out;
   }
-  /** True only when the first bytes look like real media: MPEG-TS (sync at 0, 188, 376), fMP4 box, ADTS AAC or ID3-led audio. HTML, JSON, empty and text never qualify. */
+  /** Conservative media check on a bounded prefix. TS needs three sync bytes. fMP4 needs a media fragment box (moof/mdat), an init segment alone (ftyp/moov) does not count. ADTS needs two chained frames. A bare ID3 tag is never enough. */
   static boolean validMedia(byte[] d, int len) {
-    if (d == null || len < 8) return false;
-    if (d[0] == 0x47 && len >= 189 && d[188] == 0x47 && (len < 377 || d[376] == 0x47)) return true;
-    String box = new String(d, 4, 4, java.nio.charset.Charset.forName("ISO-8859-1"));
-    if (box.equals("ftyp") || box.equals("styp") || box.equals("moof") || box.equals("sidx") || box.equals("moov")) {
-      long size = ((d[0] & 255L) << 24) | ((d[1] & 255) << 16) | ((d[2] & 255) << 8) | (d[3] & 255);
-      return size == 1 || size >= 8;
+    if (d == null || len < 8 || len > d.length) return false;
+    if (d[0] == 0x47) return len >= 377 && d[188] == 0x47 && d[376] == 0x47;
+    int off = 0;
+    if (d[0] == 'I' && d[1] == 'D' && d[2] == '3' && len >= 10) { off = 10 + (((d[6] & 0x7F) << 21) | ((d[7] & 0x7F) << 14) | ((d[8] & 0x7F) << 7) | (d[9] & 0x7F)); if (off >= len - 7) return false; }
+    if ((d[off] & 255) == 0xFF && (d[off + 1] & 0xF6) == 0xF0) {
+      int fl = ((d[off + 3] & 3) << 11) | ((d[off + 4] & 255) << 3) | ((d[off + 5] & 255) >> 5);
+      if (fl < 7) return false;
+      int n = off + fl; return n + 1 < len && (d[n] & 255) == 0xFF && (d[n + 1] & 0xF6) == 0xF0;
     }
-    if (d[0] == 'I' && d[1] == 'D' && d[2] == '3') return true;
-    return (d[0] & 255) == 0xFF && (d[1] & 0xF6) == 0xF0 && len >= 7; // ADTS
+    int p = 0;
+    for (int i = 0; i < 6 && p + 8 <= len; i++) {
+      long size = ((d[p] & 255L) << 24) | ((d[p + 1] & 255) << 16) | ((d[p + 2] & 255) << 8) | (d[p + 3] & 255);
+      String t = new String(d, p + 4, 4, java.nio.charset.Charset.forName("ISO-8859-1"));
+      if (t.equals("moof")) return size >= 16;
+      if (!(t.equals("styp") || t.equals("sidx") || t.equals("ftyp") || t.equals("prft") || t.equals("emsg"))) return false;
+      if (size < 8) return false; p += (int) Math.min(size, Integer.MAX_VALUE - p);
+    }
+    return false;
   }
+  /** Event sweeps (launch, Live TV, network regain) run on any phone or TV: only idle playback and an unmetered network matter, never orientation or power. */
+  static boolean allowedEvent(Env e) { return e != null && e.play == IDLE && e.unmetered; }
+  /** A running or interrupted sweep always continues. A new sweep waits KICK_MIN_GAP_MS after the previous one finished. */
+  static boolean kickDue(boolean active, long now, long doneAt) { return active || doneAt == 0 || now < doneAt || now - doneAt >= KICK_MIN_GAP_MS; }
   static boolean highConfidenceFailure(int code) {
     return code == 401 || code == 403 || code == 404 || code == 410 || (code >= 500 && code <= 599 && code != 503);
   }

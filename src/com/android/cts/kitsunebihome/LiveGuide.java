@@ -28,6 +28,7 @@ class LiveGuide {
   static String filter = "all"; // all, favs, slot0.., g:<group>
 
   static View build(final MainActivity a) {
+    ChannelHealthJob.kick(a); // every path that shows Live TV (select, pager promotion, restore) builds it
     final PageRecord rec = a.owner();
     setPager(a, rec, null);
     if (filter.startsWith("g:")) filter = "all";

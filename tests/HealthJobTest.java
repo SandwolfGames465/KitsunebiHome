@@ -27,7 +27,7 @@ public class HealthJobTest {
     e.ms.list.add(new MediaController(new PlaybackState(PlaybackState.STATE_PLAYING))); ok(HealthPlaybackGate.state(e.c) == HealthProbePolicy.PLAYING, "session blocks");
     e = new Env(); e.ms.deny = true; ok(HealthPlaybackGate.state(e.c) == I, "securityexception idle without music"); e.au.music = true; ok(HealthPlaybackGate.state(e.c) == HealthProbePolicy.PLAYING, "securityexception falls back to music");
     e = new Env(); e.c.services.remove(Context.ACTIVITY_SERVICE); ok(HealthPlaybackGate.state(e.c) == HealthProbePolicy.UNKNOWN, "no AM unknown");
-    e = new Env(); ChannelHealthJob.schedule(e.c); ok(e.js.jobs.size() == 1, "scheduled"); HealthPlaybackGate.playerStarting(e.c); ok(e.js.jobs.isEmpty() && e.js.cancelled == 1, "playerStarting cancels");
+    e = new Env(); ChannelHealthJob.schedule(e.c); ok(e.js.jobs.size() == 1, "scheduled"); HealthPlaybackGate.playerStarting(e.c); ok(e.js.jobs.isEmpty() && e.js.cancelled == 2, "playerStarting cancels periodic and kick");
     e.c.services.remove(Context.JOB_SCHEDULER_SERVICE); HealthPlaybackGate.playerStarting(e.c);
   }
   static void snapshot() {
@@ -46,7 +46,14 @@ public class HealthJobTest {
     ok(e.js.scheduled == 1 && j.id == HealthProbePolicy.JOB_ID && j.net == JobInfo.NETWORK_TYPE_UNMETERED && j.charging && !j.persisted && j.period == HealthProbePolicy.INTERVAL_MS && j.period == 3600000L, "schedule idempotent hourly powered only");
     e = new Env(); ChannelHealthJob.kick(e.c); ChannelHealthJob.kick(e.c); JobInfo k = e.js.jobs.get(0);
     ok(e.js.scheduled == 1 && k.id == HealthProbePolicy.KICK_JOB_ID && k.net == JobInfo.NETWORK_TYPE_UNMETERED && !k.charging && k.period == 0, "kick one-shot unmetered, not charging, deduped");
-    e.js.jobs.clear(); ChannelHealthJob.kick(e.c); ok(e.js.jobs.isEmpty(), "kick throttled 30 min");
+    e.js.jobs.clear(); e.c.getSharedPreferences("k", 0).edit().putLong(ChannelHealthJob.SWEEP_DONE_AT, System.currentTimeMillis()).apply(); ChannelHealthJob.kick(e.c); ok(e.js.jobs.isEmpty(), "new sweep throttled 30 min after the previous finished");
+    e.c.getSharedPreferences("k", 0).edit().putInt(ChannelHealthJob.SWEEP_ACTIVE, 1).apply(); ChannelHealthJob.kick(e.c); ok(e.js.jobs.size() == 1, "interrupted sweep continuation never throttled");
+    ok(HealthProbePolicy.kickDue(false, 1000, 0) && !HealthProbePolicy.kickDue(false, 1000, 500) && HealthProbePolicy.kickDue(false, 500, 1000) && HealthProbePolicy.kickDue(true, 1000, 999) && HealthProbePolicy.kickDue(false, HealthProbePolicy.KICK_MIN_GAP_MS + 5, 4), "kickDue rules");
+    Env pe = new Env(); pe.land(false); pe.power(0, 5); ok(HealthProbePolicy.allowedEvent(snap(pe, null)) && !HealthProbePolicy.allowed(snap(pe, null)), "event allowed on portrait unpowered phone");
+    pe.metered(true); ok(!HealthProbePolicy.allowedEvent(snap(pe, null)), "event still needs unmetered");
+    pe = new Env(); pe.am.procs.add(new ActivityManager.RunningAppProcessInfo(10, 102, "com.x:player")); ok(!HealthProbePolicy.allowedEvent(snap(pe, null)), "event blocked by playback");
+    pe = new Env(); ChannelHealthJob.watchNetwork(pe.c); ChannelHealthJob.watchNetwork(pe.c); ok(pe.cm.registrations == 1, "network watcher registered once");
+    pe.js.jobs.clear(); pe.cm.registered.onAvailable(new Network("n")); ok(pe.js.jobs.size() == 1 && pe.js.jobs.get(0).id == HealthProbePolicy.KICK_JOB_ID, "network regain kicks a sweep");
     ChannelHealthJob.schedule(e.c); ChannelHealthJob.kick(e.c); ChannelHealthJob.cancel(e.c); ok(e.js.jobs.isEmpty() && e.js.cancelled >= 2, "cancel clears both");
     ChannelHealthJob.cancel(e.c); ok(e.js.jobs.isEmpty(), "cancel");
   }
@@ -76,8 +83,8 @@ public class HealthJobTest {
     // new generation: old worker never finishes
     e = new Env(); setup(2); s = svc(e); JobParameters p1 = params(), p2 = params(); slow = true; drips.set(0);
     ok(s.onStartJob(p1), "gen1"); ok(wait(new java.util.concurrent.Callable<Boolean>() { public Boolean call() { return drips.get() > 2; } }, 4000), "gen1 slow");
-    ok(s.onStartJob(p2), "gen2"); Thread.sleep(800); slow = false; ok(fin(s, 1), "gen2 finished"); Thread.sleep(500);
-    ok(s.finished.size() == 1 && s.finished.get(0)[0] == p2, "only newest generation finishes");
+    ok(!s.onStartJob(p2), "second job refused while one runs, never dropped"); Thread.sleep(800); slow = false; ok(fin(s, 1), "running job finished"); Thread.sleep(500);
+    ok(s.finished.size() == 1 && s.finished.get(0)[0] == p1, "running job completion is reported, nothing dropped");
     // recheck with full cache: lastAllowed written together
     System.out.println("lifecycle ok");
   }
