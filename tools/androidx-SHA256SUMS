@@ -1,8 +1,12 @@
 0157de61a2064047896a058080f3fd67ba57ad9a94857b3f7a363660243e3f90  libs/androidx/aar/annotation-experimental-1.1.0.aar
 aaf6734226fff923784f92f65d78a2984dbf17534138855c5ce2038f18656e0b  libs/androidx/aar/core-1.7.0.aar
+0d4d007dc81277cd05502a2596044ed2cc55e41501dd1e7f6881200640dc12c0  libs/androidx/aar/core-ktx-1.7.0.aar
+35dc3e0ba705110dbc0eca3b3d180c072f7fde062c914f778555b1907eee2a9c  libs/androidx/aar/core-ktx-1.7.0.pom
 dd77615bd3dd275afb11b62df25bae46b10b4a117cd37943af45bdcbf8755852  libs/androidx/aar/core-runtime-2.1.0.aar
 20e5b8f6526a34595a604f56718da81167c0b40a7a94a57daa355663f2594df2  libs/androidx/aar/customview-1.0.0.aar
 3584102fc49bf399c56e3b7be4bfe12000c46112320cd8cf85cc0a8f93f3e752  libs/androidx/aar/customview-poolingcontainer-1.0.0.aar
+e55d38c372460f0a03997ddc950c67227511340fd74f8634d99d29653cd81ab1  libs/androidx/aar/lifecycle-livedata-core-2.3.1.aar
+fb996222e3de47f1bdeb8b36590b8c11898a4f72f9138da187365d3103a143fb  libs/androidx/aar/lifecycle-livedata-core-2.3.1.pom
 dd294f4a689c71ff877fd41f3b67a3a62f7760d44ce420e6130f1fc3569d8f00  libs/androidx/aar/lifecycle-runtime-2.3.1.aar
 005cf51510493a24fa48baae1a455a5258515391351a71717dd33cba95211966  libs/androidx/aar/recyclerview-1.3.2.aar
 57e8d93260d18d5b9007c9eed3c64ad159de90c8609ebfc74a347cbd514535a4  libs/androidx/aar/versionedparcelable-1.1.1.aar
@@ -21,6 +25,12 @@ f8b9abb1f9f3d508258762c99eb6ce28c5b963ff0c981e38944cd5619b086327  libs/androidx/
 d2ebfb03875256c1b39d77a8663d8ba565a047f682a394fe23e5ab74eda6f532  libs/androidx/x/core-1.7.0/AndroidManifest.xml
 2199693b5a18ef67aa389dd0adbe800a9765bf0ea5220ff1b22ffefded3e44aa  libs/androidx/x/core-1.7.0/R.txt
 8889be50062d989729a78d1374b073dd23f39f5cfa53503a0eb224b1cb81ebf1  libs/androidx/x/core-1.7.0/classes.jar
+393b1be06697cf5270b01c988ac9ea73463dee65ee28317a1ca78d36a05aab9a  libs/androidx/x/core-ktx-1.7.0/AndroidManifest.xml
+54af3dbf6d950eef6a046bf0a7b1694a17f2b63084d6a8ea3ae9edb02d439d4e  libs/androidx/x/core-ktx-1.7.0/META-INF/com/android/build/gradle/aar-metadata.properties
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  libs/androidx/x/core-ktx-1.7.0/R.txt
+23253da6395c256238f155ea02582d9f51fe8b92a4a1cc3965ff70a03e73a19c  libs/androidx/x/core-ktx-1.7.0/classes.jar
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  libs/androidx/x/core-ktx-1.7.0/public.txt
+0aed495e21a70cab045e3b4792a02f2c7ad68fc1687d73474a09db0b269bc041  libs/androidx/x/core-ktx-1.7.0/res/values/values.xml
 f852319efe453cb75c64baba890c13ba3711f315344b899bbf322b8754648cfd  libs/androidx/x/core-runtime-2.1.0/AndroidManifest.xml
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  libs/androidx/x/core-runtime-2.1.0/R.txt
 c6ad6f342ea2626dc923589a50a51298eff2949d5407a4e6196ad676f65a4885  libs/androidx/x/core-runtime-2.1.0/classes.jar
@@ -30,6 +40,10 @@ d2b9d01dca583a16b369f047697c1845d16897addc00b5c52103890cdac9ad37  libs/androidx/
 cd5db82b548d07738851db19e875d249e04252f3da93c3ebbfe9852cbe20af5a  libs/androidx/x/customview-poolingcontainer-1.0.0/AndroidManifest.xml
 e928e356adda35b616c347d07d9b7feb2578c95fbdeef943bc77421857aa6843  libs/androidx/x/customview-poolingcontainer-1.0.0/R.txt
 0690e2d3b17755c30c52246078e82fa3f448ab652ca0f0f72da00a8c75c81d5f  libs/androidx/x/customview-poolingcontainer-1.0.0/classes.jar
+6608782b950ac29aca739672f8d2a0defb4bf453772a4df118c391f2668974cd  libs/androidx/x/lifecycle-livedata-core-2.3.1/AndroidManifest.xml
+7d7fe32dd575f7b35ff9001381620e6acb639ed4f6cd60122754042c7a3618d2  libs/androidx/x/lifecycle-livedata-core-2.3.1/META-INF/com/android/build/gradle/aar-metadata.properties
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  libs/androidx/x/lifecycle-livedata-core-2.3.1/R.txt
+602e02283d5135ee85ba6d2aeffba693bd10165deb8bdf709bb484f95a8f3082  libs/androidx/x/lifecycle-livedata-core-2.3.1/classes.jar
 5eb24e12ee0e2fa5c1fd433648884a6dbd5309e18e418ba7a71b73d9bc710091  libs/androidx/x/lifecycle-runtime-2.3.1/AndroidManifest.xml
 78556fdd59c14fad6564b9e3595cdfcc5afde5c5b0194ea51599dddd59f476ed  libs/androidx/x/lifecycle-runtime-2.3.1/R.txt
 c551269cc6f3d4fd7774b53ac5e0748c56f43b4f43aa6a252bc1f3463abd4c93  libs/androidx/x/lifecycle-runtime-2.3.1/classes.jar
