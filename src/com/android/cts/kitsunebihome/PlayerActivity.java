@@ -51,7 +51,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   void showCover(boolean on) { if (cover != null) cover.setVisibility(on ? View.VISIBLE : View.GONE); }
   void resetBufferState() {
     long now = SystemClock.elapsedRealtime();
-    tuneStart = now; tuneInitialCache = Math.min((int) TUNE_DEADLINE_MS, liveBuffer.cacheMs); holdActive = false; hold = null; buildUp = null; nativePct = 0; lastRate = 1f; playBytes0 = -1; lastSave = now;
+    tuneStart = now; tuneInitialCache = Math.min((int) TUNE_DEADLINE_MS, liveBuffer.cacheMs); holdActive = false; hold = null; buildUp = null; nativePct = 0; playingSeen = voutSeen = evidence = false; t0 = -1; lastRate = 1f; playBytes0 = -1; lastSave = now;
   }
   /** Sample VLC byte counters, or -1 when unavailable. Widened unsigned. */
   long readStat(boolean demux) {
@@ -97,6 +97,17 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     volMuted = false;
     try { if (mp != null && savedVolume > 0) mp.setVolume(savedVolume); } catch (RuntimeException e) { }
   }
+  boolean playingSeen, voutSeen, evidence; long t0 = -1;
+  /** Hardware-safe progress proof: Vout event, or Playing plus media time advancing, or a decoder frame. Never needs Buffering 100 or stats. */
+  boolean progressEvidence() {
+    if (evidence) return true;
+    boolean ok = voutSeen || rawDisplayed();
+    if (!ok && playingSeen && mp != null) {
+      try { long t = mp.getTime(); if (t > 0) { if (t0 < 0) t0 = t; else if (t - t0 >= 400) ok = true; } } catch (RuntimeException e) { }
+    }
+    if (ok) evidence = true;
+    return ok;
+  }
   /** Raw decoder statistic only. Never changes playback flags; checkFrame owns hasDisplayedFrame. */
   boolean rawDisplayed() {
     IMedia media = null;
@@ -120,11 +131,11 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (holdActive) {
       long hb = readStat(false);
       if (hb >= 0) hold.sample(now, hb);
-      if (hold.release(now, nativePct >= 100 && rawDisplayed()) || now - tuneStart >= TUNE_DEADLINE_MS) endHold(now);
+      if (hold.release(now, progressEvidence() || (nativePct >= 100 && rawDisplayed())) || now - tuneStart >= TUNE_DEADLINE_MS) endHold(now);
       return;
     }
     checkFrame();
-    if (!hasDisplayedFrame) return;
+    if (!hasDisplayedFrame) { if (now - tuneStart >= TUNE_DEADLINE_MS) { restoreVolume(); showCover(false); } return; }
     restoreVolume(); showCover(false);
     viewTick(now);
     if (buildUp == null) { buildUp = new LiveBufferBuildUp(videoFps(), initialCache(), BUILDUP_GOAL_MS); buildUp.setStreamBytesPerSec(streamBps()); }
@@ -170,7 +181,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     try {
       media = mp.getMedia();
       IMedia.Stats stats = media == null ? null : media.getStats();
-      if (stats != null && stats.displayedPictures > 0) { hasDisplayedFrame = true; failures.played(); }
+      if ((stats != null && stats.displayedPictures > 0) || progressEvidence()) { hasDisplayedFrame = true; failures.played(); }
     } catch (RuntimeException e) { Log.w(TAG, "Could not read frame statistics", e); }
     finally { if (media != null) media.release(); }
   }
@@ -489,12 +500,14 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
         if (percent >= 100 && mp.isPlaying() && !holdActive) setStatus("Playing" + (software ? " (software decoder)" : ""), false);
         break;
       case MediaPlayer.Event.Playing:
-        if (holdActive) { inspectVideoTrack(); inspectAudioTrack(); break; }
+        if (holdActive) { playingSeen = true; inspectVideoTrack(); inspectAudioTrack(); break; }
+        playingSeen = true;
         setStatus("Playing" + (software ? " (software decoder)" : ""), false); if (!(live && countdownStarted)) showInfo();
         h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck); h.postDelayed(frameCheck, 12000);
         inspectVideoTrack(); inspectAudioTrack(); break;
       case MediaPlayer.Event.Paused: if (userPaused) setStatus("Paused", false); break;
-      case MediaPlayer.Event.Vout: case MediaPlayer.Event.ESSelected: case MediaPlayer.Event.ESAdded:
+      case MediaPlayer.Event.Vout: if (e.getVoutCount() > 0) voutSeen = true;
+      case MediaPlayer.Event.ESSelected: case MediaPlayer.Event.ESAdded:
         inspectVideoTrack(); inspectAudioTrack(); break;
       case MediaPlayer.Event.EncounteredError: fail("VLC could not play this stream"); break;
       case MediaPlayer.Event.Stopped:

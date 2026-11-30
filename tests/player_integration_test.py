@@ -7,7 +7,7 @@ def method(sig):
     for k in range(j,len(code)):
         d+= (code[k]=="{") - (code[k]=="}")
         if d==0: return code[i:k+1]
-names=["int initialCache()","void showCover(boolean on)","void resetBufferState()","long readStat(boolean demux)","float videoFps()","void viewTick(long now)","void flushView()","void forcePcm()","void muteForHold()","void restoreVolume()","boolean rawDisplayed()","String holdDiag()","void startHold()","void endHold(long now)","void bufferTick()","void checkFrame()","void onNetwork(NetworkLossPolicy.Action a)"]
+names=["int initialCache()","void showCover(boolean on)","void resetBufferState()","long readStat(boolean demux)","float videoFps()","void viewTick(long now)","void flushView()","void forcePcm()","void muteForHold()","void restoreVolume()","boolean rawDisplayed()","boolean progressEvidence()","String holdDiag()","void startHold()","void endHold(long now)","void bufferTick()","void checkFrame()","void onNetwork(NetworkLossPolicy.Action a)"]
 body="\n".join(method(n) for n in names)
 harness='''package com.android.cts.kitsunebihome;
 import java.util.*;
@@ -29,7 +29,7 @@ class Harness{
  MediaPlayer mp=new MediaPlayer(); Ov netOverlay=new Ov(); Ch[] channels={new Ch()}; int index; Store bufStore=new Store(); Fail failures=new Fail(); Acq acq=new Acq(); HandlerS h=new HandlerS();
  LiveBufferPolicy liveBuffer=new LiveBufferPolicy(3000); LiveBufferBuildUp buildUp; TuneInHold hold; View cover=new View();
  Object watchdog=new Object(),frameCheck=new Object();
- String pcmNote=""; Sess normalizationSession=new Sess(); long viewAcc,lastViewTick; Object ctx=null; int savedVolume=-1,nativePct; boolean volMuted; boolean holdActive,destroyed,pendingTune,error,netDown,hasDisplayedFrame,active=true,ready=true,userPaused,live=true,countdownStarted;
+ String pcmNote=""; Sess normalizationSession=new Sess(); long viewAcc,lastViewTick; Object ctx=null; int savedVolume=-1,nativePct; boolean playingSeen,voutSeen,evidence; long t0=-1; boolean volMuted; boolean holdActive,destroyed,pendingTune,error,netDown,hasDisplayedFrame,active=true,ready=true,userPaused,live=true,countdownStarted;
  long tuneStart,lastSave,playBytes0,playTime0; float lastRate=1f; int generation,tuneInitialCache=3000,startMedias; static final long TUNE_DEADLINE_MS=15000; static final int BUILDUP_GOAL_MS=30000;
  static final String TAG="t"; double streamBps(){return 0;} void startMedia(){startMedias++;}
  void checkFrameStub(){}
@@ -50,6 +50,15 @@ class Harness{
   M.startHold(); M.startHold(); chk(M.mp.vol==0&&M.savedVolume==55,"channel change: restore before recapture, no latched zero");
   M.restoreVolume(); chk(M.mp.vol==55,"restored after repeat");
   Harness Z=new Harness(); Z.mp.vol=0; Z.startHold(); Z.restoreVolume(); chk(Z.mp.vol==0&&Z.savedVolume==-1,"zero volume not forced to 100");
+  Harness PE=new Harness(); PE.resetBufferState(); PE.startHold(); PE.nativePct=0; PE.mp.time=0;
+  SystemClock.t+=2100; PE.bufferTick(); chk(PE.holdActive,"no evidence: hold remains");
+  PE.playingSeen=true; PE.mp.time=1000; SystemClock.t+=500; PE.bufferTick(); chk(PE.holdActive,"first time sample only");
+  PE.mp.time=1600; SystemClock.t+=1000; PE.bufferTick(); chk(!PE.holdActive&&PE.mp.pauses==0,"Playing+advancing time releases w/o Buffering100 or stats");
+  PE.bufferTick(); chk(PE.hasDisplayedFrame&&!PE.cover.v&&PE.mp.vol==80,"checkFrame fallback sets frame w/o getStats");
+  Harness V=new Harness(); V.resetBufferState(); V.startHold(); V.voutSeen=true; SystemClock.t+=2100; V.bufferTick(); V.bufferTick(); chk(V.hasDisplayedFrame&&!V.cover.v,"Vout>0 with zero stats");
+  Harness C=new Harness(); C.resetBufferState(); C.startHold(); C.mp.vol=60; C.muteForHold();
+  SystemClock.t+=16000; C.bufferTick(); C.bufferTick(); chk(!C.holdActive&&!C.cover.v&&!C.hasDisplayedFrame,"stuck: cap uncovers, no fake frame");
+  PE.resetBufferState(); chk(!PE.evidence&&!PE.playingSeen&&!PE.voutSeen&&PE.t0<0,"evidence resets per tune");
   Harness Q=new Harness(); Q.resetBufferState(); Q.startHold(); Q.nativePct=0;
   for(int i=0;i<20&&Q.holdActive;i++){SystemClock.t+=1000; Q.mp.m.s.readBytes+=100000; Q.bufferTick();}
   chk(!Q.holdActive&&SystemClock.t-Q.tuneStart>=3000,"measured slow evidence is respected, not instant");
