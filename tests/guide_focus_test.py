@@ -25,15 +25,21 @@ public class GuideFocusTest {
   ok(GuideFocus.get()==s);
   GuideFocus.markBeforeRemoval(false,5,6);ok(!GuideFocus.get().hadFocus&&GuideFocus.get().scrollY==6&&GuideFocus.get().id.equals("c"));
   GuideFocus.Snapshot nf=GuideFocus.get();
-  ok(!GuideFocus.mayRestore(nf,true,true,true,false));
-  ok(!GuideFocus.mayRestore(nf,true,true,false,false));
-  ok(GuideFocus.mayRestore(nf,true,true,false,true));
-  ok(!GuideFocus.mayRestore(nf,false,true,false,true));
-  ok(!GuideFocus.mayRestore(nf,true,false,false,true));
+  ok(!GuideFocus.mayRestore(nf,true,true,true,false,false));
+  ok(!GuideFocus.mayRestore(nf,true,true,false,false,false));
+  ok(GuideFocus.mayRestore(nf,true,true,false,true,false));
+  ok(!GuideFocus.mayRestore(nf,false,true,false,true,false));
+  ok(!GuideFocus.mayRestore(nf,true,false,false,true,false));
   GuideFocus.markBeforeRemoval(true,5,6);
-  ok(GuideFocus.mayRestore(GuideFocus.get(),true,true,false,false));
-  ok(!GuideFocus.mayRestore(GuideFocus.get(),true,true,true,false));
-  ok(!GuideFocus.mayRestore(null,true,true,false,true));
+  ok(GuideFocus.mayRestore(GuideFocus.get(),true,true,false,false,false));
+  ok(!GuideFocus.mayRestore(GuideFocus.get(),true,true,true,false,false));
+  ok(!GuideFocus.mayRestore(null,true,true,false,true,false));
+  // auto fallback to header after body removal: restore if grid had focus, but never if user moved there
+  GuideFocus.markBeforeRemoval(true,5,6);
+  ok(GuideFocus.mayRestore(GuideFocus.get(),true,true,true,false,true));
+  ok(!GuideFocus.mayRestore(GuideFocus.get(),true,true,true,false,false));
+  GuideFocus.markBeforeRemoval(false,5,6);
+  ok(!GuideFocus.mayRestore(GuideFocus.get(),true,true,true,false,true));
   ok(GuideFocus.clamp(-5,1000,300)==0);ok(GuideFocus.clamp(900,1000,300)==700);ok(GuideFocus.clamp(50,100,300)==0);
   long[] st={0,100,200},en={100,200,300};
   ok(GuideFocus.programIndex(st,en,150)==1);ok(GuideFocus.programIndex(st,en,999)==2);ok(GuideFocus.programIndex(new long[0],new long[0],1)==-1);
@@ -47,6 +53,7 @@ with tempfile.TemporaryDirectory() as d:
  subprocess.run(["javac","--release","8","-d",d,str(src/"GuideFocus.java"),str(t)],check=True)
  subprocess.run(["java","-cp",d,"com.android.cts.kitsunebihome.GuideFocusTest"],check=True)
 g=(src/"LiveGuide.java").read_text()
-for needle in ["captureFocus(a, body);","restoreFocus(a, root, body, bar, screen, generation, renderGeneration, channels);","a.hasWindowFocus()","GuideFocus.mayRestore","setOnFocusChangeListener","Loading guide..."]:
+for needle in ["captureFocus(a, body);","restoreFocus(a, root, body, bar, screen, generation, renderGeneration, channels);","a.hasWindowFocus()","a.getCurrentFocus()","FocusWatch.userMoved()","GuideFocus.mayRestore","setOnFocusChangeListener","Loading guide..."]:
   assert needle in g, needle
+assert "root.findFocus()" not in g
 print("LiveGuide wiring verified, load barrier retained")

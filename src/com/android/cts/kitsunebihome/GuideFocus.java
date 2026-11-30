@@ -38,8 +38,9 @@ final class GuideFocus {
   }
   static int indexOf(String[] a, String id) { for (int i = 0; i < a.length; i++) if (id.equals(a[i])) return i; return -1; }
   /** Restore only if the grid had focus before removal (or host resume leaves focus in grid), never over headers. */
-  static boolean mayRestore(Snapshot s, boolean currentGeneration, boolean windowFocus, boolean focusOutsideGrid, boolean focusInGrid) {
-    if (s == null || !currentGeneration || !windowFocus || focusOutsideGrid) return false;
+  static boolean mayRestore(Snapshot s, boolean currentGeneration, boolean windowFocus, boolean focusOutsideGrid, boolean focusInGrid, boolean outsideIsAutoFallback) {
+    if (s == null || !currentGeneration || !windowFocus) return false;
+    if (focusOutsideGrid && !(outsideIsAutoFallback && s.hadFocus)) return false;
     return s.hadFocus || focusInGrid;
   }
   static int clamp(int v, int content, int viewport) { return Math.max(0, Math.min(v, Math.max(0, content - viewport))); }
