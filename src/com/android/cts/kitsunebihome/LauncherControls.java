@@ -177,11 +177,15 @@ final class LauncherControls {
 
   private static void data(final Context a) {
     final boolean hidden = sp(a).getBoolean("dataHidden", false);
-    new OsdDialog.Builder(a).setTitle("Data usage widget").setItems(DataWidgetIp.offered(a) ? new String[]{
-      hidden ? "Restore data widget" : "Hide data widget", "Period", "Billing cycle day", "Show IP"
-    } : new String[]{hidden ? "Restore data widget" : "Hide data widget", "Period", "Billing cycle day"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+    final boolean ip = DataWidgetIp.offered(a); final String id = DataUnits.DEFAULT_ID;
+    final java.util.List<String> o = new java.util.ArrayList<String>(java.util.Arrays.asList(hidden ? "Restore data widget" : "Hide data widget", "Period", "Billing cycle day"));
+    if (ip) o.add("Show IP");
+    o.add("Units..."); o.add("Decimal or binary..."); o.add("Bandwidth bytes or bits..."); o.add("Refresh rate...");
+    final int u = ip ? 4 : 3;
+    new OsdDialog.Builder(a).setTitle("Data usage widget").setItems(o.toArray(new String[0]), new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       if (w == 0) { sp(a).edit().putBoolean("dataHidden", !hidden).apply(); LauncherSync.changed(a); }
-      if (w == 1) dataModePick(a); if (w == 2) cycleDayPick(a); if (w == 3) dataIpPick(a);
+      if (w == 1) dataModePick(a); if (w == 2) cycleDayPick(a); if (ip && w == 3) dataIpPick(a);
+      if (w == u) dataPick(a, id, 0); if (w == u + 1) dataPick(a, id, 1); if (w == u + 2) dataPick(a, id, 2); if (w == u + 3) dataPick(a, id, 3);
     }}).setNegativeButton("Cancel", null).show();
   }
 
@@ -337,6 +341,18 @@ final class LauncherControls {
     if (!DataWidgetIp.offered(a)) return;
     new OsdDialog.Builder(a).setTitle("Show IP").setMessage(DataWidgetIp.NOTE).setSingleChoiceItems(DataWidgetIp.CHOICES, sp(a).getInt(DataWidgetIp.KEY, 0), new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int mode) {
       sp(a).edit().putInt(DataWidgetIp.KEY, mode).apply(); d.dismiss(); LauncherSync.changed(a);
+    }}).setNegativeButton("Cancel", null).show();
+  }
+  private static void dataPick(final Context a, final String id, int kind) {
+    String title; String[] items; int cur; final String key;
+    if (kind == 0) { title = "Data unit"; items = DataUnits.UNITS; cur = DataUnits.unit(sp(a), id) + 1; key = "unit"; }
+    else if (kind == 1) { title = "Decimal or binary"; items = new String[]{"Decimal (KB, MB, GB = 1000)", "Binary (KiB, MiB, GiB = 1024)"}; cur = DataUnits.binary(sp(a), id) ? 1 : 0; key = "binary"; }
+    else if (kind == 2) { title = "Bandwidth unit"; items = new String[]{"Bytes per second (B/s)", "Bits per second (b/s)"}; cur = DataUnits.bits(sp(a), id) ? 1 : 0; key = "bits"; }
+    else { title = "Refresh rate"; items = DataUnits.REFRESH; cur = DataUnits.refreshChoice(sp(a), id); key = "refresh"; }
+    final int k = kind;
+    new OsdDialog.Builder(a).setTitle(title).setSingleChoiceItems(items, cur, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+      if (k == 0) DataUnits.put(sp(a), id, key, w - 1); else if (k == 1 || k == 2) DataUnits.put(sp(a), id, key, w == 1); else DataUnits.put(sp(a), id, key, w);
+      d.dismiss(); LauncherSync.changed(a);
     }}).setNegativeButton("Cancel", null).show();
   }
   private static void dataModePick(final Context a) {

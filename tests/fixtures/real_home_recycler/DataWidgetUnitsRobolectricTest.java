@@ -60,6 +60,21 @@ public class DataWidgetUnitsRobolectricTest {
     assertFalse(a.sp.contains("dataUnit"));assertFalse(a.sp.contains("dataRefresh"));assertFalse(a.sp.contains("dataBits"));assertFalse(a.sp.contains("dataBase1024"));
     DataUnits.put(a.sp,"data2","unit",DataUnits.K);assertEquals(DataUnits.M,DataUnits.unit(a.sp,id()));assertEquals(DataUnits.K,DataUnits.unit(a.sp,"data2"));
   }
+  @Test public void twoFakeWidgetIdsStayIsolatedAllKeys(){
+    start();String x="w-A",y="w-B";
+    DataUnits.put(a.sp,x,"unit",DataUnits.G);DataUnits.put(a.sp,x,"binary",false);DataUnits.put(a.sp,x,"bits",true);DataUnits.put(a.sp,x,"refresh",5);
+    assertEquals(DataUnits.G,DataUnits.unit(a.sp,x));assertFalse(DataUnits.binary(a.sp,x));assertTrue(DataUnits.bits(a.sp,x));assertEquals(5,DataUnits.refreshChoice(a.sp,x));
+    assertEquals(DataUnits.UNIT_DEFAULT,DataUnits.unit(a.sp,y));assertTrue(DataUnits.binary(a.sp,y));assertFalse(DataUnits.bits(a.sp,y));assertEquals(0,DataUnits.refreshChoice(a.sp,y));
+    DataUnits.put(a.sp,y,"refresh",2);assertEquals(5,DataUnits.refreshChoice(a.sp,x));assertEquals(DataUnits.UNIT_DEFAULT,DataUnits.unit(a.sp,id()));
+  }
+  @Test public void tvStripMenuUsesSamePerWidgetBackend(){
+    start();LauncherControls.open((android.content.Context)a,"general");drain();click("Data usage widget");click("Units...");click("GB / GiB");
+    assertEquals(DataUnits.G,a.sp.getInt(DataUnits.key(id(),"unit"),-9));
+    LauncherControls.open((android.content.Context)a,"general");drain();click("Data usage widget");click("Refresh rate...");click("60 seconds");
+    assertEquals(5,a.sp.getInt(DataUnits.key(id(),"refresh"),-9));
+    LauncherControls.open((android.content.Context)a,"general");drain();click("Data usage widget");click("Bandwidth bytes or bits...");click("Bits per second");assertTrue(a.sp.getBoolean(DataUnits.key(id(),"bits"),false));
+    LauncherControls.open((android.content.Context)a,"general");drain();click("Data usage widget");click("Decimal or binary...");click("Decimal (KB");assertFalse(a.sp.getBoolean(DataUnits.key(id(),"binary"),true));
+  }
   @Test public void persistsAcrossRecreationAndAppliesToLiveWidget(){
     start();DataUnits.put(a.sp,id(),"unit",DataUnits.AUTO);DataUnits.put(a.sp,id(),"bits",true);
     c.pause().stop().destroy();c=Robolectric.buildActivity(MainActivity.class).setup().visible();a=c.get();drain();
