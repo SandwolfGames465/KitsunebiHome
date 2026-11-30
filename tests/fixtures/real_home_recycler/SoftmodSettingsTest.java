@@ -1,0 +1,172 @@
+package com.android.cts.kitsunebihome;
+import android.app.*;
+import android.content.*;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+import org.junit.*;
+import static org.junit.Assert.*;
+import org.junit.runner.RunWith;
+import org.robolectric.*;
+import org.robolectric.annotation.*;
+
+/** SoftmodSettings logic with a fake Settings store, plus real MainActivity OSD label gating. Robolectric API 28, not hardware. */
+@RunWith(RobolectricTestRunner.class) @Config(sdk=28,manifest=Config.NONE,packageName="com.android.cts.kitsunebihome")
+public class SoftmodSettingsTest {
+  static final String WSS="android.permission.WRITE_SECURE_SETTINGS";
+  static class Fake implements SoftmodSettings.Store {
+    Map<String,String> m=new HashMap<String,String>(); int writes=0; boolean throwWrite=false, refuse=false, throwRead=false;
+    public String get(String ns,String k){ if(throwRead) throw new SecurityException("r"); return m.get(ns+"/"+k); }
+    public boolean put(String ns,String k,String v){ writes++; if(throwWrite) throw new SecurityException("w"); if(refuse) return false; m.put(ns+"/"+k,v); return true; }
+    public int getInt(String ns,String k,int d){ if(throwRead) throw new SecurityException("r"); String v=m.get(ns+"/"+k); return v==null?d:Integer.parseInt(v); }
+    public boolean putInt(String ns,String k,int v){ return put(ns,k,Integer.toString(v)); }
+  }
+  Application app; Fake f;
+  @Before public void before(){ app=RuntimeEnvironment.getApplication(); f=new Fake(); SoftmodSettings.prefs(app).edit().clear().commit(); }
+  static int idx(String token){ for(int i=0;i<SoftmodSettings.ICONS.length;i++) if(SoftmodSettings.ICONS[i][1].equals(token)) return i; throw new AssertionError(token); }
+  String list(){ return f.m.get("secure/icon_blacklist"); }
+
+  @Test public void hideKeepsUnknownTokensAndOrder(){
+    f.m.put("secure/icon_blacklist","vendor_x,wifi,other_tool");
+    assertTrue(SoftmodSettings.setIcon(app,f,true,idx("bluetooth"),true));
+    assertEquals("vendor_x,wifi,other_tool,bluetooth",list());
+    assertTrue(SoftmodSettings.hidden(list(),idx("wifi")));
+  }
+  @Test public void showRemovesOnlyPresentGroupAliasesAndNeverInventsSamsungSlots(){
+    f.m.put("secure/icon_blacklist","zen,volume,sec_unknown,no_sim,mobile");
+    assertTrue(SoftmodSettings.setIcon(app,f,true,idx("volume"),false));
+    assertEquals("sec_unknown,no_sim,mobile",list());
+    assertTrue(SoftmodSettings.setIcon(app,f,true,idx("mobile"),false));
+    assertEquals("sec_unknown",list());
+    f.m.put("secure/icon_blacklist","");
+    assertTrue(SoftmodSettings.setIcon(app,f,true,idx("mobile"),true));
+    assertEquals("mobile",list()); // canonical only, no alias guessed
+  }
+  @Test public void hidingWhenAliasAlreadyPresentAddsNothing(){
+    f.m.put("secure/icon_blacklist","no_sim");
+    assertEquals("no_sim",SoftmodSettings.withIcon("no_sim",idx("mobile"),true));
+  }
+  @Test public void noPermissionMeansZeroWrites(){
+    assertFalse(SoftmodSettings.setIcon(app,f,false,0,true));
+    assertFalse(SoftmodSettings.setUsb(app,f,false,true));
+    assertFalse(SoftmodSettings.setWifi(app,f,false,30,true));
+    assertFalse(SoftmodSettings.writeInt(f,false,"secure","clock_seconds",true));
+    SoftmodSettings.applySaved(app,f,false,30);
+    assertEquals(0,f.writes);
+  }
+  @Test public void initialOpenSavesNothingAndBootWithoutSavedKeyWritesNothing(){
+    f.m.put("secure/icon_blacklist","wifi");
+    SoftmodSettings.applySaved(app,f,true,30);
+    assertEquals(0,f.writes);
+    assertFalse(SoftmodSettings.prefs(app).contains(SoftmodSettings.K_OWN_HIDE));
+  }
+  @Test public void failedWriteDoesNotSavePolicy(){
+    f.refuse=true; assertFalse(SoftmodSettings.setIcon(app,f,true,0,true));
+    f.refuse=false; f.throwWrite=true; assertFalse(SoftmodSettings.setIcon(app,f,true,0,true));
+    assertFalse(SoftmodSettings.prefs(app).contains(SoftmodSettings.K_OWN_HIDE));
+  }
+  @Test public void bootReappliesOwnedPolicyPreservingOtherUnknowns(){
+    f.m.put("secure/icon_blacklist","wifi");
+    assertTrue(SoftmodSettings.setIcon(app,f,true,idx("bluetooth"),true));
+    assertTrue(SoftmodSettings.setIcon(app,f,true,idx("wifi"),false));
+    f.m.put("secure/icon_blacklist","wifi,tool_added"); // system or another tool reset it
+    SoftmodSettings.applySaved(app,f,true,30);
+    assertEquals("tool_added,bluetooth",list());
+  }
+  @Test public void bootPrefsLiveInDeviceProtectedStorage(){
+    SoftmodSettings.setIcon(app,f,true,0,true);
+    SharedPreferences dp=app.createDeviceProtectedStorageContext().getSharedPreferences(SoftmodSettings.PREFS,0);
+    assertTrue(dp.contains(SoftmodSettings.K_OWN_HIDE));
+    assertTrue(app.createDeviceProtectedStorageContext().isDeviceProtectedStorage());
+  }
+  @Test public void readbackFailureReportsNotApplied(){
+    f.m.put("secure/icon_blacklist","");
+    SoftmodSettings.Store ignoring=new SoftmodSettings.Store(){
+      public String get(String n,String k){ return ""; } public boolean put(String n,String k,String v){ return true; }
+      public int getInt(String n,String k,int d){ return 0; } public boolean putInt(String n,String k,int v){ return true; } };
+    assertFalse(SoftmodSettings.setIcon(app,ignoring,true,0,true));
+    assertFalse(SoftmodSettings.writeInt(ignoring,true,"secure","clock_seconds",true));
+    assertFalse(SoftmodSettings.prefs(app).contains(SoftmodSettings.K_OWN_HIDE));
+  }
+  @Test public void systemWriteSecurityExceptionIsNotApplied(){
+    f.throwWrite=true;
+    assertFalse(SoftmodSettings.writeInt(f,true,"system","status_bar_show_battery_percent",true));
+    f.throwRead=true; assertEquals(-1,SoftmodSettings.readInt(f,"system","status_bar_show_battery_percent"));
+    assertEquals(SoftmodSettings.UNAVAILABLE,SoftmodSettings.usbState(f));
+  }
+  @Test public void clockSecondsAndBatteryRoundTrip(){
+    assertTrue(SoftmodSettings.writeInt(f,true,"secure","clock_seconds",true)); assertEquals(1,SoftmodSettings.readInt(f,"secure","clock_seconds"));
+    assertTrue(SoftmodSettings.writeInt(f,true,"system","status_bar_show_battery_percent",true));
+    assertTrue(SoftmodSettings.writeInt(f,true,"secure","clock_seconds",false)); assertEquals(0,SoftmodSettings.readInt(f,"secure","clock_seconds"));
+  }
+  @Test public void adbStatesAndWirelessUnavailableBeforeApi30(){
+    assertEquals(SoftmodSettings.OFF,SoftmodSettings.usbState(f));
+    f.m.put("global/adb_enabled","1"); assertEquals(SoftmodSettings.ON,SoftmodSettings.usbState(f));
+    assertEquals(SoftmodSettings.UNAVAILABLE,SoftmodSettings.wifiState(f,29));
+    assertEquals(SoftmodSettings.OFF,SoftmodSettings.wifiState(f,30));
+    int w=f.writes; assertFalse(SoftmodSettings.setWifi(app,f,true,29,true)); assertEquals(w,f.writes);
+  }
+  @Test public void keepDefaultsOffAndOpeningWritesNothing(){
+    assertFalse(SoftmodSettings.prefs(app).getBoolean(SoftmodSettings.K_ADB_KEEP,false));
+    f.m.put("global/adb_enabled","0"); SoftmodSettings.applySaved(app,f,true,30); assertEquals(0,f.writes);
+  }
+  @Test public void keepCapturesOnlyTheTransportThatIsOnAndBootRestoresIt(){
+    f.m.put("global/adb_enabled","1"); f.m.put("global/adb_wifi_enabled","0");
+    SoftmodSettings.setKeep(app,f,30,true);
+    f.m.put("global/adb_enabled","0"); // reset by reboot
+    SoftmodSettings.applySaved(app,f,true,30);
+    assertEquals("1",f.m.get("global/adb_enabled")); assertEquals("0",f.m.get("global/adb_wifi_enabled"));
+  }
+  @Test public void turningTransportOffStopsBootResurrectingIt(){
+    f.m.put("global/adb_enabled","1"); f.m.put("global/adb_wifi_enabled","1");
+    SoftmodSettings.setKeep(app,f,30,true);
+    assertTrue(SoftmodSettings.setWifi(app,f,true,30,false));
+    assertTrue(SoftmodSettings.setUsb(app,f,true,false));
+    f.writes=0; SoftmodSettings.applySaved(app,f,true,30);
+    assertEquals(0,f.writes); assertEquals("0",f.m.get("global/adb_enabled")); assertEquals("0",f.m.get("global/adb_wifi_enabled"));
+  }
+  @Test public void bootNeverTurnsAdbOffAndKeepOffDoesNothing(){
+    f.m.put("global/adb_enabled","1");
+    SoftmodSettings.prefs(app).edit().putBoolean(SoftmodSettings.K_ADB_KEEP,false).putInt(SoftmodSettings.K_ADB_USB,1).commit();
+    f.m.put("global/adb_enabled","0"); SoftmodSettings.applySaved(app,f,true,30); assertEquals(0,f.writes);
+    SoftmodSettings.prefs(app).edit().putBoolean(SoftmodSettings.K_ADB_KEEP,true).putInt(SoftmodSettings.K_ADB_USB,0).commit();
+    f.m.put("global/adb_enabled","1"); SoftmodSettings.applySaved(app,f,true,30); assertEquals(0,f.writes); assertEquals("1",f.m.get("global/adb_enabled"));
+  }
+  @Test public void applySavedStaticNeverThrowsWithoutGrant(){ SoftmodSettings.applySaved(app); }
+
+  // ---- OSD label gating on the real MainActivity ----
+  static void collect(View v,List<String> out){
+    if(v instanceof TextView) out.add(String.valueOf(((TextView)v).getText()));
+    if(v instanceof ViewGroup){ ViewGroup g=(ViewGroup)v; for(int i=0;i<g.getChildCount();i++) collect(g.getChildAt(i),out); }
+  }
+  List<String> osdLabels(MainActivity a){
+    LauncherControls.showOsd(a); Dialog d=org.robolectric.shadows.ShadowDialog.getLatestDialog();
+    List<String> out=new ArrayList<String>(); collect(d.getWindow().getDecorView(),out); d.dismiss(); return out;
+  }
+  @Test public void osdRowHiddenWithoutGrantAndPresentWithGrantAndHiddenAgainAfterRevoke(){
+    app.getSharedPreferences("k",0).edit().putBoolean("permOnboarded",true).apply();
+    MainActivity a=Robolectric.buildActivity(MainActivity.class).setup().visible().get();
+    assertFalse(osdLabels(a).contains(SoftmodSettings.LABEL));
+    assertFalse(osdLabels(a).toString().contains("Softmod"));
+    org.robolectric.Shadows.shadowOf(app).grantPermissions(WSS);
+    assertTrue(osdLabels(a).contains("\u2605 Softmod Settings"));
+    org.robolectric.Shadows.shadowOf(app).denyPermissions(WSS);
+    assertFalse(osdLabels(a).toString().contains("Softmod"));
+  }
+  @Test public void showWithoutGrantOpensNothing(){
+    MainActivity a=Robolectric.buildActivity(MainActivity.class).setup().visible().get();
+    SoftmodSettings.show(a); assertNull(org.robolectric.shadows.ShadowDialog.getLatestDialog());
+  }
+  @Test public void softmodDialogOpensWithGrantAndShowsSectionsAndAccessibilityStatus(){
+    org.robolectric.Shadows.shadowOf(app).grantPermissions(WSS);
+    MainActivity a=Robolectric.buildActivity(MainActivity.class).setup().visible().get();
+    SoftmodSettings.show(a); Dialog d=org.robolectric.shadows.ShadowDialog.getLatestDialog();
+    List<String> t=new ArrayList<String>(); collect(d.getWindow().getDecorView(),t); String all=t.toString();
+    assertTrue(all.contains("Bluetooth")); assertTrue(all.contains("USB debugging")); assertTrue(all.contains("Keep ADB on at boot"));
+    assertTrue(all.contains("Home key service")); assertTrue(all.contains("Enable now / recheck"));
+    assertFalse(SoftmodSettings.prefs(app).contains(SoftmodSettings.K_OWN_HIDE)); // opening saves nothing
+    org.robolectric.Shadows.shadowOf(app).denyPermissions(WSS);
+    org.robolectric.Shadows.shadowOf(app).denyPermissions(WSS);
+    d.dismiss();
+  }
+}

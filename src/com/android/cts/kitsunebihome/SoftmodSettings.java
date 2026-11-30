@@ -1,0 +1,339 @@
+package com.android.cts.kitsunebihome;
+
+import android.app.Dialog;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Build;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.view.View;
+import android.view.Window;
+import android.widget.*;
+import java.util.*;
+
+/**
+ * Controls that need android.permission.WRITE_SECURE_SETTINGS (granted over ADB by the user). No hidden API, reflection, root or shell.
+ * Every write re-checks the grant. Revoked means no writes and a quiet dismiss. Settings that an OEM may ignore are reported by read-back only.
+ */
+final class SoftmodSettings {
+  static final String LABEL = "\u2605 Softmod Settings";
+  static final String PREFS = "softmod";
+  static final String K_OWN_HIDE = "iconOwnHide", K_OWN_SHOW = "iconOwnShow";
+  static final String K_ADB_KEEP = "adbKeep", K_ADB_USB = "adbUsbDesired", K_ADB_WIFI = "adbWifiDesired";
+  static final String ICON_LIST = "icon_blacklist";
+
+  /** label, canonical token, extra known aliases (used only when actually present in the current list). */
+  static final String[][] ICONS = {
+    {"Alarm clock", "alarm_clock"}, {"Bluetooth", "bluetooth"}, {"Wi-Fi", "wifi"}, {"Mobile signal", "mobile", "no_sim"},
+    {"Airplane mode", "airplane"}, {"Volume / Do not disturb", "volume", "zen"}, {"Rotate lock", "rotate"},
+    {"Headset", "headset"}, {"NFC", "nfc"}, {"Location", "location"}, {"Hotspot", "hotspot"},
+    {"Work profile", "managed_profile"}, {"Cast", "cast"}};
+
+  /** Seam over the Settings provider so failures can be tested. ns is secure, global or system. */
+  interface Store {
+    String get(String ns, String key) throws RuntimeException;
+    boolean put(String ns, String key, String value) throws RuntimeException;
+    int getInt(String ns, String key, int def) throws RuntimeException;
+    boolean putInt(String ns, String key, int value) throws RuntimeException;
+  }
+
+  static Store real(final Context c) {
+    return new Store() {
+      public String get(String ns, String k) {
+        android.content.ContentResolver r = c.getContentResolver();
+        return ns.equals("secure") ? Settings.Secure.getString(r, k) : ns.equals("global") ? Settings.Global.getString(r, k) : Settings.System.getString(r, k);
+      }
+      public boolean put(String ns, String k, String v) {
+        android.content.ContentResolver r = c.getContentResolver();
+        return ns.equals("secure") ? Settings.Secure.putString(r, k, v) : ns.equals("global") ? Settings.Global.putString(r, k, v) : Settings.System.putString(r, k, v);
+      }
+      public int getInt(String ns, String k, int d) {
+        android.content.ContentResolver r = c.getContentResolver();
+        return ns.equals("secure") ? Settings.Secure.getInt(r, k, d) : ns.equals("global") ? Settings.Global.getInt(r, k, d) : Settings.System.getInt(r, k, d);
+      }
+      public boolean putInt(String ns, String k, int v) {
+        android.content.ContentResolver r = c.getContentResolver();
+        return ns.equals("secure") ? Settings.Secure.putInt(r, k, v) : ns.equals("global") ? Settings.Global.putInt(r, k, v) : Settings.System.putInt(r, k, v);
+      }
+    };
+  }
+
+  static boolean granted(Context c) { return SecureSettingsAccess.has(c, SecureSettingsAccess.WRITE_SECURE); }
+
+  /** Device protected storage on API 24+ so boot reapply works before first unlock. No credential encrypted storage is touched. */
+  static SharedPreferences prefs(Context c) {
+    Context s = c.getApplicationContext() != null ? c.getApplicationContext() : c;
+    if (Build.VERSION.SDK_INT >= 24) s = s.createDeviceProtectedStorageContext();
+    return s.getSharedPreferences(PREFS, 0);
+  }
+
+  // ---------- icon blacklist ----------
+
+  static List<String> tokens(String list) {
+    List<String> out = new ArrayList<String>();
+    if (list == null) return out;
+    for (String t : list.split(",")) { t = t.trim(); if (!t.isEmpty()) out.add(t); }
+    return out;
+  }
+  static String join(List<String> t) {
+    StringBuilder sb = new StringBuilder();
+    for (String s : t) { if (sb.length() > 0) sb.append(','); sb.append(s); }
+    return sb.toString();
+  }
+  static String[] group(int i) { return Arrays.copyOfRange(ICONS[i], 1, ICONS[i].length); }
+  static String canonical(String[] row) { return row[1]; }
+
+  static boolean hidden(String current, int i) {
+    List<String> t = tokens(current);
+    for (String g : group(i)) if (t.contains(g)) return true;
+    return false;
+  }
+
+  /** Hide: adds the canonical token only. Show: removes the canonical token and any alias actually present. Unknown tokens and order are kept. */
+  static String withIcon(String current, int i, boolean hide) {
+    List<String> t = tokens(current);
+    if (hide) { if (!hidden(current, i)) t.add(ICONS[i][1]); }
+    else for (String g : group(i)) while (t.remove(g)) { }
+    return join(t);
+  }
+
+  /** Merge for boot: start from the current list, drop tokens the user chose to show, add tokens the user chose to hide. */
+  static String merged(String current, Set<String> ownHide, Set<String> ownShow) {
+    List<String> t = tokens(current);
+    for (int i = 0; i < ICONS.length; i++) {
+      if (ownShow.contains(ICONS[i][1])) for (String g : group(i)) while (t.remove(g)) { }
+      if (ownHide.contains(ICONS[i][1]) && !hidden(join(t), i)) t.add(ICONS[i][1]);
+    }
+    return join(t);
+  }
+
+  static Set<String> set(SharedPreferences p, String key) {
+    return new LinkedHashSet<String>(tokens(p.getString(key, "")));
+  }
+
+  /** Writes the new list, saves the owned policy only after a successful write with read-back. */
+  static boolean setIcon(Context c, Store s, boolean permitted, int i, boolean hide) {
+    if (!permitted) return false;
+    try {
+      String next = withIcon(s.get("secure", ICON_LIST), i, hide);
+      if (!s.put("secure", ICON_LIST, next)) return false;
+      if (hidden(s.get("secure", ICON_LIST), i) != hide) return false;
+      SharedPreferences p = prefs(c); Set<String> h = set(p, K_OWN_HIDE), sh = set(p, K_OWN_SHOW);
+      if (hide) { h.add(ICONS[i][1]); sh.remove(ICONS[i][1]); } else { sh.add(ICONS[i][1]); h.remove(ICONS[i][1]); }
+      p.edit().putString(K_OWN_HIDE, join(new ArrayList<String>(h))).putString(K_OWN_SHOW, join(new ArrayList<String>(sh))).apply();
+      return true;
+    } catch (RuntimeException e) { return false; }
+  }
+
+  // ---------- clock seconds and battery percent ----------
+
+  /** Returns 1, 0, or -1 when unreadable. */
+  static int readInt(Store s, String ns, String key) {
+    try { return s.getInt(ns, key, 0) != 0 ? 1 : 0; } catch (RuntimeException e) { return -1; }
+  }
+  /** True only when the write returned true and the read-back matches. Does not prove the OEM status bar honors it. */
+  static boolean writeInt(Store s, boolean permitted, String ns, String key, boolean on) {
+    if (!permitted) return false;
+    try { return s.putInt(ns, key, on ? 1 : 0) && s.getInt(ns, key, on ? 0 : 1) == (on ? 1 : 0); }
+    catch (RuntimeException e) { return false; }
+  }
+
+  // ---------- ADB ----------
+
+  static final int OFF = 0, ON = 1, UNAVAILABLE = -1;
+  static int usbState(Store s) { return readInt(s, "global", "adb_enabled"); }
+  static int wifiState(Store s, int sdk) {
+    if (sdk < 30) return UNAVAILABLE;
+    return readInt(s, "global", "adb_wifi_enabled");
+  }
+  static boolean setUsb(Context c, Store s, boolean permitted, boolean on) {
+    boolean ok = writeInt(s, permitted, "global", "adb_enabled", on);
+    if (ok) prefs(c).edit().putInt(K_ADB_USB, on ? 1 : 0).apply();
+    return ok;
+  }
+  static boolean setWifi(Context c, Store s, boolean permitted, int sdk, boolean on) {
+    if (sdk < 30) return false;
+    boolean ok = writeInt(s, permitted, "global", "adb_wifi_enabled", on);
+    if (ok) prefs(c).edit().putInt(K_ADB_WIFI, on ? 1 : 0).apply();
+    return ok;
+  }
+  /** Opting in captures the transports actually on right now. Opting out leaves nothing to restore. */
+  static void setKeep(Context c, Store s, int sdk, boolean keep) {
+    SharedPreferences.Editor e = prefs(c).edit().putBoolean(K_ADB_KEEP, keep);
+    if (keep) {
+      e.putInt(K_ADB_USB, usbState(s) == ON ? 1 : 0).putInt(K_ADB_WIFI, wifiState(s, sdk) == ON ? 1 : 0);
+    }
+    e.apply();
+  }
+
+  // ---------- boot ----------
+
+  /** Called by the boot and update receiver. Best effort, never throws, and writes nothing without the grant. */
+  static void applySaved(Context c) {
+    try { applySaved(c, real(c), granted(c), Build.VERSION.SDK_INT); } catch (RuntimeException e) { }
+  }
+
+  static void applySaved(Context c, Store s, boolean permitted, int sdk) {
+    if (!permitted) return;
+    try {
+      SharedPreferences p = prefs(c);
+      if (p.contains(K_OWN_HIDE) || p.contains(K_OWN_SHOW)) {
+        String cur = s.get("secure", ICON_LIST);
+        String next = merged(cur, set(p, K_OWN_HIDE), set(p, K_OWN_SHOW));
+        if (!next.equals(cur == null ? "" : cur)) s.put("secure", ICON_LIST, next);
+      }
+      if (p.getBoolean(K_ADB_KEEP, false)) {
+        if (p.getInt(K_ADB_USB, 0) == 1 && usbState(s) != ON) writeInt(s, true, "global", "adb_enabled", true);
+        if (sdk >= 30 && p.getInt(K_ADB_WIFI, 0) == 1 && wifiState(s, sdk) != ON) writeInt(s, true, "global", "adb_wifi_enabled", true);
+      }
+    } catch (RuntimeException e) { }
+  }
+
+  // ---------- accessibility auto-enable status ----------
+
+  static boolean accessibilityOn(Context c, Store s) {
+    try {
+      return HomeKeyService.listed(s.get("secure", SecureSettingsAccess.LIST), new ComponentName(c, HomeKeyService.class))
+        && s.getInt("secure", SecureSettingsAccess.GLOBAL, 0) == 1;
+    } catch (RuntimeException e) { return false; }
+  }
+
+  // ---------- UI ----------
+
+  static void show(final MainActivity a) {
+    if (!granted(a)) return;
+    final Store s = real(a);
+    final Dialog d = new Dialog(a); d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+    LinearLayout panel = new LinearLayout(a); panel.setOrientation(LinearLayout.VERTICAL);
+    panel.setPadding(a.dp(12), a.dp(12), a.dp(12), a.dp(12));
+    android.graphics.drawable.GradientDrawable pg = new android.graphics.drawable.GradientDrawable();
+    pg.setColor(0xe6172332); pg.setCornerRadius(a.dp(18)); pg.setStroke(a.dp(2), MainActivity.ORANGE); panel.setBackground(pg);
+    TextView title = new TextView(a); title.setText(LABEL); title.setTextSize(22); title.setTextColor(MainActivity.ORANGE);
+    title.setTypeface(android.graphics.Typeface.SANS_SERIF);
+    title.setPadding(a.dp(16), a.dp(16), a.dp(16), a.dp(12)); panel.addView(title);
+    ScrollView scroll = new ScrollView(a);
+    LinearLayout body = new LinearLayout(a); body.setOrientation(LinearLayout.VERTICAL);
+    scroll.addView(body); panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+    build(a, d, s, body);
+    TextView close = text(a, "Back", true); panel.addView(close, new LinearLayout.LayoutParams(-1, -2));
+    close.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { d.dismiss(); }});
+    d.setContentView(panel);
+    d.setOnKeyListener(new android.content.DialogInterface.OnKeyListener() { public boolean onKey(android.content.DialogInterface x, int key, android.view.KeyEvent ev) {
+      LastInput.note(a, ev);
+      if (key == android.view.KeyEvent.KEYCODE_BUTTON_B || key == android.view.KeyEvent.KEYCODE_ESCAPE || key == android.view.KeyEvent.KEYCODE_BACK) {
+        if (ev.getAction() == android.view.KeyEvent.ACTION_UP) d.dismiss(); return true;
+      }
+      return false;
+    }});
+    d.show();
+    Window w = d.getWindow(); w.setBackgroundDrawableResource(android.R.color.transparent);
+    w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND); w.setDimAmount(0.5f);
+    int width = Math.min(a.getResources().getDisplayMetrics().widthPixels - a.dp(32), a.dp(520));
+    int maxH = a.getResources().getDisplayMetrics().heightPixels - a.dp(48);
+    w.setLayout(width, maxH); w.setGravity(Gravity.CENTER);
+  }
+
+  private static TextView text(MainActivity a, String label, boolean focusable) {
+    TextView t = new TextView(a); t.setText(label); t.setTextColor(0xffffffff); t.setTextSize(16);
+    t.setGravity(Gravity.CENTER_VERTICAL); t.setPadding(a.dp(16), a.dp(10), a.dp(16), a.dp(10)); t.setMinHeight(a.dp(48));
+    if (focusable) { t.setFocusable(true); t.setClickable(true); t.setBackground(a.focusBg(0)); }
+    return t;
+  }
+  private static TextView heading(MainActivity a, LinearLayout b, String label) {
+    TextView t = text(a, label, false); t.setTextColor(MainActivity.ORANGE); t.setTextSize(14); b.addView(t, new LinearLayout.LayoutParams(-1, -2)); return t;
+  }
+  private static TextView note(MainActivity a, LinearLayout b, String label) {
+    TextView t = text(a, label, false); t.setTextSize(13); t.setTextColor(0xffc8d0d8); t.setMinHeight(0); b.addView(t, new LinearLayout.LayoutParams(-1, -2)); return t;
+  }
+  private static Switch check(MainActivity a, LinearLayout b, String label, boolean on) {
+    Switch sw = new Switch(a); sw.setText(label); sw.setTextSize(16); sw.setTextColor(0xffffffff); sw.setMinHeight(a.dp(52));
+    sw.setPadding(a.dp(16), a.dp(8), a.dp(16), a.dp(8)); sw.setFocusable(true); sw.setBackground(a.focusBg(0)); sw.setChecked(on);
+    b.addView(sw, new LinearLayout.LayoutParams(-1, -2)); return sw;
+  }
+
+  /** True when still permitted. When revoked it dismisses quietly with one toast and nothing is written. */
+  private static boolean ok(MainActivity a, Dialog d) {
+    if (granted(a)) return true;
+    d.dismiss(); Toast.makeText(a, "Permission no longer granted", Toast.LENGTH_SHORT).show(); return false;
+  }
+
+  private static String stateText(int st) { return st == ON ? "On" : st == OFF ? "Off" : "Unavailable"; }
+
+  private static void build(final MainActivity a, final Dialog d, final Store s, final LinearLayout b) {
+    final int sdk = Build.VERSION.SDK_INT;
+    heading(a, b, "STATUS BAR ICONS (checked = hidden)");
+    String cur = ""; try { cur = s.get("secure", ICON_LIST); } catch (RuntimeException e) { }
+    for (int i = 0; i < ICONS.length; i++) {
+      final int idx = i; final Switch sw = check(a, b, ICONS[i][0], hidden(cur, i));
+      sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton v, boolean on) {
+        if (!ok(a, d)) return;
+        if (!setIcon(a, s, true, idx, on)) {
+          v.setOnCheckedChangeListener(null); v.setChecked(!on); v.setOnCheckedChangeListener(this);
+          Toast.makeText(a, "Not applied", Toast.LENGTH_SHORT).show();
+        }
+      }});
+    }
+    note(a, b, "Your choices are saved and reapplied after boot in case the system resets the list. Other entries in the list are left alone.");
+
+    heading(a, b, "STATUS BAR EXTRAS");
+    addInt(a, d, s, b, "Show seconds on clock", "secure", "clock_seconds");
+    addInt(a, d, s, b, "Show battery percent", "system", "status_bar_show_battery_percent");
+    note(a, b, "Some makers ignore these settings. Read-back success does not prove your status bar shows them. The battery option can also need Modify system settings access.");
+
+    heading(a, b, "ADB DEBUGGING");
+    final TextView usbState = note(a, b, ""), wifiNote = note(a, b, "");
+    final Switch usb = check(a, b, "USB debugging", usbState(s) == ON);
+    final Switch wifi = check(a, b, "Wireless debugging", wifiState(s, sdk) == ON);
+    refreshAdb(s, sdk, usbState, wifiNote, wifi);
+    usb.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton v, boolean on) {
+      if (!ok(a, d)) return;
+      if (!setUsb(a, s, true, on)) { v.setOnCheckedChangeListener(null); v.setChecked(!on); v.setOnCheckedChangeListener(this); Toast.makeText(a, "Not applied", Toast.LENGTH_SHORT).show(); }
+      refreshAdb(s, sdk, usbState, wifiNote, wifi);
+    }});
+    wifi.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton v, boolean on) {
+      if (!ok(a, d)) return;
+      if (!setWifi(a, s, true, sdk, on)) { v.setOnCheckedChangeListener(null); v.setChecked(!on); v.setOnCheckedChangeListener(this); Toast.makeText(a, "Not applied", Toast.LENGTH_SHORT).show(); }
+      refreshAdb(s, sdk, usbState, wifiNote, wifi);
+    }});
+    TextView dev = text(a, "Open Developer options (pairing and port)", true); b.addView(dev, new LinearLayout.LayoutParams(-1, -2));
+    dev.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { NativeSettings.launch(a, new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)); }});
+    final Switch keep = check(a, b, "Keep ADB on at boot", prefs(a).getBoolean(K_ADB_KEEP, false));
+    keep.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton v, boolean on) {
+      if (!ok(a, d)) return; setKeep(a, s, sdk, on);
+    }});
+    note(a, b, "Off by default. Turning it on remembers whichever of USB or wireless is on right now. Turning one off here stops boot from bringing it back. Boot never turns anything off.");
+    note(a, b, "Wireless debugging on Android 11 and newer uses a changing port and needs pairing, which Android handles. This only flips the setting. It is not proof that a port is reachable.");
+
+    heading(a, b, "ACCESSIBILITY AUTO-ENABLE");
+    final TextView acc = note(a, b, "");
+    acc.setText("Home key service: " + (accessibilityOn(a, s) ? "On" : "Off"));
+    TextView enable = text(a, "Enable now / recheck", true); b.addView(enable, new LinearLayout.LayoutParams(-1, -2));
+    enable.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+      if (!ok(a, d)) return;
+      boolean r = SecureSettingsAccess.ensure(a);
+      acc.setText("Home key service: " + (accessibilityOn(a, s) ? "On" : "Off") + (r ? "" : " (not applied)"));
+    }});
+    note(a, b, "With the grant, the Home key service is also turned on again automatically after boot and app updates. There is no switch for that here.");
+  }
+
+  private static void addInt(final MainActivity a, final Dialog d, final Store s, LinearLayout b, String label, final String ns, final String key) {
+    int cur = readInt(s, ns, key);
+    final Switch sw = check(a, b, label + (cur < 0 ? " (unsupported)" : ""), cur == 1); sw.setEnabled(cur >= 0);
+    sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton v, boolean on) {
+      if (!ok(a, d)) return;
+      if (!writeInt(s, true, ns, key, on)) {
+        v.setOnCheckedChangeListener(null); v.setChecked(!on); v.setOnCheckedChangeListener(this);
+        Toast.makeText(a, "Not applied or unsupported here", Toast.LENGTH_SHORT).show();
+      }
+    }});
+  }
+
+  private static void refreshAdb(Store s, int sdk, TextView usb, TextView wifi, Switch wifiSwitch) {
+    usb.setText("USB debugging setting: " + stateText(usbState(s)));
+    int w = wifiState(s, sdk);
+    wifi.setText("Wireless debugging setting: " + stateText(w) + (w == ON ? " (setting only, Android handles pairing and the port)" : ""));
+    wifiSwitch.setEnabled(w != UNAVAILABLE);
+  }
+}
