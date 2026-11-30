@@ -123,4 +123,39 @@ public class OsdDialogTest {
     assertTrue(list.getChildAt(39).getBottom()>sc.getMeasuredHeight());
     list.getChildAt(39).requestFocus(); ShadowLooper.idleMainLooper();
   }
+  void dpad(Activity x,int code){
+    x.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,code)); x.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,code)); ShadowLooper.idleMainLooper();
+  }
+  @Test public void dpadDownReachesLastRowAndItsRectIntersectsViewport(){
+    org.robolectric.android.controller.ActivityController<Activity> ctl=Robolectric.buildActivity(Activity.class).create();
+    Activity x=ctl.get();
+    LinearLayout list=new LinearLayout(x); list.setOrientation(LinearLayout.VERTICAL);
+    for(int i=0;i<40;i++) list.addView(OsdDialog.styledRow(x,"Row "+i),new LinearLayout.LayoutParams(-1,-2));
+    x.setContentView(OsdDialog.page(x,list,560)); ctl.start().postCreate(null).resume().visible(); ShadowLooper.idleMainLooper();
+    View first=list.getChildAt(0); assertTrue(first.requestFocus());
+    ScrollView sc=null; for(View v=list;v!=null;){ if(v instanceof ScrollView){sc=(ScrollView)v;break;} v=v.getParent() instanceof View?(View)v.getParent():null; }
+    assertNotNull(sc);
+    for(int i=0;i<39;i++){ dpad(x,KeyEvent.KEYCODE_DPAD_DOWN); assertEquals("after "+(i+1)+" downs",list.getChildAt(i+1),x.getCurrentFocus()); }
+    View last=list.getChildAt(39); assertSame(last,x.getCurrentFocus());
+    android.graphics.Rect r=new android.graphics.Rect(); last.getDrawingRect(r); sc.offsetDescendantRectToMyCoords(last,r);
+    assertTrue("scrollY "+sc.getScrollY()+" rect "+r+" h "+sc.getHeight(), sc.getScrollY()>0 && r.bottom>sc.getScrollY() && r.top<sc.getScrollY()+sc.getHeight());
+    assertTrue("last row bottom within viewport", r.bottom<=sc.getScrollY()+sc.getHeight()+1);
+  }
+  @Test public void dialogLastChoiceReachableByDpadThenButtonRowByDown(){
+    final int[] hit={-1};
+    org.robolectric.android.controller.ActivityController<Activity> ctl=Robolectric.buildActivity(Activity.class).create().start().resume().visible();
+    Activity x=ctl.get();
+    OsdDialog d=new OsdDialog.Builder(x).setTitle("T").setSingleChoiceItems(rows(40),0,new DialogInterface.OnClickListener(){ public void onClick(DialogInterface q,int w){ hit[0]=w; }}).setNegativeButton("Done",null).create();
+    d.show(); ShadowLooper.idleMainLooper();
+    Window w=d.getWindow(); View decor=w.getDecorView();
+    int W=OsdDialog.panelWidth(x,440),H=x.getResources().getDisplayMetrics().heightPixels;
+    decor.measure(View.MeasureSpec.makeMeasureSpec(W,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(H,View.MeasureSpec.AT_MOST)); decor.layout(0,0,decor.getMeasuredWidth(),decor.getMeasuredHeight());
+    for(int i=0;i<45;i++){ View f=decor.findFocus(); if(f==null) break; View n=f.focusSearch(View.FOCUS_DOWN); if(n==null||n==f) break; n.requestFocus(); decor.layout(0,0,decor.getMeasuredWidth(),decor.getMeasuredHeight()); }
+    View btn=d.getButton(DialogInterface.BUTTON_NEGATIVE);
+    assertSame("button row focused after Down past last choice",btn,decor.findFocus());
+    View up=btn.focusSearch(View.FOCUS_UP); assertSame("Up from button lands on the last choice",d.body.getChildAt(39),up);
+    up.requestFocus(); up.performClick(); assertEquals(39,hit[0]);
+    android.graphics.Rect r=new android.graphics.Rect(); up.getDrawingRect(r); d.scroll.offsetDescendantRectToMyCoords(up,r);
+    assertTrue("last choice rect "+r+" scrollY "+d.scroll.getScrollY()+" h "+d.scroll.getMeasuredHeight(), r.bottom>d.scroll.getScrollY() && r.top<d.scroll.getScrollY()+d.scroll.getMeasuredHeight());
+  }
 }
