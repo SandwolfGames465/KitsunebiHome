@@ -26,11 +26,11 @@ public class HomeKeyService extends AccessibilityService {
 
   void open(String tab) {
     try {
-      PlayerActivity.stopCurrent();
       Intent i = new Intent(this, MainActivity.class);
       if (tab != null) i.putExtra("openTab", tab); else i.putExtra("goHome", true);
       i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
       startActivity(i);
+      PlayerActivity.stopCurrent(this);
     } catch (Throwable t) {}
   }
 

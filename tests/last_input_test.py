@@ -19,12 +19,13 @@ public interface SharedPreferences {
 "android/content/Context.java":"""
 package android.content;
 public class Context {
-  public final Pref prefs; private final String assets;
-  public Context(String path,String a) { prefs=new Pref(path); assets=a; }
+  public final Pref prefs; private final Pref settings; private final String assets;
+  public Context(String path,String a) { prefs=new Pref(path); settings=new Pref(path+".settings"); assets=a; }
   public android.content.res.Resources getResources() { return null; }
   public SharedPreferences getSharedPreferences(String s,int m) {
-    if (!s.equals("k")) throw new AssertionError("preference namespace");
-    return prefs;
+    if (s.equals("last_input")) return prefs;
+    if (s.equals("k")) return settings;
+    throw new AssertionError("preference namespace");
   }
   public android.content.res.AssetManager getAssets() { return new android.content.res.AssetManager(assets); }
   public static final class Pref implements SharedPreferences,SharedPreferences.Editor {
@@ -127,7 +128,7 @@ public class LastInputTest {
     key(c,onn,kb); ok(LastInput.kind(c).equals("googletv"));
     ok(LastInput.hints(c).contains("TV Live guide") && !LastInput.hints(c).contains("(A)"));
     // Manual Onn generation preference cannot override a different active device family.
-    c.prefs.edit().putString("remoteProfile","onn_old").apply();
+    c.getSharedPreferences("k",0).edit().putString("remoteProfile","onn_old").apply();
     ok(LastInput.hints(c).equals(RemoteProfiles.hints(c,"onn_old")));
     key(c,fire,kb); ok(LastInput.hints(c).contains("Item options"));
     key(c,pad,gp); ok(LastInput.hints(c).contains("(A)"));

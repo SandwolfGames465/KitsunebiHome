@@ -52,7 +52,6 @@ final class RemoteActions {
       guide.page(action.equals("channel_up") || action.equals("rewind") ? -1 : 1); return;
     }
     if (!canHandle(action)) return;
-    if (action.equals("home") || action.equals("guide")) PlayerActivity.stopCurrent();
     Intent i = new Intent(c, MainActivity.class);
     if (action.equals("guide")) i.putExtra("openTab", "livetv");
     else if (action.equals("inputs")) i.putExtra("showInputs", true);
@@ -60,6 +59,7 @@ final class RemoteActions {
     else i.putExtra("goHome", true);
     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
     c.startActivity(i);
+    if (action.equals("home") || action.equals("guide")) PlayerActivity.stopCurrent(c);
   }
   static boolean dispatch(Context c, KeyEvent event) {
     String action = RemoteMap.actionFor(c,event);

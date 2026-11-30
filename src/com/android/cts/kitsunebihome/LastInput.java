@@ -20,7 +20,8 @@ final class LastInput {
         || "googletv".equals(kind) || "onn_old".equals(kind);
   }
   static String kind(Context c) {
-    String k = c.getSharedPreferences("k", 0).getString(PREF, "none");
+    String legacy = c.getSharedPreferences("k", 0).getString(PREF, "none");
+    String k = c.getSharedPreferences("last_input", 0).getString(PREF, legacy);
     return valid(k) ? k : "none";
   }
   private static boolean has(int sources, int source) { return (sources & source) == source; }
@@ -44,7 +45,8 @@ final class LastInput {
     int sources = source | (device == null ? 0 : device.getSources());
     String remote = RemoteProfiles.matchDevice(c, device);
     String next = classify(remote, sources, touch, device == null || device.isVirtual(), e instanceof KeyEvent);
-    SharedPreferences prefs = c.getSharedPreferences("k", 0);
+    // Keep player input writes away from the launcher settings snapshot.
+    SharedPreferences prefs = c.getSharedPreferences("last_input", 0);
     if (next.equals(kind(c))) return;
     // apply updates the in-process preference immediately, then writes asynchronously.
     // Do not write on every repeat, axis movement or key-up.
