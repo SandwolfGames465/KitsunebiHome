@@ -13,6 +13,7 @@ sh tools/bootstrap-r8.sh
 sh tools/bootstrap-dexlib.sh
 sh tools/bootstrap-adb-runtime.sh
 sh tools/bootstrap-apksig-runtime.sh
+sh tools/bootstrap-re2j.sh
 python3 tools/verify-audio-normalization.py
 rm -rf out; mkdir -p out/cls out/dex out/gen
 $AAPT2 compile --dir res -o out/res.zip
