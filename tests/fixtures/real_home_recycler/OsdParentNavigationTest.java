@@ -156,4 +156,13 @@ public class OsdParentNavigationTest {
    files.detach();new java.io.File(dest,src.getName()).delete();dest.delete();src.delete();dir.delete();
   }
  }
+ @Test public void blankAndExistingKeyTailTakePriorityOverPlayerMenuBack() {
+  Intent intent=new Intent(app,BarePlayer.class).putExtra("uris",new String[]{"https://invalid.example/test"});
+  org.robolectric.android.controller.ActivityController<BarePlayer> ctl=Robolectric.buildActivity(BarePlayer.class,intent).create();BarePlayer p=ctl.get();
+  try {
+   p.menu=new PlayerMenu(p,new FrameLayout(p));p.live=true;p.showTop(0);p.blank=true;
+   p.dispatchKeyEvent(new KeyEvent(0,4));assertFalse(p.blank);assertTrue(p.menu.open());p.dispatchKeyEvent(new KeyEvent(1,4));assertTrue(p.menu.open());assertFalse(p.isFinishing());
+   p.blankTail.remember(new KeyEvent(0,97));p.dispatchKeyEvent(new KeyEvent(1,97));assertTrue(p.menu.open());
+  } finally {PlayerActivity.current=null;ctl.destroy();}
+ }
 }

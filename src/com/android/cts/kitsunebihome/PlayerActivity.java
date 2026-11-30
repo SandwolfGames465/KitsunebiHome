@@ -1010,6 +1010,9 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
   @Override public boolean dispatchKeyEvent(KeyEvent event) {
     LastInput.note(this, event); syncTouchButtons();
+    if (blankTail.consume(event)) return true;
+    if (ccKeyHeld && event.getKeyCode() == KeyEvent.KEYCODE_CAPTIONS && event.getAction() == KeyEvent.ACTION_UP) { ccKeyHeld = false; return true; }
+    if (blank) { if (event.getAction() == KeyEvent.ACTION_DOWN) { blankTail.remember(event); unblank(); } return true; }
     int backKey = event.getKeyCode();
     if ((backKey == KeyEvent.KEYCODE_BACK || backKey == KeyEvent.KEYCODE_BUTTON_B || backKey == KeyEvent.KEYCODE_ESCAPE)
         && ((menu != null && menu.open()) || menuBackKey != 0)) {
@@ -1020,9 +1023,6 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       }
       return true;
     }
-    if (blankTail.consume(event)) return true;
-    if (ccKeyHeld && event.getKeyCode() == KeyEvent.KEYCODE_CAPTIONS && event.getAction() == KeyEvent.ACTION_UP) { ccKeyHeld = false; return true; }
-    if (blank) { if (event.getAction() == KeyEvent.ACTION_DOWN) { blankTail.remember(event); unblank(); } return true; }
     if (RemoteActions.dispatch(this,event)) return true;
     return super.dispatchKeyEvent(event);
   }
