@@ -38,6 +38,8 @@ class LiveGuide {
       set.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { slotsDialog(a, redraw); }}); bar.addView(set);
       TextView options = chip(a, "Playback options...", "", redraw);
       options.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { LivePlaybackSettings.show(a); }}); bar.addView(options);
+      TextView order = chip(a, "Channel order...", "", redraw);
+      order.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { ChannelOrder.show(a, redraw[0]); }}); bar.addView(order);
       TextView rl = chip(a, "Reload", "", redraw);
       rl.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { reload(a, status, redraw); }}); bar.addView(rl);
       body.removeAllViews(); body.addView(grid(a, redraw));
@@ -86,6 +88,7 @@ class LiveGuide {
     synchronized (LiveData.channels) { for (LiveData.Channel ch : LiveData.channels) {
       boolean ok = filter.equals("all") || (filter.equals("favs") && fav.contains(ch.id)) || (filter.startsWith("slot") && filter.equals("slot" + ch.slot)) || (filter.startsWith("g:") && filter.substring(2).equals(ch.group));
       if (ok) o.add(ch); } }
+    o = ChannelOrder.bundled(c).sorted(o, ChannelOrder.mode(c));
     if (o.size() > MAX_ROWS) o = new ArrayList<LiveData.Channel>(o.subList(0, MAX_ROWS));
     return o;
   }

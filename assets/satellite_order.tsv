@@ -1,0 +1,248 @@
+# Synthetic category/rank table. Not provider channel numbers.
+# category<TAB>rank<TAB>canonical name and name aliases separated by |<TAB>tvg-id aliases separated by |
+locals	10	ABC|ABC Network	ABC.us|ABCNetwork.us
+locals	20	CBS|CBS Network	CBS.us|CBSNetwork.us
+locals	30	NBC|NBC Network	NBC.us|NBCNetwork.us
+locals	40	FOX|Fox Network	FOX.us|FoxNetwork.us
+locals	50	PBS|Public Broadcasting Service	PBS.us|PublicBroadcastingService.us
+locals	60	The CW|CW	TheCW.us|CW.us
+locals	70	MyNetworkTV|My Network TV	MyNetworkTV.us
+locals	80	ION|ION Television	ION.us|IONTelevision.us
+locals	90	MeTV	MeTV.us
+locals	100	Antenna TV	AntennaTV.us
+locals	110	Cozi TV	CoziTV.us
+locals	120	GRIT	GRIT.us
+locals	130	Heroes & Icons|H&I	HeroesIcons.us|HI.us
+locals	140	Start TV	StartTV.us
+locals	150	Comet	Comet.us
+locals	160	Catchy Comedy	CatchyComedy.us
+locals	170	Laff	Laff.us
+locals	180	Bounce	Bounce.us
+locals	190	DABL	DABL.us
+locals	200	Charge!	Charge.us
+locals	210	TheGrio	TheGrio.us
+news	10	CNN	CNN.us
+news	20	HLN|Headline News	HLN.us|HeadlineNews.us
+news	30	Fox News|Fox News Channel|FNC	FoxNews.us|FoxNewsChannel.us|FNC.us
+news	40	Fox Business|Fox Business Network|FBN	FoxBusiness.us|FoxBusinessNetwork.us|FBN.us
+news	50	CNBC	CNBC.us
+news	60	CNBC World	CNBCWorld.us
+news	70	MS NOW|MSNBC|MSNBC US	MSNOW.us|MSNBC.us|MSNBCUS.us
+news	80	Bloomberg|Bloomberg TV|Bloomberg Television	Bloomberg.us|BloombergTV.us|BloombergTelevision.us
+news	90	NewsNation	NewsNation.us
+news	100	Newsmax|Newsmax TV	Newsmax.us|NewsmaxTV.us
+news	110	One America News|OAN|OANN|One America News Network	OneAmericaNews.us|OAN.us|OANN.us|OneAmericaNewsNetwork.us
+news	120	BBC News|BBC World News	BBCNews.us|BBCWorldNews.us
+news	130	CNN International|CNNI	CNNInternational.us|CNNI.us
+news	140	CBS News|CBS News 24/7	CBSNews.us|CBSNews247.us
+news	150	ABC News Live	ABCNewsLive.us
+news	160	NBC News NOW	NBCNewsNOW.us
+news	170	The Weather Channel|Weather Channel|TWC	TheWeatherChannel.us|WeatherChannel.us|TWC.us
+news	180	WeatherNation	WeatherNation.us
+news	190	Fox Weather	FoxWeather.us
+news	200	AccuWeather	AccuWeather.us
+news	210	C-SPAN|CSPAN	CSPAN.us
+news	220	C-SPAN2|CSPAN2	CSPAN2.us
+news	230	C-SPAN3|CSPAN3	CSPAN3.us
+entertainment	10	USA|USA Network	USA.us|USANetwork.us
+entertainment	20	TNT	TNT.us
+entertainment	30	TBS	TBS.us
+entertainment	40	FX	FX.us
+entertainment	50	FXX	FXX.us
+entertainment	60	AMC	AMC.us
+entertainment	70	A&E|A and E	AE.us|AandE.us
+entertainment	80	History|History Channel|The History Channel	History.us|HistoryChannel.us|TheHistoryChannel.us
+entertainment	90	Discovery|Discovery Channel	Discovery.us|DiscoveryChannel.us
+entertainment	100	Discovery Turbo|MotorTrend	DiscoveryTurbo.us|MotorTrend.us
+entertainment	110	TLC|The Learning Channel	TLC.us|TheLearningChannel.us
+entertainment	120	HGTV	HGTV.us
+entertainment	130	Food Network	FoodNetwork.us
+entertainment	140	Cooking Channel	CookingChannel.us
+entertainment	150	Magnolia Network|DIY Network	MagnoliaNetwork.us|DIYNetwork.us
+entertainment	160	Travel Channel	TravelChannel.us
+entertainment	170	National Geographic|Nat Geo	NationalGeographic.us|NatGeo.us
+entertainment	180	Nat Geo Wild	NatGeoWild.us
+entertainment	190	Animal Planet	AnimalPlanet.us
+entertainment	200	Science|Science Channel	Science.us|ScienceChannel.us
+entertainment	210	Investigation Discovery|ID	InvestigationDiscovery.us|ID.us
+entertainment	220	American Heroes Channel|AHC	AmericanHeroesChannel.us|AHC.us
+entertainment	230	Destination America	DestinationAmerica.us
+entertainment	240	Smithsonian Channel	SmithsonianChannel.us
+entertainment	250	Comedy Central	ComedyCentral.us
+entertainment	260	Syfy	Syfy.us
+entertainment	270	truTV	truTV.us
+entertainment	280	Paramount Network|Spike	ParamountNetwork.us|Spike.us
+entertainment	290	BBC America	BBCAmerica.us
+entertainment	300	Bravo	Bravo.us
+entertainment	310	E!|E Entertainment Television	E.us|EEntertainmentTelevision.us
+entertainment	320	BET	BET.us
+entertainment	330	BET Her	BETHer.us
+entertainment	340	TV One	TVOne.us
+entertainment	350	OWN|Oprah Winfrey Network	OWN.us|OprahWinfreyNetwork.us
+entertainment	360	Oxygen|Oxygen True Crime	Oxygen.us|OxygenTrueCrime.us
+entertainment	370	Lifetime	Lifetime.us
+entertainment	380	Lifetime Movie Network|LMN	LifetimeMovieNetwork.us|LMN.us
+entertainment	390	Hallmark Channel	HallmarkChannel.us
+entertainment	400	Hallmark Family	HallmarkFamily.us
+entertainment	410	Hallmark Mystery	HallmarkMystery.us
+entertainment	420	Great American Family|GAC Family	GreatAmericanFamily.us|GACFamily.us
+entertainment	430	Great American Faith & Living	GreatAmericanFaithLiving.us
+entertainment	440	Freeform|ABC Family	Freeform.us|ABCFamily.us
+entertainment	450	UPtv	UPtv.us
+entertainment	460	INSP	INSP.us
+entertainment	470	TV Land	TVLand.us
+entertainment	480	Game Show Network|GSN	GameShowNetwork.us|GSN.us
+entertainment	490	Reelz	Reelz.us
+entertainment	500	Pop|Pop TV	Pop.us|PopTV.us
+entertainment	510	We TV	WeTV.us
+entertainment	520	VICE|Vice TV	VICE.us|ViceTV.us
+entertainment	530	FYI	FYI.us
+entertainment	540	Logo	Logo.us
+entertainment	550	IFC	IFC.us
+entertainment	560	SundanceTV|Sundance TV	SundanceTV.us
+entertainment	570	FETV	FETV.us
+entertainment	580	RFD-TV	RFDTV.us
+entertainment	590	AXS TV	AXSTV.us
+entertainment	600	AspireTV|ASPiRE	AspireTV.us|ASPiRE.us
+entertainment	610	Cleo TV	CleoTV.us
+sports	10	ESPN	ESPN.us
+sports	20	ESPN2	ESPN2.us
+sports	30	ESPNEWS|ESPN News	ESPNEWS.us|ESPNNews.us
+sports	40	ESPNU	ESPNU.us
+sports	50	Fox Sports 1|FS1	FoxSports1.us|FS1.us
+sports	60	Fox Sports 2|FS2	FoxSports2.us|FS2.us
+sports	70	CBS Sports Network|CBSSN	CBSSportsNetwork.us|CBSSN.us
+sports	80	NFL Network	NFLNetwork.us
+sports	90	NFL RedZone	NFLRedZone.us
+sports	100	MLB Network	MLBNetwork.us
+sports	110	MLB Strike Zone	MLBStrikeZone.us
+sports	120	NBA TV	NBATV.us
+sports	130	NHL Network	NHLNetwork.us
+sports	140	Golf Channel	GolfChannel.us
+sports	150	Tennis Channel	TennisChannel.us
+sports	160	ACC Network|ACCN|ACCDN	ACCNetwork.us|ACCN.us|ACCDN.us
+sports	170	SEC Network|SECN	SECNetwork.us|SECN.us
+sports	180	Big Ten Network|BTN	BigTenNetwork.us|BTN.us
+sports	190	beIN Sports	beINSports.us
+sports	200	FanDuel TV|TVG	FanDuelTV.us|TVG.us
+sports	210	Outdoor Channel	OutdoorChannel.us
+sports	220	Sportsman Channel	SportsmanChannel.us
+sports	230	World Fishing Network	WorldFishingNetwork.us
+sports	240	Cowboy Channel	CowboyChannel.us
+sports	250	Racer Network|MAVTV	RacerNetwork.us|MAVTV.us
+sports	260	Willow TV|Willow	WillowTV.us|Willow.us
+kids	10	Disney Channel|Disney	DisneyChannel.us|Disney.us
+kids	20	Disney Junior|Disney Jr	DisneyJunior.us|DisneyJr.us
+kids	30	Disney XD	DisneyXD.us
+kids	40	Nickelodeon|Nick|Nickelodeon/Nick At Nite	Nickelodeon.us|Nick.us|NickelodeonNickAtNite.us
+kids	50	Nick Jr|Nick Junior	NickJr.us|NickJunior.us
+kids	60	Nicktoons	Nicktoons.us
+kids	70	TeenNick	TeenNick.us
+kids	80	Cartoon Network|CN	CartoonNetwork.us|CN.us
+kids	90	Boomerang	Boomerang.us
+kids	100	Discovery Family|Discovery Family Channel	DiscoveryFamily.us|DiscoveryFamilyChannel.us
+kids	110	PBS Kids	PBSKids.us
+kids	120	MeTV Toons	MeTVToons.us
+kids	130	BabyFirst|BabyFirst TV	BabyFirst.us|BabyFirstTV.us
+kids	140	Baby TV	BabyTV.us
+kids	150	LooLoo Kids	LooLooKids.us
+music	10	MTV	MTV.us
+music	20	MTV2	MTV2.us
+music	30	MTV Classic	MTVClassic.us
+music	40	MTV Live	MTVLive.us
+music	50	VH1	VH1.us
+music	60	CMT	CMT.us
+music	70	CMT Music	CMTMusic.us
+music	80	Fuse|Fuse TV	Fuse.us|FuseTV.us
+music	90	FM	FM.us
+music	100	Revolt	Revolt.us
+music	110	BET Jams	BETJams.us
+music	120	BET Soul	BETSoul.us
+music	130	BET Gospel	BETGospel.us
+music	140	NickMusic	NickMusic.us
+music	150	Music Choice	MusicChoice.us
+music	160	SiriusXM	SiriusXM.us
+movies	10	TCM|Turner Classic Movies	TCM.us|TurnerClassicMovies.us
+movies	20	FXM|FX Movie Channel	FXM.us|FXMovieChannel.us
+movies	30	HDNet Movies	HDNetMovies.us
+movies	40	Family Movie Classics|FMC	FamilyMovieClassics.us|FMC.us
+movies	50	MoviePlex	MoviePlex.us
+movies	60	IndiePlex	IndiePlex.us
+movies	70	RetroPlex	RetroPlex.us
+movies	80	Sony Movies	SonyMovies.us
+movies	90	MovieSphere Gold	MovieSphereGold.us
+movies	100	PixL	PixL.us
+movies	110	MGM+|Epix	MGM.us|Epix.us
+movies	120	MGM+ Hits|Epix Hits	MGMHits.us|EpixHits.us
+movies	130	MGM+ Marquee	MGMMarquee.us
+movies	140	MGM+ Drive-In	MGMDriveIn.us
+movies	150	HBO	HBO.us
+movies	160	HBO Hits|HBO2	HBOHits.us|HBO2.us
+movies	170	HBO Drama|HBO Signature	HBODrama.us|HBOSignature.us
+movies	180	HBO Movies|HBO Zone	HBOMovies.us|HBOZone.us
+movies	190	HBO Comedy	HBOComedy.us
+movies	200	HBO Family	HBOFamily.us
+movies	210	HBO Latino	HBOLatino.us
+movies	220	Cinemax	Cinemax.us
+movies	230	Cinemax Hits|MoreMax	CinemaxHits.us|MoreMax.us
+movies	240	Cinemax Action|ActionMax	CinemaxAction.us|ActionMax.us
+movies	250	Cinemax Classics|ThrillerMax	CinemaxClassics.us|ThrillerMax.us
+movies	260	Paramount+ with SHOWTIME|Showtime	ParamountwithSHOWTIME.us|Showtime.us
+movies	270	Showtime 2|SHO2	Showtime2.us|SHO2.us
+movies	280	SHOxBET|SHO x BET	SHOxBET.us
+movies	290	Showtime Extreme	ShowtimeExtreme.us
+movies	300	Showtime Showcase	ShowtimeShowcase.us
+movies	310	Showtime Next	ShowtimeNext.us
+movies	320	Showtime Family Zone	ShowtimeFamilyZone.us
+movies	330	The Movie Channel|TMC	TheMovieChannel.us|TMC.us
+movies	340	The Movie Channel Xtra	TheMovieChannelXtra.us
+movies	350	FLIX	FLIX.us
+movies	360	STARZ	STARZ.us
+movies	370	STARZ Edge	STARZEdge.us
+movies	380	STARZ Cinema	STARZCinema.us
+movies	390	STARZ Comedy	STARZComedy.us
+movies	400	STARZ In Black	STARZInBlack.us
+movies	410	STARZ Kids & Family	STARZKidsFamily.us
+movies	420	STARZ Encore|Encore	STARZEncore.us|Encore.us
+movies	430	STARZ Encore Westerns	STARZEncoreWesterns.us
+movies	440	STARZ Encore Action	STARZEncoreAction.us
+movies	450	STARZ Encore Suspense	STARZEncoreSuspense.us
+movies	460	STARZ Encore Black	STARZEncoreBlack.us
+movies	470	STARZ Encore Classic	STARZEncoreClassic.us
+movies	480	STARZ Encore Family	STARZEncoreFamily.us
+movies	490	STARZ Encore Español	STARZEncoreEspañol.us
+international	10	Univision	Univision.us
+international	20	UniMás|Unimas	UniMás.us|Unimas.us
+international	30	Telemundo	Telemundo.us
+international	40	Universo	Universo.us
+international	50	Galavisión|Galavision	Galavisión.us|Galavision.us
+international	60	Estrella TV	EstrellaTV.us
+international	70	TUDN	TUDN.us
+international	80	ESPN Deportes	ESPNDeportes.us
+international	90	Fox Deportes	FoxDeportes.us
+international	100	CNN en Español	CNNenEspañol.us
+international	110	Discovery en Español	DiscoveryenEspañol.us
+international	120	Discovery Familia	DiscoveryFamilia.us
+international	130	Cinelatino|Cine Latino	Cinelatino.us|CineLatino.us
+international	140	Cine Mexicano	CineMexicano.us
+international	150	Caracol TV|Caracol Televisión	CaracolTV.us|CaracolTelevisión.us
+international	160	Canal Once	CanalOnce.us
+international	170	HITN	HITN.us
+international	180	NHK World|NHK	NHKWorld.us|NHK.us
+international	190	Arirang TV	ArirangTV.us
+international	200	CGTN	CGTN.us
+international	210	TBN	TBN.us
+international	220	EWTN	EWTN.us
+international	230	Daystar	Daystar.us
+international	240	BYUtv	BYUtv.us
+international	250	Enlace	Enlace.us
+international	260	SonLife Broadcasting Network|SBN	SonLifeBroadcastingNetwork.us|SBN.us
+shopping	10	QVC	QVC.us
+shopping	20	QVC2|QVC 2	QVC2.us
+shopping	30	QVC3|QVC 3	QVC3.us
+shopping	40	HSN|Home Shopping Network	HSN.us|HomeShoppingNetwork.us
+shopping	50	HSN2|HSN 2|Home Shopping Network 2	HSN2.us|HomeShoppingNetwork2.us
+shopping	60	Jewelry Television|Jewelry TV|JTV	JewelryTelevision.us|JewelryTV.us|JTV.us
+shopping	70	Shop LC	ShopLC.us
+shopping	80	GEM Shopping Network	GEMShoppingNetwork.us
+shopping	90	ShopHQ	ShopHQ.us

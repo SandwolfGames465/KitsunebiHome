@@ -201,7 +201,7 @@ final class LauncherControls {
 
   private static void liveSettings(final MainActivity a) {
     new AlertDialog.Builder(a).setTitle("Live TV Settings").setItems(new String[]{
-      "Playlist slots (3 M3U8 + XMLTV)", "Refresh playlists and guide", "Favorites", "Open Live TV", "Network buffer..."
+      "Playlist slots (3 M3U8 + XMLTV)", "Refresh playlists and guide", "Favorites", "Open Live TV", "Network buffer...", "Guide channel order..."
     }, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       if (w == 0) LiveGuide.slotsDialog(a, new Runnable[1]);
       if (w == 1) {
@@ -215,6 +215,7 @@ final class LauncherControls {
       if (w == 2) favorites(a);
       if (w == 3) a.select("livetv");
       if (w == 4) LivePlaybackSettings.show(a);
+      if (w == 5) ChannelOrder.show(a, null);
     }}).setNegativeButton("Cancel", null).show();
   }
 
