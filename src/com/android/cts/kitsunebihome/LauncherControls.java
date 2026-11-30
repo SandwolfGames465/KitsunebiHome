@@ -143,7 +143,7 @@ final class LauncherControls {
     catch (RuntimeException e) { Toast.makeText(a, "Could not open that screen", Toast.LENGTH_LONG).show(); }
   }
 
-  static void show(final MainActivity a, final View anchor) { general(a); }
+  static void show(final MainActivity a, final View anchor) { GlobalOsd.open(a); }
   static void showOsd(final MainActivity a) { GlobalOsd.open(a); }
 
   private static void toggleRow(final Context a, final List<String> labels, final List<Runnable> acts, final String label, final String key, final boolean def, final Runnable after) {
