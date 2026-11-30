@@ -112,6 +112,27 @@ public final class LiveBufferTest {
     h = new TuneInHold(0,3000,Double.NaN); ok(h.streamBps == 0);
     h = new TuneInHold(0,3000,100000); h.sample(0,0); h.sample(2000,200000*1); h.sample(3000,400000);
     ok(h.desiredHoldMs(3000) >= 2000 && h.desiredHoldMs(3000) <= 15000);
+    // saved server prior: conservative only
+    h = new TuneInHold(0,3000,100000,5e6); h.sample(0,0); h.sample(2000,0);
+    ok(!h.release(2000) && !h.release(6000) && h.desiredHoldMs(6000) == TuneInHold.MAX_MS && h.estimatedBufferMs() == 0);
+    h = new TuneInHold(0,3000,100000,5e6); h.sample(0,0); h.sample(2000,200000);
+    ok(!h.release(2500) && h.estimatedBufferMs() == 2000);
+    h = new TuneInHold(0,3000,100000,5e6); h.sample(0,0); h.sample(2000,200000);
+    ok(h.effectiveThroughput(2000) <= 100000);
+    h = new TuneInHold(0,3000,100000,20000); h.sample(0,0); h.sample(2000,1000000);
+    ok(h.effectiveThroughput(2000) == 20000 && !h.release(2000) && !h.release(4999));
+    h.sample(5000,2500000); ok(h.release(5000) && h.desiredHoldMs(5000) == 2000);
+    ok(h.estimatedBufferMs() == 25000);
+    h = new TuneInHold(0,3000,100000,1e12); ok(h.priorBps == 0);
+    h = new TuneInHold(0,3000,100000,Double.NaN); ok(h.priorBps == 0);
+    h = new TuneInHold(0,3000,100000,-5); ok(h.priorBps == 0);
+    h = new TuneInHold(0,3000,100000); h.sample(0,0); h.sample(2000,1000000); ok(h.release(2000) && h.priorBps == 0);
+    LiveBufferStore.Entry se = new LiveBufferStore.Entry(); se.speedBps = 20000; se.ts = 1000;
+    LiveBufferStore.Entry sd = LiveBufferStore.Entry.decode(se.encode(), 1000 + LiveBufferStore.STALE_MS + 1);
+    h = new TuneInHold(0,3000,100000, sd == null ? 0 : sd.speedBps); h.sample(0,0); h.sample(2000,1000000);
+    ok(sd == null && h.release(2000));
+    se.ts = 2000; sd = LiveBufferStore.Entry.decode(se.encode(), 3000);
+    ok(sd != null && new TuneInHold(0,3000,100000,sd.speedBps).priorBps == 20000);
     // store pure parts
     String k1 = LiveBufferStore.channelKey(1,"abc","tv.1"), k2 = LiveBufferStore.channelKey(2,"abc","tv.1");
     ok(!k1.equals(k2) && k1.startsWith("c") && k1.equals(LiveBufferStore.channelKey(1,"abc","tv.1")));

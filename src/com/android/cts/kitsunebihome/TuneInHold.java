@@ -10,10 +10,15 @@ final class TuneInHold {
   static final double FAST_RATIO = 3.0, SLOW_RATIO = 1.3;
   static final long UNKNOWN_HOLD_MS = 6000;
   final long start, targetMs;
+  static final long PRIOR_MS = 5000;
   final double streamBps; // bytes/second, 0 = unknown
+  /** Remembered server speed (bytes/s, 0 none). Only ever lowers the early estimate; never inflates it. */
+  final double priorBps;
   private long lastWall, lastBytes, totalBytes, firstBytesWall = -1;
   private boolean seen;
-  TuneInHold(long wall, int targetMs, double streamBytesPerSec) {
+  TuneInHold(long wall, int targetMs, double streamBytesPerSec) { this(wall, targetMs, streamBytesPerSec, 0); }
+  TuneInHold(long wall, int targetMs, double streamBytesPerSec, double savedServerBps) {
+    priorBps = (savedServerBps > 0 && savedServerBps <= LiveBufferStore.MAX_BPS) ? savedServerBps : 0;
     start = wall; lastWall = wall; this.targetMs = targetMs;
     streamBps = (streamBytesPerSec > 0 && !Double.isNaN(streamBytesPerSec) && !Double.isInfinite(streamBytesPerSec)) ? streamBytesPerSec : 0;
   }
@@ -30,13 +35,19 @@ final class TuneInHold {
     long el = wall - start;
     return el <= 0 ? 0 : totalBytes * 1000.0 / el;
   }
+  /** Rate used for decisions: measured only, except in the first PRIOR_MS a slower saved rate caps it. */
+  double effectiveThroughput(long wall) {
+    double thr = throughput(wall);
+    if (priorBps > 0 && thr > 0 && wall - start < PRIOR_MS) return Math.min(thr, priorBps);
+    return thr;
+  }
   /** Estimated buffered media ms, or -1 when stream rate unknown. */
   long estimatedBufferMs() { return streamBps > 0 ? (long) (totalBytes * 1000.0 / streamBps) : -1; }
   /** Desired hold length in ms given evidence so far (probe not over = PROBE_MS). */
   long desiredHoldMs(long wall) {
     long el = wall - start;
     if (el < PROBE_MS) return PROBE_MS;
-    double thr = throughput(wall);
+    double thr = effectiveThroughput(wall);
     if (!(thr > 0)) return MAX_MS;
     if (streamBps <= 0) return Math.min(MAX_MS, UNKNOWN_HOLD_MS);
     double ratio = thr / streamBps;
