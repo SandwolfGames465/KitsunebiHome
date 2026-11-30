@@ -13,6 +13,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.app.PendingIntent;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicReference;
 import java.io.*;
 import java.lang.reflect.*;
 import java.nio.file.Files;
@@ -61,7 +62,7 @@ public class UpdaterInstallerTest {
     UpdaterCandidate.hex(MessageDigest.getInstance("SHA-256").digest(bytes)),21,signers,in);
  }
  final class Fake implements UpdaterInstaller.Backend {
-  String fail="";boolean abandoned,committed,abandonFails;Runnable afterWrite;
+  String fail="";boolean abandoned,committed,abandonFails;Runnable afterWrite,duringCommit;
   public int create(UpdaterCandidate c)throws Exception {
    assertTrue(engine.barrier.read().busy());assertEquals(-1,engine.barrier.read().session);
    if(fail.equals("create"))throw new IOException("lost create result");return 42;
@@ -75,6 +76,7 @@ public class UpdaterInstallerTest {
   public void commit(int id,Intent callback)throws Exception {
    committed=true;assertNotNull(callback.getComponent());
    assertEquals(UpdaterInstallReceiver.class.getName(),callback.getComponent().getClassName());
+   if(duringCommit!=null)duringCommit.run();
    if(fail.equals("commit"))throw new IOException("callback timeout");
   }
   public void abandon(int id)throws Exception{abandoned=true;if(abandonFails)throw new IOException("abandon uncertain");}
@@ -115,11 +117,12 @@ public class UpdaterInstallerTest {
   assertTrue(engine.onResult(result(token,42,PackageInstaller.STATUS_PENDING_USER_ACTION)));
   assertTrue(engine.barrier.read().busy());
  }
- @Test public void restartCanConfirmExactInstalledVersionAndCurrentSigner()throws Exception {
+ @Test public void exactInstalledVersionAndCurrentSignerAreNotTerminalProof()throws Exception {
   engine.install(candidate(),new Fake());
   PackageInfo p=context.getPackageManager().getPackageInfo("org.example.target",PackageManager.GET_SIGNATURES);
   p.versionCode=2;installTarget(p);
-  assertTrue(new UpdaterInstaller(context).reconcile());assertFalse(engine.barrier.read().busy());
+  assertFalse(new UpdaterInstaller(context).reconcile());assertTrue(engine.barrier.read().busy());
+  assertNull(engine.barrier.reserveCountdown());
  }
  @Test public void newerVersionOrWrongSignerIsNotSuccessProof()throws Exception {
   engine.install(candidate(),new Fake());
@@ -326,5 +329,84 @@ public class UpdaterInstallerTest {
   assertTrue(UpdaterCandidate.sameSigners(new byte[][]{{1},{2}},new byte[][]{{2},{1}}));
   assertFalse(UpdaterCandidate.sameSigners(new byte[][]{{1},{2}},new byte[][]{{1}}));
   assertFalse(UpdaterCandidate.sameSigners(new byte[][]{{1}},new byte[][]{{1},{2}}));
+ }
+
+ @Test public void engineGateRejectsRecursionAndOtherThreadsBeforeOpeningFd()throws Exception {
+  UpdaterInstaller.EngineGate gate=UpdaterInstaller.EngineGate.acquire(context);assertNotNull(gate);
+  try {
+   assertNull(UpdaterInstaller.EngineGate.acquire(context));
+   AtomicReference<UpdaterInstaller.EngineGate> other=new AtomicReference<>();
+   Thread contender=new Thread(()->other.set(UpdaterInstaller.EngineGate.acquire(context)));
+   contender.start();contender.join(2000);assertFalse(contender.isAlive());assertNull(other.get());
+   // A competing Java opener/closer must not drop the process's POSIX lock.
+   File lock=new File(context.getNoBackupFilesDir(),"updater-barrier/app-installer-engine.lock");
+   java.lang.Process child=new ProcessBuilder("python3","-c",
+     "import fcntl,sys; f=open(sys.argv[1],'r+');\ntry: fcntl.lockf(f,fcntl.LOCK_EX|fcntl.LOCK_NB); print('UNSAFE')\nexcept BlockingIOError: print('held')",lock.getAbsolutePath()).start();
+   String result;try(BufferedReader in=new BufferedReader(new InputStreamReader(child.getInputStream()))){result=in.readLine();}
+   assertEquals(0,child.waitFor());assertEquals("held",result);
+  } finally {gate.close();}
+  UpdaterInstaller.EngineGate reacquired=UpdaterInstaller.EngineGate.acquire(context);
+  assertNotNull(reacquired);reacquired.close();
+ }
+ @Test public void externalExactVersionDuringBlockedWriteCannotReconcileOrReboot()throws Exception {
+  Fake backend=new Fake();CountDownLatch entered=new CountDownLatch(1),release=new CountDownLatch(1);
+  backend.afterWrite=()->{entered.countDown();try{release.await();}catch(InterruptedException e){throw new AssertionError(e);}};
+  AtomicReference<Throwable> failure=new AtomicReference<>();UpdaterCandidate owned=candidate();
+  Thread worker=new Thread(()->{try{engine.install(owned,backend);}catch(Throwable e){failure.set(e);}});
+  worker.start();
+  try {
+   assertTrue(entered.await(5,TimeUnit.SECONDS));
+   PackageInfo p=context.getPackageManager().getPackageInfo("org.example.target",PackageManager.GET_SIGNATURES);
+   p.versionCode=2;installTarget(p);
+   assertFalse(new UpdaterInstaller(context).reconcile());assertTrue(engine.barrier.read().busy());
+   assertNull(engine.barrier.reserveCountdown());assertFalse(backend.committed);
+  }finally {release.countDown();worker.join(5000);}
+  assertFalse(worker.isAlive());assertTrue(failure.get() instanceof IOException);assertTrue(backend.abandoned);
+ }
+ @Test public void terminalCallbackDuringCommitWaitsUntilEngineUnwinds()throws Exception {
+  Fake backend=new Fake();CountDownLatch entered=new CountDownLatch(1),release=new CountDownLatch(1);
+  backend.duringCommit=()->{entered.countDown();try{release.await();}catch(InterruptedException e){throw new AssertionError(e);}};
+  AtomicReference<Throwable> failure=new AtomicReference<>();UpdaterCandidate owned=candidate();
+  Thread worker=new Thread(()->{try{engine.install(owned,backend);}catch(Throwable e){failure.set(e);}});
+  worker.start();
+  try {
+   assertTrue(entered.await(5,TimeUnit.SECONDS));UpdateRebootBarrier.State state=engine.barrier.read();
+   assertTrue(engine.onResult(result(state.token,42,PackageInstaller.STATUS_SUCCESS)));
+   assertTrue(engine.barrier.read().busy());assertFalse(new UpdaterInstaller(context).reconcile());
+   assertNull(engine.barrier.reserveCountdown());
+  }finally {release.countDown();worker.join(5000);}
+  assertFalse(worker.isAlive());assertNull(failure.get());assertFalse(engine.barrier.read().busy());
+ }
+ @Test public void durableAuthenticatedProofSurvivesCallbackGateContention()throws Exception {
+  String token=engine.install(candidate(),new Fake());
+  UpdaterInstaller.EngineGate gate=UpdaterInstaller.EngineGate.acquire(context);assertNotNull(gate);
+  try {
+   assertTrue(engine.onResult(result(token,42,PackageInstaller.STATUS_FAILURE)));
+   assertTrue(engine.barrier.read().busy());assertFalse(engine.reconcile());
+  }finally {gate.close();}
+  assertTrue(new UpdaterInstaller(context).reconcile());assertFalse(engine.barrier.read().busy());
+ }
+
+ @Test public void missingPlatformSessionAndExactInstalledTargetRemainUnknown()throws Exception {
+  engine.install(candidate(),new Fake());
+  assertNull(context.getPackageManager().getPackageInstaller().getSessionInfo(42));
+  PackageInfo p=context.getPackageManager().getPackageInfo("org.example.target",PackageManager.GET_SIGNATURES);
+  p.versionCode=2;installTarget(p);
+  assertFalse(new UpdaterInstaller(context).reconcile());assertTrue(engine.barrier.read().busy());
+  assertNull(engine.barrier.reserveCountdown());
+ }
+ @Test public void anotherProcessEngineLockDefersWithoutOpeningSession()throws Exception {
+  UpdaterInstaller.EngineGate initial=UpdaterInstaller.EngineGate.acquire(context);assertNotNull(initial);initial.close();
+  File lock=new File(context.getNoBackupFilesDir(),"updater-barrier/app-installer-engine.lock");
+  java.lang.Process child=new ProcessBuilder("python3","-c",
+    "import fcntl,sys; f=open(sys.argv[1],'r+'); fcntl.lockf(f,fcntl.LOCK_EX); print('held',flush=True); sys.stdin.readline()",lock.getAbsolutePath()).start();
+  try(BufferedReader output=new BufferedReader(new InputStreamReader(child.getInputStream()))) {
+   assertEquals("held",output.readLine());
+   assertNull(UpdaterInstaller.EngineGate.acquire(context));
+   Fake backend=new Fake();
+   try{engine.install(candidate(),backend);fail();}catch(IOException expected){}
+   assertFalse(backend.committed);assertFalse(engine.barrier.read().busy());
+  }finally {child.getOutputStream().write(10);child.getOutputStream().flush();child.getOutputStream().close();child.waitFor();}
+  UpdaterInstaller.EngineGate next=UpdaterInstaller.EngineGate.acquire(context);assertNotNull(next);next.close();
  }
 }

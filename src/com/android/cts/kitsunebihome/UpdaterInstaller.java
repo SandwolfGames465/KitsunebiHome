@@ -8,6 +8,8 @@ import android.os.Build;
 import android.util.AtomicFile;
 import java.io.*;
 import java.security.MessageDigest;
+import java.nio.channels.FileLock;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.*;
 
 /** Normal app-owned PackageInstaller engine. Null/timeout/lost callbacks never clear busy. */
@@ -20,6 +22,40 @@ final class UpdaterInstaller {
         void commit(int session,Intent callback) throws Exception;
         void abandon(int session) throws Exception;
     }
+    /** Stable inode, held for the entire engine lifetime, never a timeout lease.
+     * Acquire JVM ownership BEFORE opening the inode. Closing any other descriptor
+     * for a POSIX-locked inode can release this process's lock. Reject recursion too.
+     */
+    static final class EngineGate implements AutoCloseable {
+        private static final ReentrantLock JVM=new ReentrantLock();
+        private final RandomAccessFile file;
+        private final FileLock held;
+        private boolean closed;
+        private EngineGate(RandomAccessFile f,FileLock l){file=f;held=l;}
+        static EngineGate acquire(Context context) {
+            if(JVM.isHeldByCurrentThread() || !JVM.tryLock())return null;
+            RandomAccessFile file=null;FileLock held=null;
+            try {
+                File dir=new File(context.getNoBackupFilesDir(),"updater-barrier");
+                if(!dir.isDirectory() && !dir.mkdirs())throw new IOException("Engine gate directory unavailable");
+                file=new RandomAccessFile(new File(dir,"app-installer-engine.lock"),"rw");
+                held=file.getChannel().tryLock();
+                if(held==null)throw new IOException("Installer engine active");
+                return new EngineGate(file,held);
+            } catch(Exception unavailable) {
+                try {if(held!=null)held.release();}catch(Exception ignored){}
+                try {if(file!=null)file.close();}catch(Exception ignored){}
+                JVM.unlock();return null;
+            }
+        }
+        public void close() {
+            if(closed)return;
+            closed=true;
+            try {try {held.release();}finally {file.close();}}
+            catch(IOException ignored) { /* Conservatively leave any durable state untouched. */ }
+            finally {JVM.unlock();}
+        }
+    }
     final Context context;
     final UpdateRebootBarrier barrier;
     UpdaterInstaller(Context c){context=c.getApplicationContext();barrier=UpdateRebootBarrier.forContext(context);}
@@ -27,6 +63,15 @@ final class UpdaterInstaller {
     /** Call on a worker. Reservation is durable before create; uncertainty keeps it reserved. */
     String install(UpdaterCandidate candidate) throws Exception {return install(candidate,new AppBackend(context));}
     String install(UpdaterCandidate candidate,Backend backend) throws Exception {
+        EngineGate gate=EngineGate.acquire(context);
+        if(gate==null){candidate.close();throw new IOException("Installer engine active or unavailable");}
+        try {return installOwned(candidate,backend);}
+        finally {
+            // No backend calls remain once installOwned has unwound and closed its FD.
+            try {finishProvenTerminal();}finally {gate.close();}
+        }
+    }
+    private String installOwned(UpdaterCandidate candidate,Backend backend) throws Exception {
         String token;
         try {
             candidate.recheckInstalled(context);
@@ -74,12 +119,12 @@ final class UpdaterInstaller {
                 && status!=PackageInstaller.STATUS_FAILURE_CONFLICT && status!=PackageInstaller.STATUS_FAILURE_INCOMPATIBLE
                 && status!=PackageInstaller.STATUS_FAILURE_INVALID && status!=PackageInstaller.STATUS_FAILURE_STORAGE
                 && status!=PackageInstaller.STATUS_FAILURE_TIMEOUT)return false;
-        if(barrier.finishInstall(state)) {
-            deleteRecord(state.token);
-            try {((NotificationManager)context.getSystemService(Context.NOTIFICATION_SERVICE)).cancel(state.session);}catch(Exception ignored){}
-            return true;
-        }
-        return false;
+        // Persist authenticated terminal evidence even if commit has not unwound.
+        // It must never release the barrier while any engine can still call a backend.
+        if(!saveTerminal(state,status))return false;
+        EngineGate gate=EngineGate.acquire(context);
+        if(gate==null)return true; // Accepted proof; active engine/recovery consumes it later.
+        try {return finishProvenTerminal();}finally {gate.close();}
     }
     static boolean matches(UpdateRebootBarrier.State state,Intent i) {
         if(i==null || state.kind!=UpdateRebootBarrier.Kind.INSTALL || !"app".equals(state.backend)
@@ -90,29 +135,41 @@ final class UpdaterInstaller {
                 && data.getQuery()==null && data.getFragment()==null
                 && data.getPathSegments().size()==1 && constantTime(state.token,data.getLastPathSegment());
     }
-    /** Worker-only. Restart reconciliation requires exact installed version and pinned CURRENT signers. */
+    /** Worker-only. Installed version/signers and null session are NEVER terminal proof. */
     boolean reconcile() {
-        UpdateRebootBarrier.State state=barrier.read();
-        if(state.kind!=UpdateRebootBarrier.Kind.INSTALL || !"app".equals(state.backend))return false;
+        EngineGate gate=EngineGate.acquire(context);
+        if(gate==null)return false;
+        try {return finishProvenTerminal();}finally {gate.close();}
+    }
+    private static final int[] TERMINAL={PackageInstaller.STATUS_SUCCESS,PackageInstaller.STATUS_FAILURE,
+            PackageInstaller.STATUS_FAILURE_ABORTED,PackageInstaller.STATUS_FAILURE_BLOCKED,
+            PackageInstaller.STATUS_FAILURE_CONFLICT,PackageInstaller.STATUS_FAILURE_INCOMPATIBLE,
+            PackageInstaller.STATUS_FAILURE_INVALID,PackageInstaller.STATUS_FAILURE_STORAGE,
+            PackageInstaller.STATUS_FAILURE_TIMEOUT};
+    private File terminal(UpdateRebootBarrier.State state,int status) {
+        return new File(context.getNoBackupFilesDir(),"updater-terminal-"+state.token+"-"+state.session+"-"+status+".proof");
+    }
+    private boolean saveTerminal(UpdateRebootBarrier.State state,int status) {
         try {
-            Properties p=new Properties();
-            try(InputStream in=record(state.token).openRead();ByteArrayOutputStream bytes=new ByteArrayOutputStream()) {
-                byte[] buffer=new byte[512];int n;
-                while((n=in.read(buffer))!=-1) {
-                    if(n==0 || bytes.size()+n>4096)throw new IOException("Invalid install journal size");
-                    bytes.write(buffer,0,n);
-                }
-                p.load(new ByteArrayInputStream(bytes.toByteArray()));
-            }
-            if(!state.packageName.equals(p.getProperty("package"))
-                    || !Long.toString(state.version).equals(p.getProperty("version")))return false;
-            UpdaterCandidate.Installed installed=UpdaterCandidate.installed(context,state.packageName);
-            String fingerprints=join(UpdaterCandidate.fingerprints(installed.signers));
-            if("com.android.vending".equals(installed.installer) || installed.version!=state.version || !constantTime(fingerprints,p.getProperty("signers")))return false;
-            if(barrier.finishInstall(state)){deleteRecord(state.token);return true;}
-        }catch(Exception ignored){}
-        // getSessionInfo == null is not evidence of failure, even for an app-owned session.
-        return false;
+            // Each immutable empty marker is atomically created. Concurrent duplicate
+            // callbacks never truncate or rewrite an AtomicFile owned by another writer.
+            File proof=terminal(state,status);
+            if(!proof.createNewFile() && !proof.isFile())return false;
+            try(FileOutputStream out=new FileOutputStream(proof,true)){out.getFD().sync();}
+            return true;
+        }catch(Exception unavailable){return false;}
+    }
+    /** Caller MUST own EngineGate. Proof belongs to a nonce/session, not installed metadata. */
+    private boolean finishProvenTerminal() {
+        UpdateRebootBarrier.State state=barrier.read();
+        if(state.kind!=UpdateRebootBarrier.Kind.INSTALL || !"app".equals(state.backend) || state.session<0)return false;
+        boolean proven=false;
+        for(int status:TERMINAL)if(terminal(state,status).isFile()){proven=true;break;}
+        if(!proven || !barrier.finishInstall(state))return false;
+        deleteRecord(state.token);
+        for(int status:TERMINAL)terminal(state,status).delete();
+        try {((NotificationManager)context.getSystemService(Context.NOTIFICATION_SERVICE)).cancel(state.session);}catch(Exception ignored){}
+        return true;
     }
     private AtomicFile record(String token){return new AtomicFile(new File(context.getNoBackupFilesDir(),"updater-install-"+token+".state"));}
     private void save(String token,UpdaterCandidate candidate)throws Exception {
