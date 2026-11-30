@@ -6,3 +6,13 @@ tools/aapt2
 tools/aapt2-NOTICE
 
 tools/__pycache__/
+*.apk
+*.jks
+*.p12
+*.pem
+*.env
+.env
+local.properties
+__pycache__/
+*.pyc
+*.bundle

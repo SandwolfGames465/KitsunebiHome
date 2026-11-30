@@ -36,8 +36,11 @@ java -cp /home/kit/katlog/tools/r8.jar com.android.tools.r8.D8 --min-api 21 --li
 cp out/base.apk out/u.apk; (cd out/dex && zip -q ../u.apk classes*.dex)
 mkdir -p out/lib/lib; rm -rf out/lib/lib/*; mkdir -p out/lib/lib/arm64-v8a out/lib/lib/armeabi-v7a; cp libs/jni/arm64-v8a/*.so out/lib/lib/arm64-v8a/; cp libs/jni/armeabi-v7a/*.so out/lib/lib/armeabi-v7a/; (cd out/lib && zip -0 -qr ../u.apk lib)
 $BT/zipalign -p -f 4 out/u.apk out/a.apk
-[ -f debug.keystore ] || keytool -genkeypair -keystore debug.keystore -storepass:env KS_PASS -alias k -keypass:env KS_PASS -dname CN=Kitsunebi -keyalg RSA -keysize 2048 -validity 10000
-apksigner sign --ks debug.keystore --ks-pass env:KS_PASS --out out/KitsunebiHome.apk out/a.apk
+# Signing: KS_FILE, KS_ALIAS and KS_PASS must be set in the environment (see README). No fallback.
+: "${KS_FILE:?set KS_FILE}" "${KS_ALIAS:?set KS_ALIAS}" "${KS_PASS:?set KS_PASS}"
+[ -f "$KS_FILE" ] || { echo "keystore not found" >&2; exit 1; }
+export KS_PASS
+apksigner sign --ks "$KS_FILE" --ks-alias "$KS_ALIAS" --ks-pass env:KS_PASS --key-pass env:KS_PASS --out out/KitsunebiHome.apk out/a.apk
 # Audit the actual signed DEX before any delivery path is updated.
 python3 tests/dex_reference_test.py
 python3 tests/vlc_resources_test.py
