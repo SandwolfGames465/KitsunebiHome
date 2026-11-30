@@ -7,7 +7,7 @@ def method(sig):
     for k in range(j,len(code)):
         d+= (code[k]=="{") - (code[k]=="}")
         if d==0: return code[i:k+1]
-names=["int initialCache()","void showCover(boolean on)","void resetBufferState()","long readStat(boolean demux)","float videoFps()","void startHold()","void holdPause()","void endHold(long now)","void bufferTick()","void checkFrame()","void onNetwork(NetworkLossPolicy.Action a)"]
+names=["int initialCache()","void showCover(boolean on)","void resetBufferState()","long readStat(boolean demux)","float videoFps()","void viewTick(long now)","void flushView()","void startHold()","void holdPause()","void endHold(long now)","void bufferTick()","void checkFrame()","void onNetwork(NetworkLossPolicy.Action a)"]
 body="\n".join(method(n) for n in names)
 harness='''package com.android.cts.kitsunebihome;
 import java.util.*;
@@ -18,6 +18,7 @@ class MediaPlayer{ IMedia m=new IMedia(); boolean playing; int pauses,plays; flo
  IMedia getMedia(){return m;} boolean isReleased(){return false;} boolean isPlaying(){return playing;} void pause(){pauses++;playing=false;} void play(){plays++;playing=true;}
  float getRate(){return rate;} void setRate(float r){setRate=r;rate=r;} long getTime(){return time;} }
 class Ov{int renders; void render(NetworkLossPolicy.Action a){renders++;}}
+class ChannelHealth{static int views,stalls; static void noteViewing(Object c,Object ch,long ms){views++;}static void noteStall(Object c,Object ch){stalls++;}}
 class Ch{int slot;String id="a",tvgId="",url="http://x/";}
 class Store{void saveServer(String u,double d){} void saveChannel(int a,String b,String c,int d,double e){}}
 class Fail{void reset(){} void played(){}}
@@ -27,7 +28,7 @@ class Harness{
  MediaPlayer mp=new MediaPlayer(); Ov netOverlay=new Ov(); Ch[] channels={new Ch()}; int index; Store bufStore=new Store(); Fail failures=new Fail(); Acq acq=new Acq(); HandlerS h=new HandlerS();
  LiveBufferPolicy liveBuffer=new LiveBufferPolicy(3000); LiveBufferBuildUp buildUp; TuneInHold hold; View cover=new View();
  Object watchdog=new Object(),frameCheck=new Object();
- boolean holdActive,holdPaused,destroyed,pendingTune,error,netDown,hasDisplayedFrame,active=true,ready=true,userPaused,live=true,countdownStarted;
+ long viewAcc,lastViewTick; Object ctx=null; boolean holdActive,holdPaused,destroyed,pendingTune,error,netDown,hasDisplayedFrame,active=true,ready=true,userPaused,live=true,countdownStarted;
  long tuneStart,lastSave,playBytes0,playTime0; float lastRate=1f; int generation,tuneInitialCache=3000,startMedias; static final long TUNE_DEADLINE_MS=15000; static final int BUILDUP_GOAL_MS=30000;
  static final String TAG="t"; double streamBps(){return 0;} void startMedia(){startMedias++;}
  void checkFrameStub(){}
@@ -48,9 +49,9 @@ class Harness{
   chk(!D.holdActive,"15s absolute deadline releases without byte stats"); chk(SystemClock.t-D.tuneStart<=15000,"deadline <=15s");
   Harness N=new Harness(); N.resetBufferState(); N.startHold(); N.hasDisplayedFrame=true; N.holdActive=false;
   N.buildUp=new LiveBufferBuildUp(25f,3000,30000); int g=N.generation;
-  N.onNetwork(act(NetworkLossPolicy.CHECKING,false));
-  chk(N.netDown&&N.generation==g+1&&N.mp.pauses==0&&N.mp.setRate==1f&&!N.holdActive,"loss: rate 1 no pause, stale generation");
-  N.pendingTune=false; N.checkFrame(); N.bufferTick(); chk(N.mp.pauses==0,"no ticks while down");
+  N.mp.playing=true; N.cover.v=false; N.mp.rate=1.02f; N.onNetwork(act(NetworkLossPolicy.CHECKING,false));
+  chk(N.netDown&&N.generation==g+1&&N.mp.pauses==1&&!N.userPaused&&N.cover.v&&N.mp.setRate==1f&&!N.holdActive,"loss: paused, cover, rate 1, not userPaused");
+  N.pendingTune=false; N.checkFrame(); N.bufferTick(); chk(N.mp.pauses==1&&N.startMedias==0,"no retune/callback while down");
   N.onNetwork(act(NetworkLossPolicy.ONLINE,true)); chk(!N.netDown&&N.startMedias==1&&N.pendingTune&&!N.hasDisplayedFrame,"reconnect retunes");
   System.out.println("player integration executed checks pass");
  }

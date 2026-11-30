@@ -37,6 +37,17 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   static final int BUILDUP_GOAL_MS = 30000;
   /** Frozen at tune start so the learned target growing cannot move the build-up base. */
   int initialCache() { return tuneInitialCache; }
+  long viewAcc, lastViewTick;
+  void flushView() {
+    long ms = viewAcc; viewAcc = 0; lastViewTick = 0;
+    if (live && ms > 0 && channels != null && index >= 0 && index < channels.length) ChannelHealth.noteViewing(this, channels[index], ms);
+  }
+  /** Counts real viewing only: frame shown, playing, not user paused (hold/offline return earlier). */
+  void viewTick(long now) {
+    if (mp.isPlaying() && !userPaused) { if (lastViewTick > 0) viewAcc += Math.min(1000, Math.max(0, now - lastViewTick)); lastViewTick = now; }
+    else lastViewTick = 0;
+    if (viewAcc >= 30000) flushView();
+  }
   void showCover(boolean on) { if (cover != null) cover.setVisibility(on ? View.VISIBLE : View.GONE); }
   void resetBufferState() {
     long now = SystemClock.elapsedRealtime();
@@ -95,6 +106,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     checkFrame();
     if (!hasDisplayedFrame) return;
     showCover(false);
+    viewTick(now);
     if (buildUp == null) { buildUp = new LiveBufferBuildUp(videoFps(), initialCache(), BUILDUP_GOAL_MS); buildUp.setStreamBytesPerSec(streamBps()); }
     long bytes = readStat(true);
     if (playBytes0 < 0 && bytes >= 0) { playBytes0 = bytes; playTime0 = mp.getTime(); }
@@ -167,7 +179,8 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     netOverlay.render(a);
     if (netDown && !wasDown) {
       generation++; h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck);
-      holdActive = false; holdPaused = false; hold = null;
+      holdActive = false; holdPaused = false; hold = null; showCover(true);
+      try { if (mp != null) mp.pause(); } catch (RuntimeException e) { }
       if (buildUp != null) buildUp.reset(SystemClock.elapsedRealtime());
       try { if (mp != null) { mp.setRate(1f); lastRate = 1f; } } catch (RuntimeException e) { }
     }
@@ -220,7 +233,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }};
 
   @Override protected void onCreate(Bundle state) {
-    super.onCreate(state); current = this; initialOrientation = getRequestedOrientation();
+    super.onCreate(state); current = this; HealthPlaybackGate.playerStarting(this); initialOrientation = getRequestedOrientation();
     PackageManager pm = getPackageManager(); UiModeManager ui = (UiModeManager) getSystemService(UI_MODE_SERVICE);
     fixedTV = pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK) || pm.hasSystemFeature("android.hardware.type.television")
         || (ui != null && ui.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION);
@@ -377,6 +390,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   void tune(int target) {
     if (target < 0 || target >= uris.length) return;
     h.removeCallbacks(commitDigits); h.removeCallbacks(leave); backAt = 0; digits = "";
+    flushView();
     if (target != index) { previous = index; index = target; }
     software = false; userPaused = false; error = false; hasDisplayedFrame = false; countdownStarted = false; terminalReason = ""; failures.reset();
     if (live) {
@@ -439,6 +453,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
         int percent = Math.max(0,Math.min(100,Math.round(e.getBuffering())));
         if (live && !userPaused && !holdActive && !netDown && hasDisplayedFrame && liveBuffer.buffering(percent,SystemClock.elapsedRealtime())) {
           bufStore.saveChannel(channels[index].slot, channels[index].id, channels[index].tvgId, liveBuffer.cacheMs, 0);
+          ChannelHealth.noteStall(this, channels[index]);
           if (buildUp != null) buildUp.reset(SystemClock.elapsedRealtime());
         }
         if (live) { checkFrame(); percent = acq.update(SystemClock.elapsedRealtime(), percent, hasDisplayedFrame && !holdActive && !userPaused && mp.isPlaying()); }
