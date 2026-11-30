@@ -8,7 +8,9 @@ class HomeFavoritesPolicyTest {
   ok(HomeFavoritesPolicy.widgetArea(false,false,false,0,false)==N);
   ok(HomeFavoritesPolicy.widgetArea(false,false,true,0,true)==W);
   ok(HomeFavoritesPolicy.widgetArea(true,true,false,2,true)==H);
-  ok(HomeFavoritesPolicy.widgetArea(true,true,false,0,true)==H);
+  ok(HomeFavoritesPolicy.widgetArea(true,true,false,0,true)==W);
+  ok(HomeFavoritesPolicy.widgetArea(true,true,true,0,false)==W);
+  ok(HomeFavoritesPolicy.widgetArea(true,false,false,0,true)==W);
   ok(HomeFavoritesPolicy.widgetArea(true,true,false,0,false)==W);
   ok(HomeFavoritesPolicy.widgetArea(true,false,false,0,false)==N);
   ok(HomeFavoritesPolicy.widgetArea(true,false,false,1,false)==H);

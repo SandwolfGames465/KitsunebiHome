@@ -9,9 +9,7 @@ final class HomeFavoritesPolicy {
     int android = widgetsOk ? homeWidgets : 0;
     boolean content = dataVisible || hasInputs || android > 0 || addShown;
     if (!content) return NONE;
-    if (!widgetsOk) return WRAP;
-    if (android == 0 && !addShown) return WRAP;
-    return WEIGHT;
+    return android > 0 ? WEIGHT : WRAP;
   }
 
   /** Column of a grid with cols columns under horizontal centre x of a width-wide strip. */
