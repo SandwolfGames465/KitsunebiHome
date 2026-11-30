@@ -136,4 +136,51 @@ public class ActualActivityTest {
     org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("k",0).edit().putInt("searchWidget",12345).apply();
     a.select("home");assertNotNull(a.page);
   }
+
+  public static class TestProvider extends android.appwidget.AppWidgetProvider {}
+  static View findHost(View v){ if(v instanceof android.appwidget.AppWidgetHostView) return v; if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){View f=findHost(g.getChildAt(i));if(f!=null)return f;}} return null; }
+  static boolean hasText(View v,String s){ if(v instanceof TextView&&String.valueOf(((TextView)v).getText()).contains(s)) return true; if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)if(hasText(g.getChildAt(i),s))return true;} return false; }
+  @Test public void startupBuildWithSavedSearchWidgetHostsRealViewAndOffscreenDuplicateIsUnavailable(){
+    org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);
+    android.appwidget.AppWidgetManager m=android.appwidget.AppWidgetManager.getInstance(org.robolectric.RuntimeEnvironment.getApplication());
+    android.appwidget.AppWidgetProviderInfo info=new android.appwidget.AppWidgetProviderInfo();info.provider=new android.content.ComponentName(org.robolectric.RuntimeEnvironment.getApplication(),TestProvider.class);info.minWidth=100;info.minHeight=100;info.initialLayout=android.R.layout.simple_list_item_1;
+    int id=4242;org.robolectric.shadows.ShadowAppWidgetManager.class.cast(Shadows.shadowOf(m)).addInstalledProvider(info);org.robolectric.shadows.ShadowAppWidgetManager.class.cast(Shadows.shadowOf(m)).addBoundWidget(id,info);
+    assertNotNull(m.getAppWidgetInfo(id));
+    a.sp.edit().putInt("searchWidget",id).putString("homew",""+id).apply();a.widgetsOk=true;
+    a.building=null;a.build();
+    View host=findHost(a.root);assertNotNull("real AppWidgetHostView in header",host);
+    java.util.Map<String,?> before=new java.util.HashMap<String,Object>(a.sp.getAll());
+    PageRecord n=a.buildRecord("home");
+    assertFalse(n.active);assertTrue("duplicate of search id is unavailable",hasText(n.view,"Widget unavailable"));
+    assertEquals(before,a.sp.getAll());assertSame("header host untouched",host,findHost(a.root));
+    assertNull("no second host view for the id",findHost(n.view));
+  }
+  @Test public void offscreenLiveGuideAsyncSortPopulatesRecordWithoutEffectsThenPromotes() throws Exception {
+    org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);
+    LiveData.Channel c=new LiveData.Channel();c.id="c1";c.name="One";c.url="http://x/";c.number="1";
+    LiveData.channels.clear();LiveData.channels.add(c);
+    LiveData.Prog pg=new LiveData.Prog();pg.start=0;pg.stop=Long.MAX_VALUE/2;pg.title="Show";
+    java.util.List<LiveData.Prog> pl=new java.util.ArrayList<LiveData.Prog>();pl.add(pg);LiveData.progs.put("c1",pl);
+    LiveData.loading=false;LiveData.ready=true;
+    a.sp.edit().putInt("liveGuideOrder",1).apply();
+    PageRecord act=a.page;Object grid=a.favGrid;Object gp=a.guidePager;
+    PageRecord n=a.buildRecord("livetv");View root=n.view;
+    assertFalse(n.active);assertNotNull(n.pendingSort);
+    n.pendingSort.get(10,java.util.concurrent.TimeUnit.SECONDS);
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+    assertTrue("offscreen record received guide data",hasText(root,"One"));
+    assertSame(act,a.page);assertSame(grid,a.favGrid);assertSame(gp,a.guidePager);assertFalse(n.active);
+    assertFalse("no publish offscreen",a.sp.contains("previewChannelId"));
+    a.promote(n);assertSame(root,n.view);assertTrue(n.active);
+    PageRecord d=a.buildRecord("livetv");d.destroy(a);
+    java.util.Map<String,?> before=new java.util.HashMap<String,Object>(a.sp.getAll());
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();assertEquals(before,a.sp.getAll());
+    LiveData.channels.clear();
+  }
+  @Test public void offscreenDocumentsScanCompletesWithoutBeingCurrentTab() throws Exception {
+    org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);
+    PageRecord n=a.buildRecord("books");View root=n.view;
+    for(int i=0;i<100&&hasText(root,"Scanning...");i++){Thread.sleep(50);Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();}
+    assertFalse("offscreen scan finished",hasText(root,"Scanning..."));assertFalse(n.active);
+  }
 }

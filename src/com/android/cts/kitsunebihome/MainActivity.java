@@ -162,7 +162,7 @@ public class MainActivity extends Activity {
   View unavailableIfDuplicate(int id) {
     PageRecord r = owner(); boolean dup = awm != null && widgetsOk && awm.getAppWidgetInfo(id) != null;
     if (!dup) return null;
-    TextView t = new TextView(this); t.setText("Widget unavailable"); t.setTextColor(0xffffffff); t.setPadding(dp(12), dp(8), dp(12), dp(8)); return t;
+    TextView t = new TextView(this); t.setText("Widget unavailable"); t.setTextColor(0xffffffff); t.setPadding(dp(12), dp(8), dp(12), dp(8)); t.setLayoutParams(new LinearLayout.LayoutParams(-1, -2)); return t;
   }
   /** Makes an already built neighbor the visible page: same root view, no rebuild. Old record stays alive but inactive. */
   void promote(PageRecord next) {

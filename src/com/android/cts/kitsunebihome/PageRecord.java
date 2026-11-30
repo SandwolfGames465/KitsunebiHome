@@ -17,7 +17,7 @@ final class PageRecord {
   final String id;
   final int generation;
   View view;
-  boolean active, destroyed;
+  volatile boolean active, destroyed;
   // owned page state
   HomeFavoritesGrid favGrid;
   GridLayout dockRow1, dockRow2;
@@ -50,7 +50,6 @@ final class PageRecord {
   void activate(MainActivity a) {
     if (destroyed || active) return;
     active = true;
-    if ("livetv".equals(id)) GuideFocus.disarmAny();
     if (wantsTick) a.startTick(this);
     List<Runnable> run = new ArrayList<Runnable>(activateTasks); activateTasks.clear();
     for (Runnable r : run) r.run();
@@ -60,6 +59,7 @@ final class PageRecord {
   void deactivate(MainActivity a) {
     if (!active) return;
     active = false;
+    if ("livetv".equals(id)) GuideFocus.disarmAny();
     a.stopTick(this);
   }
 
@@ -72,7 +72,7 @@ final class PageRecord {
     if (dockAnimator != null) dockAnimator.cancel();
     if (pendingSort != null) pendingSort.cancel(true);
     a.stopTick(this);
-    activateTasks.clear();
+    activateTasks.clear(); latest.clear();
     favGrid = null; dockRow1 = null; dockRow2 = null; dockAnimator = null; dockAvoidance = null; dataTv = null;
     guidePager = null; filesPage = null; dataTick = null; pendingSort = null;
   }

@@ -109,8 +109,10 @@ class LiveGuide {
           if (!sorted.failure.isEmpty()) {
             android.util.Log.e("KitsunebiGuide", "Guide sort failed: " + sorted.failure);
             // A persisted bad mode must not crash every subsequent opening.
-            if (rec.active) a.getSharedPreferences("k", 0).edit().putInt("liveGuideOrder", 0).apply();
-            Toast.makeText(a, "Channel order unavailable. Using default channel order.", Toast.LENGTH_LONG).show();
+            rec.whenActiveLatest(-2000, new Runnable() { public void run() {
+              a.getSharedPreferences("k", 0).edit().putInt("liveGuideOrder", 0).apply();
+              Toast.makeText(a, "Channel order unavailable. Using default channel order.", Toast.LENGTH_LONG).show();
+            }});
           }
           List<LiveData.Channel> channels = sorted.channels;
           if (channels.size() > MAX_ROWS) channels = new ArrayList<LiveData.Channel>(channels.subList(0, MAX_ROWS));
