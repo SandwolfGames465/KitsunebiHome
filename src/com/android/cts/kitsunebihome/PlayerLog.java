@@ -1,0 +1,20 @@
+package com.android.cts.kitsunebihome;
+
+import android.util.Log;
+
+/** Native VLC callback, without subprocesses or reading other apps' logs. */
+final class PlayerLog {
+  static boolean available;
+  static {
+    try { System.loadLibrary("kitsunebiplayer"); available = true; }
+    catch (LinkageError e) { Log.w("KitsunebiPlayer", "Native log bridge unavailable; VLC uses its default log tag"); }
+  }
+  static void attach(long instance) { if (available) nativeAttach(instance); }
+  static void detach(long instance) { if (available) nativeDetach(instance); }
+  static void clear() { if (available) nativeClear(); }
+  static String lastError() { return available ? nativeLastError() : ""; }
+  private static native void nativeAttach(long instance);
+  private static native void nativeDetach(long instance);
+  private static native void nativeClear();
+  private static native String nativeLastError();
+}
