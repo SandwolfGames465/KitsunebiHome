@@ -383,8 +383,11 @@ public class LiveData {
     // Keep numbers of channels temporarily absent so they come back with the same number.
     Map<String, Integer> keep = new HashMap<String, Integer>(stored); keep.putAll(now);
     // Absent channels must not hold numbers a present channel just took.
-    if (ver != ChannelNumbers.VERSION || !keep.equals(stored))
-      sp.edit().putString("chanNumbers", ChannelNumbers.format(keep)).putInt("chanNumVer", ChannelNumbers.VERSION).commit();
+    // Single atomic commit. If it fails the old registry and version stay untouched and the same deterministic result is retried next load.
+    if (ver != ChannelNumbers.VERSION || !keep.equals(stored)) {
+      boolean saved = sp.edit().putString("chanNumbers", ChannelNumbers.format(keep)).putInt("chanNumVer", ChannelNumbers.VERSION).commit();
+      if (!saved) android.util.Log.w("KitsunebiHome", "channel number registry not saved");
+    }
     for (int i = 0; i < n; i++) seq.get(i).number = Integer.toString(now.get(ids.get(i)));
   }
   public static Channel byId(String id) { synchronized (channels) { for (Channel c : channels) if (c.id.equals(id)) return c; } return null; }

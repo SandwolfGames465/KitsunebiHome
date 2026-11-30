@@ -18,9 +18,13 @@ final class ChannelNumbers {
   static Map<String, Integer> storedFor(String raw, int version) { return version == VERSION ? parse(raw) : new HashMap<String, Integer>(); }
   /** Unique, stable keys: empty ids fall back to name|tvgId, repeats get #2, #3 in list order. */
   static List<String> keys(List<String> id, List<String> fallback) {
+    Map<String, Integer> count = new HashMap<String, Integer>();
+    List<String> base = new ArrayList<String>();
+    for (int i = 0; i < id.size(); i++) { String k = id.get(i) == null || id.get(i).trim().isEmpty() ? "u:" + fallback.get(i) : id.get(i); base.add(k); Integer c = count.get(k); count.put(k, c == null ? 1 : c + 1); }
+    // Repeated ids are told apart by name|tvgId (feed order independent); only exact repeats fall back to #n by position.
     List<String> out = new ArrayList<String>(); Map<String, Integer> seen = new HashMap<String, Integer>();
-    for (int i = 0; i < id.size(); i++) {
-      String k = id.get(i) == null || id.get(i).trim().isEmpty() ? "u:" + fallback.get(i) : id.get(i);
+    for (int i = 0; i < base.size(); i++) {
+      String k = base.get(i); if (count.get(k) > 1 && !k.startsWith("u:")) k = k + "@" + fallback.get(i);
       Integer c = seen.get(k); seen.put(k, c == null ? 1 : c + 1);
       out.add(c == null ? k : k + "#" + (c + 1));
     }

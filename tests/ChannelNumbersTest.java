@@ -33,7 +33,9 @@ public class ChannelNumbersTest {
     ok(mj.get("espn")==23&&mj.get("cnn")==24&&mj.get("wxyz")==1,"majors");
     // keys: empty ids and duplicates
     List<String> k=ChannelNumbers.keys(Arrays.asList("","a","a",""),Arrays.asList("X|1","","","Y|2"));
-    ok(k.equals(Arrays.asList("u:X|1","a","a#2","u:Y|2")),"keys");
+    ok(k.equals(Arrays.asList("u:X|1","a@","a@#2","u:Y|2")),"keys");
+    List<String> k1=ChannelNumbers.keys(Arrays.asList("x","x"),Arrays.asList("ESPN|1","CNN|2")),k2=ChannelNumbers.keys(Arrays.asList("x","x"),Arrays.asList("CNN|2","ESPN|1"));
+    ok(k1.get(0).equals(k2.get(1))&&k1.get(1).equals(k2.get(0)),"dup identity independent of order");
     Map<String,Integer> rt=ChannelNumbers.parse(ChannelNumbers.format(b)); ok(rt.equals(b),"roundtrip");
     System.out.println("channel numbers ok: "+n+" checks");
   }

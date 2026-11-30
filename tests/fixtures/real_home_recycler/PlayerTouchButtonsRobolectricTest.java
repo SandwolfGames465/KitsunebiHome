@@ -81,6 +81,24 @@ public class PlayerTouchButtonsRobolectricTest {
     a.digits = "42"; a.commitDigits.run(); assertEquals("filtered-out channel number must not tune", 0, a.index);
     PlayerActivity.current = null; LiveData.channels.clear();
   }
+  /** Numbers from the real assignNumbers (v2 blocks) drive the real player banner and digits with a hidden gap. */
+  @Test public void realAssignedNumbersWithHiddenGapReachPlayerBannerAndDigits() {
+    app = RuntimeEnvironment.getApplication();
+    app.getSharedPreferences("k", 0).edit().clear().commit(); ChannelOrder.bundled = new ChannelOrder();
+    LiveData.channels.clear();
+    java.util.List<LiveData.Channel> whole = new java.util.ArrayList<LiveData.Channel>();
+    String[] names = {"ABC", "ESPN", "CNN"};
+    for (int k = 0; k < 3; k++) { LiveData.Channel c = chan("n" + k, "http://example.invalid/n" + k, "", k); c.name = names[k]; whole.add(c); }
+    LiveData.assignNumbers(app, whole); LiveData.channels.addAll(whole);
+    assertEquals("1", whole.get(0).number); assertEquals("23", whole.get(1).number); assertEquals("24", whole.get(2).number);
+    RemoteControl.proc = new RemoteControl.Proc() { public String cmdline(int pid) { return app.getPackageName() + ":player"; } public int uid(int pid) { return 10001; } public int myUid() { return 10001; } public int myPid() { return 4242; } };
+    Intent i = new Intent(app, TestPlayer.class).putExtra("live", true).putExtra("uris", new String[] {"http://example.invalid/n0", "http://example.invalid/n2"}).putExtra("titles", new String[] {"ABC", "CNN"}).putExtra("channel_ids", new String[] {"n0", "n2"});
+    ctl = Robolectric.buildActivity(TestPlayer.class, i).create().start().resume().visible(); a = ctl.get();
+    assertArrayEquals(new String[] {"1", "24"}, a.numbers);   // ESPN 23 hidden: gap kept, nothing compacted
+    a.digits = "24"; a.commitDigits.run(); assertEquals(1, a.index); a.updateBanner(); assertEquals("24", a.banner.number.getText().toString());
+    a.digits = "23"; a.commitDigits.run(); assertEquals("hidden number must not tune", 1, a.index);
+    PlayerActivity.current = null; LiveData.channels.clear(); ChannelOrder.bundled = null;
+  }
   /** Honest label: this seeds LiveData statics directly (no cache file). See the saveCache variant below for the cache path. */
   @Test public void directSeededStaticsFilteredKeepNumbers_notCache() { filteredPlaylistKeepsCanonicalNumbersInBannerAndDigitTuning(); }
   @Test public void realSaveCacheThenClearedStaticsRecalculatesWholePlaylistNumbers() {

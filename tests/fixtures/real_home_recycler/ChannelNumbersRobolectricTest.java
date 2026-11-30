@@ -86,5 +86,16 @@ public class ChannelNumbersRobolectricTest {
     List<LiveData.Channel> fresh = new ArrayList<LiveData.Channel>(Arrays.asList(ch("","ESPN"), ch("","CNN"), ch("x","ABC"), ch("x","WXYZ")));
     LiveData.assignNumbers(app, fresh);
     for (int i = 0; i < fresh.size(); i++) assertEquals(l.get(i).number, fresh.get(i).number);
+    List<LiveData.Channel> rev = new ArrayList<LiveData.Channel>(Arrays.asList(ch("x","WXYZ"), ch("x","ABC"), ch("","CNN"), ch("","ESPN")));
+    LiveData.assignNumbers(app, rev);   // different feed order, same-id channels must not swap
+    for (LiveData.Channel c : rev) for (LiveData.Channel o : l) if (o.name.equals(c.name)) assertEquals(c.name, o.number, c.number);
+  }
+  @Test public void failedCommitKeepsOldRegistryAndStillNumbers() {
+    SharedPreferences sp = app.getSharedPreferences("k", 0);
+    List<LiveData.Channel> l = lineup(); LiveData.assignNumbers(app, l);
+    String saved = sp.getString("chanNumbers", null);
+    List<LiveData.Channel> m = lineup(); LiveData.assignNumbers(app, m);
+    assertEquals(saved, sp.getString("chanNumbers", null));
+    assertEquals(num(l,"2"), num(m,"2"));
   }
 }
