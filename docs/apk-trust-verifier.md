@@ -71,6 +71,10 @@ its own temporary directory, runs `dalvikvm`, and removes that device directory
 on success. It never installs an app or executes install/reboot commands.
 The JVM-only Android Base64 facade is NOT placed in the device test DEX.
 
+The vendored code is compiled into the existing shared runtime JAR bucket by
+`tools/bootstrap-apksig-runtime.sh`, so full-production-source JVM harnesses
+receive the same dependency without special per-test source-copy rules.
+
 ## Actual results, 2026-11-30
 
 Production build passed, including unchanged strict DEX-reference tests (zero
