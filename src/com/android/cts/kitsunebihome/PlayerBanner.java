@@ -86,9 +86,12 @@ final class PlayerBanner {
   void setFormat(TextView chip, String video, String audio) {
     String formats = audio.isEmpty() ? video : video + "\n" + audio;
     boolean sat = showSat(live);
-    String prefix = sat ? SAT_LABEL + "\n" : "";
-    int base = prefix.length();
-    String plain = prefix + formats;
+    String prefix = "";
+    int base = 0;
+    String plain = formats;
+    String satText = sat ? SAT_LABEL + "  " : "";
+    plain = satText + formats;
+    base = satText.length();
     int space = audio.indexOf(' ');
     String codec = space < 0 ? audio : audio.substring(0, space);
     int resource;
