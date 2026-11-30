@@ -33,11 +33,17 @@ public class BadgeRenderTest {
   b.update(null,"123","A very long station name that should truncate cleanly","",true);b.programme.setText("An extremely long programme title that goes on and on and on so that it must wrap and ellipsize without overlapping anything");
   b.next.setText("Next: another very long programme title that also goes on and on  9:30 PM");b.status.setText("");
   b.view.measure(View.MeasureSpec.makeMeasureSpec(wpx,View.MeasureSpec.EXACTLY),View.MeasureSpec.UNSPECIFIED);b.view.layout(0,0,wpx,b.view.getMeasuredHeight());return b.view.getMeasuredHeight()/dens()/hdp();}
+ void geo(){LinearLayout row=(LinearLayout)b.view.getChildAt(1);View st=row.getChildAt(0),mid=row.getChildAt(1),slot=row.getChildAt(2);
+  assertTrue("middle width "+mid.getWidth(),mid.getWidth()>0);assertTrue("station/middle "+st.getRight()+" "+mid.getLeft(),st.getRight()<=mid.getLeft());
+  assertTrue("middle/slot "+mid.getRight()+" "+slot.getLeft(),mid.getRight()<=slot.getLeft());
+  assertTrue("programme right",b.programme.getRight()<=mid.getWidth());assertTrue("programme/range",b.programme.getBottom()<=b.range.getTop());
+  assertTrue("next bottom "+b.next.getBottom()+" "+mid.getHeight(),b.next.getBottom()<=mid.getHeight());
+  for(TextView tv:new TextView[]{b.programme,b.next,b.name}){assertEquals(2,tv.getMaxLines());assertEquals(android.text.TextUtils.TruncateAt.END,tv.getEllipsize());}}
  void ratios(float f){assertEquals(f,b.scale,0.001f);assertEquals(36*f,b.number.getTextSize()/dens(),0.8f);assertEquals(22*f,b.programme.getTextSize()/dens(),0.8f);assertEquals(14*f,b.range.getTextSize()/dens(),0.8f);
   int h=Math.round(20*f*dens());for(int i=0;i<b.format.getChildCount();i++)assertEquals(h,b.format.getChildAt(i).getLayoutParams().height);}
- @Test @Config(qualifiers="w960dp-h540dp-xhdpi") public void p1080(){setup();float r=bannerH();ratios(1f);assertEquals(36f,b.number.getTextSize()/dens(),0.5f);assertEquals(20,Math.round(b.format.getChildAt(0).getLayoutParams().height/dens()));assertTrue("1080 rel "+r,Math.abs(r-REL)<0.02f);}
- @Test @Config(qualifiers="w640dp-h360dp-xhdpi") public void p720(){setup();float r=bannerH();ratios(360f/540f);assertTrue("720 rel "+r,Math.abs(r-REL)<0.05f);}
- @Test @Config(qualifiers="w569dp-h320dp-hdpi") public void p480(){setup();float r=bannerH();ratios(320f/540f);assertTrue("480 rel "+r,Math.abs(r-REL)<0.06f);}
+ @Test @Config(qualifiers="w960dp-h540dp-xhdpi") public void p1080(){setup();float r=bannerH();geo();ratios(1f);assertEquals(36f,b.number.getTextSize()/dens(),0.5f);assertEquals(20,Math.round(b.format.getChildAt(0).getLayoutParams().height/dens()));assertTrue("1080 rel "+r,Math.abs(r-REL)<0.02f);}
+ @Test @Config(qualifiers="w640dp-h360dp-xhdpi") public void p720(){setup();float r=bannerH();geo();ratios(360f/540f);assertTrue("720 rel "+r,Math.abs(r-REL)<0.05f);}
+ @Test @Config(qualifiers="w569dp-h320dp-hdpi") public void p480(){setup();float r=bannerH();geo();ratios(320f/540f);assertTrue("480 rel "+r,Math.abs(r-REL)<0.06f);}
  static final float REL=0.272f;
  @Test @Config(qualifiers="w960dp-h540dp-mdpi") public void sameDpOtherDensity(){setup();bannerH();ratios(1f);}
  @Test @Config(qualifiers="w1280dp-h720dp-xhdpi") public void largerCapped(){setup();assertEquals(1f,b.scale,0f);}
