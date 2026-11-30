@@ -74,7 +74,7 @@ final class GlobalOsd {
       int p = (int)(12 * d); panel.setPadding(p, p, p, p);
       GradientDrawable bg = new GradientDrawable(); bg.setColor(0xe6172332); bg.setCornerRadius(18 * d); bg.setStroke((int)(2 * d), OsdDialog.ORANGE);
       panel.setBackground(bg);
-      TextView title = new TextView(ctx); title.setText("KitsunebiHome"); title.setTextSize(22); title.setTextColor(OsdDialog.ORANGE);
+      TextView title = new TextView(ctx); title.setText("Control Panel"); title.setTextSize(22); title.setTextColor(OsdDialog.ORANGE);
       title.setPadding((int)(16 * d), (int)(16 * d), (int)(16 * d), (int)(20 * d)); panel.addView(title);
       ScrollView scroll = new ScrollView(ctx); LinearLayout body = new LinearLayout(ctx); body.setOrientation(LinearLayout.VERTICAL);
       scroll.addView(body); panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));

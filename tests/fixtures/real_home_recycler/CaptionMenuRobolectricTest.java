@@ -81,7 +81,12 @@ public class CaptionMenuRobolectricTest {
       assertFalse(entry.label.contains("Captions"));
     }
     org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);
-    try { assertTrue(GlobalOsd.open(app)); assertNull(captionRow(GlobalOsd.panelForTest())); }
+    try {
+      assertTrue(GlobalOsd.open(app));
+      android.view.ViewGroup panel = (android.view.ViewGroup) GlobalOsd.panelForTest();
+      assertEquals("Control Panel", ((TextView) panel.getChildAt(0)).getText().toString());
+      assertNull(captionRow(panel));
+    }
     finally { GlobalOsd.dismiss(); OsdDialog.dismissAll(); }
   }
   @Test public void liveTvSettingsRetainsWorkingCaptionSettingsEntry() {
