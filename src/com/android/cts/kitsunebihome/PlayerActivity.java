@@ -118,7 +118,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (nonzeroSeen) return Math.min(95, nativePct * 95 / 100);
     long target = hold == null ? TUNE_DEADLINE_MS : Math.max(1, Math.min(TUNE_DEADLINE_MS, hold.desiredHoldMs(now)));
     long est = hold == null ? -1 : hold.estimatedBufferMs();
-    long basis = est >= 0 && hold.streamBps > 0 ? est * 95 / target : (now - tuneStart) * 95 / target;
+    long basis = est > 0 && hold.streamBps > 0 ? est * 95 / Math.max(1, hold.targetMs) : (now - tuneStart) * 95 / target;
     return (int) Math.max(0, Math.min(95, basis));
   }
   /** Raw decoder statistic only. Never changes playback flags; checkFrame owns hasDisplayedFrame. */
@@ -139,7 +139,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
   /** One-second live buffer tick. */
   void bufferTick() {
-    if (!live || mp == null || destroyed || pendingTune || error || netDown) return;
+    if (!live || mp == null || destroyed || pendingTune || error || netDown || userPaused) return;
     long now = SystemClock.elapsedRealtime();
     if (holdActive) {
       long hb = readStat(false);
@@ -153,7 +153,12 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       }
     }
     checkFrame();
-    if (!hasDisplayedFrame) { if (now - tuneStart >= TUNE_DEADLINE_MS) { restoreVolume(); showCover(false); } return; }
+    if (!hasDisplayedFrame) {
+      int pct = acq.update(now, holdPercent(now), false);
+      setStatus(PlayerRetry.bufferingText(true, pct, liveBuffer == null ? 0 : liveBuffer.cacheMs, software), false);
+      if (now - tuneStart >= TUNE_DEADLINE_MS) { restoreVolume(); showCover(false); }
+      return;
+    }
     restoreVolume(); showCover(false);
     if (!announced) {
       announced = true; acq.update(now, 95, true);
@@ -520,7 +525,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
           ChannelHealth.noteStall(this, channels[index]);
           if (buildUp != null) buildUp.reset(SystemClock.elapsedRealtime());
         }
-        if (live) { checkFrame(); percent = holdActive ? acq.update(SystemClock.elapsedRealtime(), holdPercent(SystemClock.elapsedRealtime()), false) : acq.update(SystemClock.elapsedRealtime(), percent, hasDisplayedFrame && !holdActive && !userPaused && mp.isPlaying()); }
+        if (live) { checkFrame(); percent = acq.update(SystemClock.elapsedRealtime(), holdPercent(SystemClock.elapsedRealtime()), hasDisplayedFrame && !holdActive && !userPaused && mp.isPlaying()); }
         setStatus(PlayerRetry.bufferingText(live, percent, liveBuffer == null ? 0 : liveBuffer.cacheMs, software), false);
         if (percent >= 100 && mp.isPlaying() && !holdActive) setStatus("Playing" + (software ? " (software decoder)" : ""), false);
         break;

@@ -31,7 +31,7 @@ class Harness{
  Object watchdog=new Object(),frameCheck=new Object();
  String pcmNote=""; Sess normalizationSession=new Sess(); long viewAcc,lastViewTick; Object ctx=null; int savedVolume=-1,nativePct; boolean playingSeen,voutSeen,moving,evidence,bufferingSeen,nonzeroSeen,announced; long t0=-1; float p0=-1f; boolean volMuted; boolean holdActive,destroyed,pendingTune,error,netDown,hasDisplayedFrame,active=true,ready=true,userPaused,live=true,countdownStarted;
  long tuneStart,lastSave,playBytes0,playTime0; float lastRate=1f; int generation,tuneInitialCache=3000,startMedias; static final long TUNE_DEADLINE_MS=15000; static final int BUILDUP_GOAL_MS=30000;
- static final String TAG="t"; double streamBps(){return 0;} void startMedia(){startMedias++;}
+ double knownBps; static final String TAG="t"; double streamBps(){return knownBps;} void startMedia(){startMedias++;}
  void checkFrameStub(){} String playbackStatus=""; int infos; boolean software; void setStatus(String s,boolean e){playbackStatus=s;} void showInfo(){infos++;}
 '''+body+'''
  static NetworkLossPolicy.Action act(int st,boolean retune){ NetworkLossPolicy p=new NetworkLossPolicy(); try{ java.lang.reflect.Constructor<NetworkLossPolicy.Action> c=NetworkLossPolicy.Action.class.getDeclaredConstructor(int.class,int.class,boolean.class,boolean.class); c.setAccessible(true); return c.newInstance(st,0,retune,true);}catch(Exception e){throw new RuntimeException(e);} }
@@ -78,6 +78,17 @@ class Harness{
   chk(T3.playbackStatus.contains("Acquiring")&&Integer.parseInt(T3.playbackStatus.replaceAll("[^0-9]",""))<=40,"real nonzero events supersede estimate");
   Harness T4=new Harness(); T4.resetBufferState(); T4.acq.reset(7,SystemClock.t); T4.startHold(); SystemClock.t+=6000; T4.bufferTick();
   chk(Integer.parseInt(T4.playbackStatus.replaceAll("[^0-9]",""))>0,"no events at all: estimate advances");
+  Harness VP=new Harness(); VP.resetBufferState(); VP.acq.reset(7,SystemClock.t); VP.startHold(); VP.voutSeen=true; VP.bufferTick();
+  int vpMax=0; for(int i=0;i<10;i++){SystemClock.t+=500; VP.bufferTick(); vpMax=Math.max(vpMax,Integer.parseInt(VP.playbackStatus.replaceAll("[^0-9]","")));}
+  chk(!VP.holdActive&&!VP.hasDisplayedFrame&&vpMax>0&&vpMax<=95,"Vout-only release keeps acquiring percentage moving until actual frames");
+  Harness KB=new Harness(); KB.knownBps=100000; KB.resetBufferState(); KB.acq.reset(7,SystemClock.t); KB.startHold(); SystemClock.t+=4000; KB.bufferTick();
+  chk(KB.holdPercent(SystemClock.t)>0&&!KB.hasDisplayedFrame,"known stream bitrate but absent byte progress uses time estimate, not zero forever");
+  KB.hold.sample(SystemClock.t,0); KB.hold.sample(SystemClock.t+1000,100000); KB.nonzeroSeen=false;
+  chk(KB.holdPercent(SystemClock.t)==31,"delivered media estimate uses buffer target 3000ms (1000ms maps to 31/95), not elapsed hold duration");
+  KB.nonzeroSeen=true; KB.nativePct=80; chk(KB.holdPercent(SystemClock.t)==76,"real Buffering80 maps to 76/95");
+  KB.nativePct=0; chk(KB.holdPercent(SystemClock.t)==0,"real buffer regression overrides prior estimates");
+  Harness UP=new Harness(); UP.resetBufferState(); UP.startHold(); UP.userPaused=true; UP.voutSeen=true; SystemClock.t+=1000; UP.bufferTick();
+  chk(UP.holdActive&&!UP.hasDisplayedFrame&&!UP.announced,"user pause blocks startup release/announcement");
   Harness W=new Harness(); W.resetBufferState(); W.startHold(); for(int i=0;i<30&&W.holdActive;i++){SystemClock.t+=500; W.mp.m.s.readBytes+=10; W.bufferTick();}
   chk(!W.holdActive&&SystemClock.t-W.tuneStart<=15000&&!W.hasDisplayedFrame&&!W.cover.v,"no progress: computed/cap <=15s, uncover, no fake frame");
   Harness F=new Harness(); F.resetBufferState(); F.startHold(); F.playingSeen=true; F.mp.time=500; SystemClock.t+=300; F.bufferTick(); F.mp.time=1000; SystemClock.t+=300; F.bufferTick();
