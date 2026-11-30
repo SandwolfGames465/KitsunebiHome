@@ -6,7 +6,7 @@ media=(src/'MediaPage.java').read_text()
 guide=(src/'LiveGuide.java').read_text()
 assert 'Hide Games from Home' not in main and '"hideGames"' not in main
 assert '"Hide Games from Apps", "hideGamesFromApps"' in controls
-assert 'getBoolean(key, "hideGamesFromApps".equals(key))' in controls
+assert 'getBoolean(key, ("hideGamesFromApps".equals(key) || AudioNormalization.KEY.equals(key)))' in controls
 assert main.count('!sp.getBoolean("hideGamesFromApps", true)')==2
 assert 'if (games) { if (isGame(a)) l.add(a); }' in main
 assert 'KEYCODE_BUTTON_X) { LibrarySettings.show(this); return true; }' in main

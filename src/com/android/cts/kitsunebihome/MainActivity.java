@@ -24,6 +24,7 @@ public class MainActivity extends Activity {
   LinearLayout root, tabRow, content, hint;
   String cur = "home";
   GuidePager guidePager;
+  FilesPage filesPage;
   List<String> tabs = new ArrayList<String>();
   List<ApplicationInfo> allApps = new ArrayList<ApplicationInfo>();
   Set<String> gameSet = new HashSet<String>();
@@ -229,6 +230,7 @@ public class MainActivity extends Activity {
     int oldFocus = root.getDescendantFocusability();
     if (fromTab) root.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
     try {
+    if (filesPage != null) { filesPage.detach(); filesPage = null; }
     cur = id; dockAvoidance = null; refreshTabs(); content.removeAllViews(); stopTick();
     View v;
     if (id.equals("home")) v = homePage();
@@ -248,8 +250,7 @@ public class MainActivity extends Activity {
     }
   }
 
-  /** Placeholder; main wires FilesPage here. */
-  View filesPage() { TextView t = new TextView(this); t.setGravity(Gravity.CENTER); t.setTextSize(18); t.setText("Files: coming soon."); return t; }
+  View filesPage() { filesPage = new FilesPage(this); return filesPage; }
 
   View recoPage() { return RecoPage.build(this); }
 
@@ -893,6 +894,7 @@ public class MainActivity extends Activity {
     return super.onKeyDown(k, e);
   }
   @Override public void onBackPressed() {
+    if (filesPage != null && filesPage.back()) return;
     if (dockOpen) { setDock(false); return; }
     if (openFolder != null) { openFolder = null; select(cur); return; }
     if (!cur.equals("home")) select("home");
@@ -905,7 +907,7 @@ public class MainActivity extends Activity {
   @Override protected void onStart() { super.onStart(); try { host.startListening(); } catch (Exception e) {} }
   @Override protected void onStop() { super.onStop(); try { host.stopListening(); } catch (Exception e) {} stopTick(); }
   @Override protected void onPause() { if (foreground == this) foreground = null; super.onPause(); }
-  @Override protected void onResume() { super.onResume(); foreground = this; if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
+  @Override protected void onResume() { super.onResume(); foreground = this; if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
   @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {
     LastInput.note(this, e); return super.dispatchGenericMotionEvent(e);
   }
