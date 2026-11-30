@@ -6,7 +6,7 @@ public class ChannelHealthTest {
   static int checks=0;
   static void ok(boolean c,String m){checks++;if(!c)throw new AssertionError(m);}
   static class Prefs implements SharedPreferences{ final TreeMap<String,String> d=new TreeMap<String,String>(); int sets;
-    public String getString(String k,String x){return d.containsKey(k)?d.get(k):x;} public Map<String,?> getAll(){return new HashMap<String,Object>(d);}
+    public String getString(String k,String x){return d.containsKey(k)?d.get(k):x;} public Map<String,?> getAll(){return new HashMap<String,Object>(d);} public boolean contains(String k){return d.containsKey(k);}
     public Editor edit(){return new Editor(){final Map<String,String> put=new HashMap<String,String>();final Set<String> rm=new HashSet<String>();
       public Editor putString(String k,String v){put.put(k,v);return this;} public Editor remove(String k){rm.add(k);return this;}
       public void apply(){sets++;d.putAll(put);for(String r:rm)d.remove(r);}};}}

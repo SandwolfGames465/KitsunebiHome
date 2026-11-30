@@ -16,6 +16,8 @@ sources={
 "android/view/KeyEvent.java": """package android.view;public class KeyEvent {public static final int ACTION_UP=1;public int getAction(){return ACTION_UP;}public boolean isCanceled(){return false;}}""",
 pkg+"/PlayerActivity.java": """package com.android.cts.kitsunebihome; public class PlayerActivity extends android.app.Activity {static PlayerActivity current;boolean active=true,destroyed,live=true;android.view.View root=new android.view.View(); FakeMedia mp=new FakeMedia();static void stopCurrent(android.content.Context c){PlayerKill.killRemote(c);}void go(int i){}void showInfo(){}void toggle(){}static class FakeMedia{long getTime(){return 0;}void setTime(long l){}void stop(){throw new AssertionError("VLC stop on handoff");}void release(){throw new AssertionError("VLC release on handoff");}}}""",
 pkg+"/MainActivity.java": """package com.android.cts.kitsunebihome; public class MainActivity extends android.app.Activity {static MainActivity foreground;}""",
+pkg+"/HomeKeyService.java": """package com.android.cts.kitsunebihome; public class HomeKeyService extends android.content.Context {}""",
+pkg+"/GlobalOsd.java": """package com.android.cts.kitsunebihome; public class GlobalOsd {static boolean granted; static int dismissed; static boolean open(android.content.Context c){test.H.events.add("osd"+granted);return granted;} static void dismiss(){dismissed++;test.H.events.add("dismiss");}}""",
 pkg+"/GuidePager.java": """package com.android.cts.kitsunebihome; public class GuidePager {static GuidePager current(){return null;}void page(int d){}}""",
 pkg+"/RemoteMap.java": """package com.android.cts.kitsunebihome;public class RemoteMap{static String actionFor(android.content.Context c,android.view.KeyEvent e){return "guide";}}""",
 pkg+"/HandoffTest.java": """package com.android.cts.kitsunebihome;
@@ -28,15 +30,27 @@ public class HandoffTest{
  for(String action:new String[]{"home","guide","settings","inputs"}){
  test.H.events.clear();test.H.intent=null;RemoteActions.run(c,action);
  boolean exits=action.equals("home")||action.equals("guide");
- ok(test.H.events.equals(exits?java.util.Arrays.asList("start","kill42"):java.util.Arrays.asList("start")));
+ java.util.List<String> want=new java.util.ArrayList<>(); if(!action.equals("settings"))want.add("dismiss"); want.add("start"); if(exits)want.add("kill42");
+ ok(test.H.events.equals(want));
  ok(test.H.intent.flags==7);
  String key=action.equals("guide")?"openTab":action.equals("settings")?"showOsd":action.equals("inputs")?"showInputs":"goHome";
  ok(test.H.intent.extras.size()==1);
  ok((action.equals("guide")?"livetv":Boolean.TRUE).equals(test.H.intent.extras.get(key)));
  }}
+ PlayerActivity.current=null; HomeKeyService svc=new HomeKeyService();
+ GlobalOsd.granted=true;test.H.events.clear();test.H.intent=null;RemoteActions.run(svc,"settings");
+ ok(test.H.events.equals(java.util.Arrays.asList("osdtrue")));ok(test.H.intent==null);
+ GlobalOsd.granted=false;test.H.events.clear();RemoteActions.run(svc,"settings");
+ ok(test.H.events.equals(java.util.Arrays.asList("osdfalse","start")));ok(Boolean.TRUE.equals(test.H.intent.extras.get("showOsd")));ok(test.H.intent.flags==7);
+ GlobalOsd.granted=true;test.H.events.clear();RemoteActions.run(svc,"inputs");
+ ok(test.H.events.equals(java.util.Arrays.asList("dismiss","start")));
+ test.H.events.clear();RemoteActions.run(svc,"guide");
+ ok(test.H.events.equals(java.util.Arrays.asList("dismiss","start","kill42")));
+ test.H.events.clear();RemoteActions.run(c,"settings");
+ ok(test.H.events.equals(java.util.Arrays.asList("start")));
  test.H.events.clear();test.H.fail=true;
  try{RemoteActions.run(c,"guide");throw new AssertionError("no exception");}catch(IllegalStateException expected){}
- ok(test.H.events.equals(java.util.Arrays.asList("start")));
+ ok(test.H.events.equals(java.util.Arrays.asList("dismiss","start")));
  test.H.fail=false;
  System.out.println(checks+" production routing/UID-PID handoff checks passed");
  }}"""

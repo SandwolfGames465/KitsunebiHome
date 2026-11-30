@@ -69,12 +69,24 @@ public class InputEvent {
 "android/view/KeyEvent.java":"""
 package android.view;
 public class KeyEvent extends InputEvent {
-  public KeyEvent(InputDevice x,int s,int id,long t) { super(x,s,id,t); }
+  public static final int KEYCODE_DPAD_UP=19,KEYCODE_DPAD_DOWN=20,KEYCODE_DPAD_LEFT=21,KEYCODE_DPAD_RIGHT=22,KEYCODE_DPAD_CENTER=23,
+    KEYCODE_BUTTON_A=96,KEYCODE_BUTTON_B=97,KEYCODE_BUTTON_C=98,KEYCODE_BUTTON_X=99,KEYCODE_BUTTON_Y=100,KEYCODE_BUTTON_Z=101,
+    KEYCODE_BUTTON_L1=102,KEYCODE_BUTTON_R1=103,KEYCODE_BUTTON_L2=104,KEYCODE_BUTTON_R2=105,KEYCODE_BUTTON_THUMBL=106,
+    KEYCODE_BUTTON_THUMBR=107,KEYCODE_BUTTON_START=108,KEYCODE_BUTTON_SELECT=109,KEYCODE_BUTTON_MODE=110;
+  final int code;
+  /** Default is a genuine D-pad navigation key. */
+  public KeyEvent(InputDevice x,int s,int id,long t) { this(x,s,id,t,KEYCODE_DPAD_CENTER); }
+  public KeyEvent(InputDevice x,int s,int id,long t,int keyCode) { super(x,s,id,t); code=keyCode; }
+  public int getKeyCode() { return code; }
 }""",
 "android/view/MotionEvent.java":"""
 package android.view;
 public class MotionEvent extends InputEvent {
-  public MotionEvent(InputDevice x,int s,int id,long t) { super(x,s,id,t); }
+  public static final int ACTION_MASK=0xff,ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2;
+  final int action;
+  public MotionEvent(InputDevice x,int s,int id,long t) { this(x,s,id,t,ACTION_MOVE); }
+  public MotionEvent(InputDevice x,int s,int id,long t,int a) { super(x,s,id,t); action=a; }
+  public int getActionMasked() { return action&ACTION_MASK; }
 }""",
 "com/android/cts/kitsunebihome/MainActivity.java":"""
 package com.android.cts.kitsunebihome;

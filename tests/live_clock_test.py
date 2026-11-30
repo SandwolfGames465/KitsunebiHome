@@ -98,6 +98,23 @@ public class Activity extends android.content.Context {
 }""",
 "android/content/res/Resources.java": "package android.content.res; public class Resources { public android.util.DisplayMetrics getDisplayMetrics(){return new android.util.DisplayMetrics();} }",
 "android/util/DisplayMetrics.java": "package android.util; public class DisplayMetrics { public float density=1; }",
+"com/android/cts/kitsunebihome/OsdDialog.java": """
+package com.android.cts.kitsunebihome;
+import android.content.DialogInterface;
+/** Builder double with the real OsdDialog.Builder signatures used by LiveClock.menu; records configuration. */
+public class OsdDialog {
+  public static int shown; public static CharSequence lastTitle; public static CharSequence[] lastItems; public static int lastSelected=-2;
+  public static DialogInterface.OnClickListener lastItemListener; public static CharSequence lastNegative;
+  public static class Builder {
+    final android.content.Context ctx;
+    CharSequence title; CharSequence[] items; int sel=-2; DialogInterface.OnClickListener il; CharSequence neg;
+    public Builder(android.content.Context c) { ctx=c; }
+    public Builder setTitle(CharSequence t) { title=t; return this; }
+    public Builder setSingleChoiceItems(CharSequence[] i,int s,DialogInterface.OnClickListener l) { items=i; sel=s; il=l; return this; }
+    public Builder setNegativeButton(CharSequence t,DialogInterface.OnClickListener l) { neg=t; return this; }
+    public OsdDialog show() { shown++; lastTitle=title; lastItems=items; lastSelected=sel; lastItemListener=il; lastNegative=neg; return new OsdDialog(); }
+  }
+}""",
 "com/android/cts/kitsunebihome/PlayerActivity.java": "package com.android.cts.kitsunebihome; public class PlayerActivity { static PlayerActivity current; LiveClock cornerClock; }",
 "com/android/cts/kitsunebihome/LiveClockTest.java": """
 package com.android.cts.kitsunebihome;

@@ -15,8 +15,9 @@ public class ActualActivityTest {
    for(int[] scenario:new int[][]{{5,0},{5,2},{5,4},{1,0}}){int count=scenario[0],at=scenario[1];setup(count);
      View item=a.favGrid.lm.findViewByPosition(at);assertNotNull(item);item.requestFocus();
      a.favMenu(a.getPackageManager().getApplicationInfo("test.pkg"+at,0));
-     android.app.AlertDialog dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
-     dialog.getListView().performItemClick(dialog.getListView().getChildAt(0),0,0);dialog.dismiss();layout();
+     OsdDialog dialog=(OsdDialog)org.robolectric.shadows.ShadowDialog.getLatestDialog();
+     assertTrue(dialog.isShowing());assertTrue(dialog.getListView().getChildCount()>0);
+     dialog.getListView().getChildAt(0).performClick();assertFalse("item click dismisses",dialog.isShowing());layout();
      assertEquals(count-1,a.favApps().size());
      a.tabRow.getChildAt(1).requestFocus();a.tabRow.getChildAt(1).performClick();layout();assertEquals("books",a.cur);
      assertTrue(a.tabRow.getChildAt(1).hasFocus());a.tabRow.getChildAt(0).performClick();layout();assertEquals("home",a.cur);
@@ -29,10 +30,10 @@ public class ActualActivityTest {
  }});}
 
  void toggleDock(){
-   TabManagement.show(a);android.app.AlertDialog dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
-   android.widget.ListAdapter ad=dialog.getListView().getAdapter();int position=-1;
-   for(int i=0;i<ad.getCount();i++)if(ad.getItem(i).toString().startsWith("Hide dock"))position=i;
-   assertTrue(position>=0);dialog.getListView().performItemClick(null,position,position);dialog.dismiss();layout();
+   TabManagement.show(a);OsdDialog dialog=(OsdDialog)org.robolectric.shadows.ShadowDialog.getLatestDialog();
+   android.widget.LinearLayout list=dialog.getListView();int position=-1;
+   for(int i=0;i<list.getChildCount();i++)if(((TextView)list.getChildAt(i)).getText().toString().startsWith("Hide dock"))position=i;
+   assertTrue(position>=0);list.getChildAt(position).performClick();assertFalse("item click dismisses",dialog.isShowing());layout();
  }
  @Test public void hideDockPersistsAndFavoritesGrow(){
    org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(5);

@@ -104,10 +104,17 @@ public class RemoteRobolectricTest {
     fakeUid=10001; fakeCmd=app.getPackageName(); assertFalse("main process name",s.onKeyEvent(key(KeyEvent.ACTION_UP,0,66,2,50)));
     assertTrue(Shadows.shadowOf(app).getBroadcastIntents().isEmpty());
   }
+  @Test public void blankScreenTurnsAnyPrivateCommandIntoUnblankOnly(){
+    final java.util.List<String> ran=new java.util.ArrayList<String>(); final boolean[] blank={true};
+    RemoteControl.Target t=new RemoteControl.Target(){ public boolean live(){return true;} public boolean blank(){return blank[0];} public void run(String a){ran.add(a);} };
+    Intent up=new Intent(RemoteControl.BROADCAST).putExtra("action","channel_up");
+    assertTrue(RemoteControl.handle(up,t)); assertEquals(java.util.Arrays.asList("unblank"),ran);
+    blank[0]=false; assertTrue(RemoteControl.handle(up,t)); assertEquals(java.util.Arrays.asList("unblank","channel_up"),ran);
+  }
   @Test public void receiverLifecycleAndMarkerOwnership(){
     final String[] ran={null};
     BroadcastReceiver r=new BroadcastReceiver(){ public void onReceive(Context c,Intent i){
-      RemoteControl.handle(i,new RemoteControl.Target(){ public boolean live(){return true;} public void run(String a){ran[0]=a;} }); } };
+      RemoteControl.handle(i,new RemoteControl.Target(){ public boolean live(){return true;} public boolean blank(){return false;} public void run(String a){ran[0]=a;} }); } };
     RemoteControl.register(app,r,null,true);
     boolean found=false; for(ShadowApplication.Wrapper w:Shadows.shadowOf(app).getRegisteredReceivers()) if(w.getBroadcastReceiver()==r){ found=true; assertEquals(RemoteControl.PERMISSION,w.broadcastPermission); }
     assertTrue(found);
