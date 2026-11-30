@@ -21,6 +21,6 @@ public class T { static void ok(boolean b,int n){ if(!b) throw new AssertionErro
   ok(!(Boolean)cr.invoke(null,true,true,false,1),5); ok(!(Boolean)cr.invoke(null,true,false,true,1),6); ok(!(Boolean)cr.invoke(null,false,false,false,1),7);
  }}""")
 sdk=str(repo/"sdk/android-36/android.jar")
-subprocess.run(["javac","-nowarn","-cp",sdk,"-d",d,str(src/"PlayerRetry.java"),d+"/T.java"],check=True)
+subprocess.run(["javac","-nowarn","--release","8","-cp",sdk,"-d",d,str(src/"PlayerRetry.java"),d+"/T.java"],check=True)
 subprocess.run(["java","-cp",d+":"+sdk,"T"],check=True)
 print("player retry executable checks pass")
