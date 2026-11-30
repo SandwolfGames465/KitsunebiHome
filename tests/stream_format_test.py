@@ -19,12 +19,16 @@ public final class StreamFormatTest {
     ok(f.video().equals("[SD]"));
     ok(!f.resolution(640,480)); // Repeated Vout/ES events cannot keep the popup alive.
     ok(f.resolution(1280,720));
-    ok(f.video().equals("[HDTV]")); // Inclusive threshold.
-    ok(f.resolution(1920,1080)); // Still popup even when HD label is unchanged.
+    ok(f.video().equals("[HQ]")); // 720 belongs to HQ, not HDTV.
+    ok(f.resolution(1920,1080)); // Any real size change can trigger the badge.
     ok(f.video().equals("[HDTV]"));
     ok(!f.resolution(0,1080));
     ok(f.width == 1920 && f.height == 1080);
-    ok(f.resolution(1280,719)); ok(f.video().equals("[SD]"));
+    ok(f.resolution(1280,719)); ok(f.video().equals("[HQ]"));
+    ok(f.resolution(1024,599)); ok(f.video().equals("[SD]"));
+    ok(f.resolution(1024,600)); ok(f.video().equals("[HQ]"));
+    ok(f.resolution(1280,799)); ok(f.video().equals("[HQ]"));
+    ok(f.resolution(1280,800)); ok(f.video().equals("[HDTV]"));
     ok(StreamFormat.audio("mp4a",2).equals("AAC 2.0"));
     int aac = 'm' | ('p' << 8) | ('4' << 16) | ('a' << 24);
     int ac3 = 'a' | ('5' << 8) | ('2' << 16) | (' ' << 24);
