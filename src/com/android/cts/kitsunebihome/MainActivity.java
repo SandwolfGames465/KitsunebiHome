@@ -458,7 +458,7 @@ public class MainActivity extends Activity {
 
   View homePage() {
     loadApps();
-    LinearLayout p = new LinearLayout(this); p.setOrientation(LinearLayout.VERTICAL);
+    RelativeLayout p = new RelativeLayout(this);
     // widgets above icons
     LinearLayout wl = new LinearLayout(this); wl.setOrientation(LinearLayout.VERTICAL); wl.setPadding(dp(12), 0, dp(12), 0);
     wl.addView(dataWidget());
@@ -486,9 +486,10 @@ public class MainActivity extends Activity {
     for (String pk : favApps()) { if (hidden.contains(pk)) continue; try { l.add(getPackageManager().getApplicationInfo(pk, 0)); } catch (Exception e) {} }
     final PageRecord r = owner();
     r.favGrid = HomeFavoritesGrid.build(this, l, homeAppsCols(), header.getChildCount() == 0 ? null : header); r.favGrid.owner = r;
-    p.addView(r.favGrid.rv, new LinearLayout.LayoutParams(-1, 0, 1f));
+    // The scroller is bounded by the dock, never measured from its widget content.
+    RelativeLayout.LayoutParams viewport = new RelativeLayout.LayoutParams(-1, -1);
     // Dock grows upward, revealing row 2 below the always-visible row 1.
-    if (sp.getBoolean("hideDock", false)) return p;
+    if (sp.getBoolean("hideDock", false)) { p.addView(r.favGrid.rv, viewport); return p; }
     DockBox d = new DockBox(this); d.setOrientation(LinearLayout.VERTICAL);
     if (AeroDockBackground.enabled(sp)) { AeroDockBackground ab = new AeroDockBackground(this, d); d.setBackground(ab); ab.ensure(); }
     else d.setBackgroundColor(0x11000000);
@@ -499,7 +500,12 @@ public class MainActivity extends Activity {
     d.addView(g1, new LinearLayout.LayoutParams(-1, -2));
     d.addView(g2, new LinearLayout.LayoutParams(-1, 0));
     new IconDock(this, r, d, g1, g2, dc);
-    p.addView(d, new LinearLayout.LayoutParams(-1, -2));
+    d.setId(View.generateViewId());
+    RelativeLayout.LayoutParams dockBounds = new RelativeLayout.LayoutParams(-1, -2);
+    dockBounds.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+    p.addView(d, dockBounds);
+    viewport.addRule(RelativeLayout.ABOVE, d.getId());
+    p.addView(r.favGrid.rv, viewport);
     return p;
   }
 
