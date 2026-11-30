@@ -54,25 +54,39 @@ jobs:
       - name: Download and verify the tested artifact
         run: |
           set -eu
+          stage=init
+          trap 'code=$?; echo "::error::Publisher stage=$stage line=$LINENO exit=$code"' ERR
           mkdir -p work/x && cd work
+          stage=meta
+          gh api "repos/$REPO/actions/artifacts/$ARTIFACT_ID" --jq '"::notice::meta id=\(.id) name=\(.name) size=\(.size_in_bytes) expired=\(.expired) digest=\(.digest)"' || true
+          stage=download
           gh api "repos/$REPO/actions/artifacts/$ARTIFACT_ID/zip" > a.zip
+          ls -l a.zip; echo "::notice::zip actual sha256=$(sha256sum a.zip | cut -d" " -f1) expected=$ZIP_SHA256 bytes=$(wc -c < a.zip)"; stage=zipsha
           echo "$ZIP_SHA256  a.zip" | sha256sum -c -
+          stage=entries
           [ "$(unzip -Z1 a.zip | wc -l)" = "1" ]
           name=$(unzip -Z1 a.zip)
+          echo "::notice::entry=$name count=$(unzip -Z1 a.zip | wc -l)"
           case "$name" in */*|..*|"") echo "unsafe entry name"; exit 1;; esac
           case "$name" in *.apk) ;; *) echo "not an apk"; exit 1;; esac
+          stage=extract
           unzip -q a.zip -d x
           cp "x/$name" "KitsunebiHome-$TAG.apk"
+          stage=tools
           bt=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          echo "::notice::ANDROID_HOME=$ANDROID_HOME bt=$bt"
+          stage=apksigner
           "$bt/apksigner" verify --print-certs "KitsunebiHome-$TAG.apk" > certs.txt
-          cat certs.txt
+          echo "::notice::$(grep -c Signer certs.txt) signer lines; $(grep -F "SHA-256" certs.txt)"
+          stage=certcheck
           # BEGIN cert-check
           [ "$(grep -c '^Signer #[0-9][0-9]* certificate SHA-256 digest:' certs.txt)" = "1" ]
           grep -Fx "Signer #1 certificate SHA-256 digest: $CERT_SHA256" certs.txt
           # END cert-check
+          stage=badging
           "$bt/aapt2" dump badging "KitsunebiHome-$TAG.apk" > badge-full.txt
           sed -n 1p badge-full.txt > badge.txt
-          cat badge.txt
+          echo "::notice::$(cut -c1-160 badge.txt)"
           grep -q "^package: name='$PKG' versionCode='$VERSION_CODE' versionName='$VERSION_NAME' " badge.txt
       - name: Create stable release with the single APK
         run: |
