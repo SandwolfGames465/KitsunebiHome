@@ -12,14 +12,15 @@ import java.text.SimpleDateFormat;
 import java.util.*;
 
 /** Top-mounted cable-box OSD, deliberately independent of the video surface. */
-final class PlayerBanner {
+class PlayerBanner {
   final LinearLayout view;
-  final TextView number, name, programme, range, next, clock, status, details, format, floatingFormat;
+  final TextView number, name, programme, range, next, clock, status, details;
+  final LinearLayout format, floatingFormat;
   final ImageView logo;
   final ProgressBar progress;
   final Activity activity;
   final boolean wide;
-  String logoUrl = "", lastVideo = "[...]", lastAudio = "";
+  String logoUrl = "", lastVideo = "", lastAudio = "";
   boolean live;
   static final String SAT_LABEL = "SAT over IP";
   /** Pure policy: the SAT over IP mark shows on Live TV only. */
@@ -69,69 +70,78 @@ final class PlayerBanner {
     FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.RIGHT);
     fp.topMargin = dp(15); fp.rightMargin = dp(wide ? 22 : 10);
     floatingFormat.setVisibility(View.GONE); root.addView(floatingFormat, fp);
-    setFormat("[...]", "");
+    setFormat("", "");
   }
-  TextView formatText() {
-    TextView t = text(wide ? 14 : 12, true); t.setGravity(Gravity.RIGHT);
-    t.setMaxLines(2); t.setFocusable(false); t.setClickable(false);
+  static final int BADGE_DP = 20;
+  /** Vertical right-aligned chip: SAT over IP, video tier, audio flag, each BADGE_DP tall. */
+  LinearLayout formatText() {
+    LinearLayout c = new LinearLayout(activity); c.setOrientation(LinearLayout.VERTICAL);
+    c.setGravity(Gravity.RIGHT); c.setFocusable(false); c.setClickable(false);
     GradientDrawable chip = new GradientDrawable(); chip.setColor(0xb5000000); chip.setCornerRadius(dp(3));
-    t.setBackground(chip); t.setPadding(dp(5), dp(2), dp(5), dp(2));
-    return t;
+    c.setBackground(chip); c.setPadding(dp(5), dp(3), dp(5), dp(3));
+    return c;
+  }
+  /** Pure policy: ordered visible badge kinds. Unknown values are omitted entirely. */
+  static String[] badgeKinds(boolean sat, int videoRes, int audioRes) {
+    ArrayList<String> k = new ArrayList<>();
+    if (sat) k.add("sat"); if (videoRes != 0) k.add("video"); if (audioRes != 0) k.add("audio");
+    return k.toArray(new String[0]);
+  }
+  static int videoResource(String video) {
+    switch (video == null ? "" : video) {
+      case "[SD]": return R.drawable.video_flag_sd;
+      case "[HQ]": return R.drawable.video_flag_hq;
+      case "[HDTV]": return R.drawable.video_flag_hdtv;
+      default: return 0;
+    }
+  }
+  static int audioResource(String audio) {
+    String a = audio == null ? "" : audio; int sp = a.indexOf(' ');
+    switch (sp < 0 ? a : a.substring(0, sp)) {
+      case "AC3": return R.drawable.audio_flag_ac3;
+      case "DD+": return R.drawable.audio_flag_eac3;
+      case "DTS": return R.drawable.audio_flag_dts;
+      case "AAC": return R.drawable.audio_flag_aac;
+      case "MP2": return R.drawable.audio_flag_mp2;
+      case "MP3": return R.drawable.audio_flag_mp3;
+      case "Opus": return R.drawable.audio_flag_opus;
+      default: return 0;
+    }
   }
   void setFormat(String video, String audio) {
-    lastVideo = video; lastAudio = audio;
-    setFormat(format, video, audio);
-    setFormat(floatingFormat, video, audio);
+    lastVideo = video == null ? "" : video; lastAudio = audio == null ? "" : audio;
+    setFormat(format, lastVideo, lastAudio);
+    setFormat(floatingFormat, lastVideo, lastAudio);
   }
-  void setFormat(TextView chip, String video, String audio) {
-    String formats = audio.isEmpty() ? video : video + "\n" + audio;
+  void setFormat(LinearLayout chip, String video, String audio) {
     boolean sat = showSat(live);
-    String prefix = "";
-    int base = 0;
-    String plain = formats;
-    String satText = sat ? SAT_LABEL + "  " : "";
-    plain = satText + formats;
-    base = satText.length();
-    int space = audio.indexOf(' ');
-    String codec = space < 0 ? audio : audio.substring(0, space);
-    int resource;
-    switch (codec) {
-      case "AC3": resource = R.drawable.audio_flag_ac3; break;
-      case "DD+": resource = R.drawable.audio_flag_eac3; break;
-      case "DTS": resource = R.drawable.audio_flag_dts; break;
-      case "AAC": resource = R.drawable.audio_flag_aac; break;
-      case "MP2": resource = R.drawable.audio_flag_mp2; break;
-      case "MP3": resource = R.drawable.audio_flag_mp3; break;
-      case "Opus": resource = R.drawable.audio_flag_opus; break;
-      default: resource = 0;
-    }
-    chip.setContentDescription(plain);
-    android.text.SpannableString label = new android.text.SpannableString(plain);
-    int videoResource = 0;
-    switch (video) {
-      case "[SD]": videoResource = R.drawable.video_flag_sd; break;
-      case "[HQ]": videoResource = R.drawable.video_flag_hq; break;
-      case "[HDTV]": videoResource = R.drawable.video_flag_hdtv; break;
-    }
+    int vr = videoResource(video), ar = audioResource(audio);
+    chip.removeAllViews();
+    StringBuilder desc = new StringBuilder();
     if (sat) {
-      label.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), 0, 3, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-      label.setSpan(new android.text.style.RelativeSizeSpan(0.75f), 4, SAT_LABEL.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      TextView t = new TextView(activity); t.setText(SAT_LABEL); t.setTextColor(Color.WHITE);
+      t.setTextSize(wide ? 12 : 11); t.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+      t.setSingleLine(); t.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+      chip.addView(t, row(-2)); desc.append(SAT_LABEL);
     }
-    applyFlag(label, videoResource, base, base + video.length(), dp(wide ? 18 : 16), dp(58));
-    applyFlag(label, resource, base + video.length() + 1, base + video.length() + 1 + codec.length(),
-        dp(wide ? 14 : 12), dp(49));
-    chip.setText(label);
+    if (vr != 0 && addFlag(chip, vr, !sat)) desc.append(desc.length() > 0 ? ", " : "").append(video);
+    if (ar != 0 && addFlag(chip, ar, chip.getChildCount() == 0)) desc.append(desc.length() > 0 ? ", " : "").append(audio);
+    chip.setContentDescription(desc.toString());
+    chip.setVisibility(chip.getChildCount() == 0 ? View.GONE : View.VISIBLE);
   }
-  void applyFlag(android.text.SpannableString label, int resource, int start, int end, int height, int maxWidth) {
-    if (resource == 0) return;
-    android.graphics.drawable.Drawable flag = activity.getDrawable(resource);
-    if (flag == null || flag.getIntrinsicHeight() <= 0 || flag.getIntrinsicWidth() <= 0) return;
-    flag = flag.mutate();
-    flag.setTint(Color.WHITE);
-    int width = Math.min(maxWidth, Math.round((float) height * flag.getIntrinsicWidth() / flag.getIntrinsicHeight()));
-    height = Math.max(1, Math.round((float) width * flag.getIntrinsicHeight() / flag.getIntrinsicWidth()));
-    flag.setBounds(0, 0, width, height);
-    label.setSpan(new android.text.style.ImageSpan(flag), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+  LinearLayout.LayoutParams row(int w) {
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, dp(BADGE_DP)); lp.gravity = Gravity.RIGHT; return lp;
+  }
+  android.graphics.drawable.Drawable loadFlag(int resource) { return activity.getDrawable(resource); }
+  boolean addFlag(LinearLayout chip, int resource, boolean first) {
+    android.graphics.drawable.Drawable d = loadFlag(resource);
+    if (d == null || d.getIntrinsicHeight() <= 0 || d.getIntrinsicWidth() <= 0) return false;
+    d = d.mutate(); d.setTint(Color.WHITE);
+    ImageView v = new ImageView(activity); v.setImageDrawable(d); v.setAdjustViewBounds(true);
+    v.setScaleType(ImageView.ScaleType.FIT_END);
+    int w = Math.round((float) dp(BADGE_DP) * d.getIntrinsicWidth() / d.getIntrinsicHeight());
+    LinearLayout.LayoutParams lp = row(w); if (chip.getChildCount() > 0) lp.topMargin = dp(2);
+    chip.addView(v, lp); return true;
   }
   void removeFrom(FrameLayout root) {
     root.removeView(view); root.removeView(floatingFormat);

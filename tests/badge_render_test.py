@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Real Robolectric (API 28) render of PlayerBanner badge stacks; writes PNG of layout."""
+import zipfile, os, shutil, subprocess, tempfile
+from pathlib import Path
+repo=Path(__file__).resolve().parents[1]
+fixture=repo/'tests/fixtures/real_home_recycler'
+mvn=os.environ.get('MAVEN',shutil.which('mvn') or '/home/kit/.cache/apache-maven-3.9.9/bin/mvn')
+out=repo/'out/badge-render'; out.mkdir(parents=True,exist_ok=True)
+test=r'''
+package com.android.cts.kitsunebihome;
+import android.app.Activity; import android.view.*; import android.widget.*; import org.junit.*; import static org.junit.Assert.*;
+import org.junit.runner.RunWith; import org.robolectric.*; import org.robolectric.annotation.*;
+@RunWith(RobolectricTestRunner.class) @Config(sdk=28,manifest=Config.NONE) @LooperMode(LooperMode.Mode.PAUSED)
+public class BadgeRenderTest {
+ static class TB extends PlayerBanner{ TB(Activity a,FrameLayout r){super(a,r);} @Override android.graphics.drawable.Drawable loadFlag(int id){ int w=(id&1)==0?90:36; android.graphics.Bitmap bm=android.graphics.Bitmap.createBitmap(w,30,android.graphics.Bitmap.Config.ARGB_8888); bm.eraseColor(0xffffffff); return new android.graphics.drawable.BitmapDrawable(activity.getResources(),bm);} }
+ PlayerBanner b; Activity a;
+ void setup(){a=Robolectric.buildActivity(Activity.class).setup().get();FrameLayout r=new FrameLayout(a);a.setContentView(r);b=new TB(a,r);}
+ void layout(){for(LinearLayout c:new LinearLayout[]{b.format,b.floatingFormat}){c.measure(View.MeasureSpec.UNSPECIFIED,View.MeasureSpec.UNSPECIFIED);c.layout(0,0,c.getMeasuredWidth(),c.getMeasuredHeight());}}
+ void same(LinearLayout c,int n){assertEquals(n,c.getChildCount());int h=Math.round(20*a.getResources().getDisplayMetrics().density);for(int i=0;i<n;i++){View v=c.getChildAt(i);assertEquals(h,v.getLayoutParams().height);assertEquals(h,v.getMeasuredHeight());}}
+ @Test public void stack(){setup();b.setLive(true);b.setFormat("[HDTV]","AAC Stereo");layout();
+  for(LinearLayout c:new LinearLayout[]{b.format,b.floatingFormat}){same(c,3);assertTrue(c.getChildAt(0) instanceof TextView);assertTrue(c.getChildAt(1) instanceof ImageView);assertTrue(c.getChildAt(2) instanceof ImageView);assertEquals(View.VISIBLE,c.getVisibility());}
+  android.graphics.Bitmap bm=android.graphics.Bitmap.createBitmap(b.format.getWidth(),b.format.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);bm.eraseColor(0xff202020);b.format.draw(new android.graphics.Canvas(bm));
+  try(java.io.FileOutputStream o=new java.io.FileOutputStream(System.getProperty("badge.out")+"/badges-live.png")){bm.compress(android.graphics.Bitmap.CompressFormat.PNG,100,o);}catch(Exception e){throw new RuntimeException(e);}}
+ @Test public void unknownGone(){setup();b.setLive(true);b.setFormat("","");layout();same(b.format,1);b.setFormat("","MP3 Stereo");layout();same(b.format,2);b.setFormat("[SD]","mystery");layout();same(b.format,2);
+  b.setLive(false);b.setFormat("","");layout();assertEquals(0,b.format.getChildCount());assertEquals(View.GONE,b.format.getVisibility());assertEquals(View.GONE,b.floatingFormat.getVisibility());
+  b.setFormat("[HQ]","");layout();same(b.format,1);assertFalse(b.format.getChildAt(0) instanceof TextView);}
+}
+'''
+with tempfile.TemporaryDirectory(prefix='badge-render-') as tmp:
+    work=Path(tmp); dst=work/'src/test/java'; pkg=dst/'com/android/cts/kitsunebihome'; pkg.mkdir(parents=True)
+    for f in (repo/'src/com/android/cts/kitsunebihome').glob('*.java'): shutil.copy(f,pkg)
+    for f in (repo/'out/gen').rglob('R.java'):
+        q=dst/f.relative_to(repo/'out/gen');q.parent.mkdir(parents=True,exist_ok=True);shutil.copy(f,q)
+    (pkg/'BadgeRenderTest.java').write_text(test)
+    jars=list((repo/'libs/androidx').glob('x/*/classes.jar'))+list((repo/'libs/androidx/jar').glob('*.jar'))+[repo/'libs/classes.jar']
+    n0=len(jars)
+    dep=lambda i,p:'<dependency><groupId>local</groupId><artifactId>jar%d</artifactId><version>1</version><scope>system</scope><systemPath>%s</systemPath></dependency>'%(i,p)
+    pom=(fixture/'pom.xml').read_text().replace('</dependencies>',''.join(dep(i,p) for i,p in enumerate(jars))+'</dependencies>').replace('<version>3.2.5</version>','<version>3.2.5</version><configuration><argLine>-Dbadge.out=%s</argLine></configuration>'%out)
+    for aar in (Path.home()/'.m2/repository/androidx/test').rglob('*.aar'):
+        with zipfile.ZipFile(aar) as z:
+            if 'classes.jar' in z.namelist():
+                q=work/('aar%d.jar'%len(jars));q.write_bytes(z.read('classes.jar'));jars.append(q)
+    pom=pom.replace('</dependencies>',''.join(dep(i,q) for i,q in enumerate(jars) if i>=n0)+'</dependencies>',1)
+    (work/'pom.xml').write_text(pom)
+    subprocess.check_call([mvn,'-o','-q','test'],cwd=work)
+print('badge render checks pass; PNG',out/'badges-live.png')

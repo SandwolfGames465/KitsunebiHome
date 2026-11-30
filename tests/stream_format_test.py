@@ -13,7 +13,7 @@ public final class StreamFormatTest {
   static void ok(boolean v) { checks++; if (!v) throw new AssertionError("check " + checks); }
   public static void main(String[] args) {
     StreamFormat f = new StreamFormat();
-    ok(f.video().equals("[...]"));
+    ok(f.video().isEmpty());
     ok(!f.resolution(0,0));
     ok(!f.resolution(640,480)); // Initial tune is not a mid-play change.
     ok(f.video().equals("[SD]"));
