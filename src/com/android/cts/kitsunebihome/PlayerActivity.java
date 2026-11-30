@@ -25,7 +25,8 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   FrameLayout root; SurfaceView video; PlayerBanner banner;
   LiveClock cornerClock;
   String[] uris, titles, subs, numbers; LiveData.Channel[] channels;
-  int index, previous = -1, initialOrientation; volatile int generation; int metaLogs;
+  int index, previous = -1, initialOrientation; volatile int generation;
+  final FormatLogGate formatLogs = new FormatLogGate();
   boolean live, active, destroyed, ready, pendingTune = true, software, userPaused, fixedTV, retrying, error;
   int videoWidth, videoHeight; double videoRatio;
   LiveBufferPolicy liveBuffer;
@@ -467,7 +468,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       liveBuffer = new LiveBufferPolicy(LivePlaybackSettings.cache(this), known == null ? 0 : known.targetMs);
     }
     lastFailure = ""; playlistWarning = ""; diagnosticText = "";
-    videoWidth = videoHeight = 0; videoRatio = 0; pendingTune = true; metaLogs = 0;
+    videoWidth = videoHeight = 0; videoRatio = 0; pendingTune = true; formatLogs.reset();
     setStatus("Tuning...", false); showInfo();
     if (ready) startMedia(); else attachOutput();
   }
@@ -553,11 +554,11 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
 
   /** Debug only. getCurrentVideoTrack returns the first video track of a cached snapshot, never the selected one, so it never feeds the badge. */
   void inspectVideoTrack() {
-    if (!DebugOverlay.enabled(this) || metaLogs >= 12 || !active || mp == null || destroyed || mp.isReleased()) return;
+    if (!DebugOverlay.enabled(this) || !active || mp == null || destroyed || mp.isReleased()) return;
     try {
       IMedia.VideoTrack track = mp.getCurrentVideoTrack();
-      metaLogs++;
-      Log.d(TAG, "meta video: selected=" + mp.getVideoTrack() + " first=" + (track == null ? "none" : track.width + "x" + track.height + " fourcc=" + track.fourcc) + " layout=" + videoWidth + "x" + videoHeight);
+      String sample = "selected=" + mp.getVideoTrack() + " cached-first=" + (track == null ? "none" : track.width + "x" + track.height + " fourcc=" + track.fourcc) + " decoded-layout=" + videoWidth + "x" + videoHeight;
+      if (formatLogs.allow(FormatLogGate.VIDEO, sample, SystemClock.elapsedRealtime())) Log.d(TAG, "meta video: " + sample);
     } catch (RuntimeException unavailable) { Log.w(TAG, "Video metadata unavailable"); }
   }
   @Override public void onNewVideoLayout(IVLCVout out, final int width, final int height, final int visibleWidth, final int visibleHeight, final int sarNum, final int sarDen) {
@@ -576,7 +577,10 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       return;
     }
     int[] size = FormatMetadata.layoutSize(width, height, visibleWidth, visibleHeight);
-    if (DebugOverlay.enabled(this) && metaLogs < 12) { metaLogs++; Log.d(TAG, "meta layout: " + width + "x" + height + " visible " + size[0] + "x" + size[1] + " sar " + sarNum + ":" + sarDen); }
+    if (DebugOverlay.enabled(this)) {
+      String sample = width + "x" + height + " visible " + size[0] + "x" + size[1] + " sar " + sarNum + ":" + sarDen;
+      if (formatLogs.allow(FormatLogGate.LAYOUT, sample, SystemClock.elapsedRealtime())) Log.d(TAG, "meta layout: " + sample);
+    }
     recordResolution(size[0], size[1]);
     inspectAudioTrack();
     boolean rotated = false;
@@ -622,12 +626,21 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       }
     } catch (RuntimeException e) { Log.w(TAG, "Audio format metadata unavailable"); }
     finally { if (media != null) media.release(); }
-    if (DebugOverlay.enabled(this) && metaLogs < 12) {
-      IMedia.AudioTrack selectedTrack = FormatMetadata.selectedAudio(tracks, selected);
-      metaLogs++;
-      Log.d(TAG, "meta audio: selected=" + selected + " tracks=" + (tracks == null ? "unavailable" : String.valueOf(tracks.length))
-          + " match=" + (selectedTrack == null ? "none" : "id=" + selectedTrack.id + " fourcc=" + Integer.toHexString(selectedTrack.fourcc)
-          + " codec=" + selectedTrack.codec + " channels=" + selectedTrack.channels));
+    if (DebugOverlay.enabled(this)) {
+      StringBuilder sample = new StringBuilder("selected=").append(selected).append(" fresh-tracks=");
+      if (tracks == null) sample.append("unavailable");
+      else {
+        sample.append(tracks.length);
+        int logged = 0;
+        for (IMedia.Track track : tracks) if (track instanceof IMedia.AudioTrack && logged++ < 16) {
+          IMedia.AudioTrack audio = (IMedia.AudioTrack) track;
+          sample.append(" {id=").append(audio.id).append(" fourcc=").append(Integer.toHexString(audio.fourcc))
+              .append(" channels=").append(audio.channels).append(" rate=").append(audio.rate).append('}');
+        }
+      }
+      // Numeric metadata only. Never include names, stream URLs or private HTTP headers.
+      String text = sample.toString();
+      if (formatLogs.allow(FormatLogGate.AUDIO, text, SystemClock.elapsedRealtime())) Log.d(TAG, "meta audio: " + text);
     }
     boolean changed = FormatMetadata.applyAudio(streamFormat, tracks, selected);
     updateFormatBadge();
