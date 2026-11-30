@@ -1108,7 +1108,7 @@ public class MainActivity extends Activity {
   void updateHint() {
     if (hint == null) return;
     String text = LastInput.hints(this);
-    if (text.isEmpty()) { hint.setVisibility(View.GONE); return; }
+    if (text.isEmpty()) { hint.setVisibility(View.GONE); immersiveHint(false); return; }
     // Reuse the label. No duplicate sets, focus rebuild or transition animation.
     TextView t;
     if (hint.getChildCount() == 1 && hint.getChildAt(0) instanceof TextView) t = (TextView) hint.getChildAt(0);
@@ -1118,7 +1118,11 @@ public class MainActivity extends Activity {
     }
     if (!text.contentEquals(t.getText())) t.setText(text);
     hint.setVisibility(View.VISIBLE);
+    immersiveHint(true);
   }
+  ImmersiveBars immersive;
+  void immersiveHint(boolean shown) { if (immersive == null) immersive = new ImmersiveBars(this); immersive.set(shown); }
+  @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f && immersive != null) immersive.reapply(); }
   @Override public boolean dispatchKeyEvent(KeyEvent e) {
     LastInput.note(this, e);
     if (RemoteActions.dispatch(this,e)) return true;
@@ -1151,7 +1155,7 @@ public class MainActivity extends Activity {
   @Override protected void onDestroy() {
     if (statusIp != null) statusIp.stop();
     if (pager != null) pager.abort(); if (page != null) page.destroy(this); unregisterRemoved(); super.onDestroy(); }
-  @Override protected void onResume() { super.onResume(); SecureSettingsAccess.ensure(this); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
+  @Override protected void onResume() { super.onResume(); if (immersive != null) immersive.reapply(); SecureSettingsAccess.ensure(this); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
   @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {
     LastInput.note(this, e); return super.dispatchGenericMotionEvent(e);
   }

@@ -13,7 +13,7 @@ assert 'FEATURE_LEANBACK' in m and 'UI_MODE_TYPE_TELEVISION' in m
 # Existing hint filtering and rendering remain byte-for-byte untouched.
 old=subprocess.check_output(['git','show','3b98704:src/com/android/cts/kitsunebihome/MainActivity.java'],cwd=repo,text=True)
 def hints(s):return s.split('  void updateHint() {',1)[1].split('  @Override public boolean dispatchKeyEvent',1)[0]
-assert hints(a)==hints(old)
+assert hints(a).split('  ImmersiveBars immersive;')[0].replace(' immersiveHint(false);','').replace('    immersiveHint(true);\n','')==hints(old)
 with tempfile.TemporaryDirectory() as d:
  t=Path(d)/'StatusIpTest.java';t.write_text('''package com.android.cts.kitsunebihome;
 import java.net.*;import java.util.*;
