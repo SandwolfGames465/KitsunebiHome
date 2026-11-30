@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Robolectric API28 proof of PlayerSurfaces wiring order with a fake IVLCVout."""
+"""Real SurfaceView wiring test for PlayerSurfaces (Robolectric API28, fake IVLCVout). Copies only the helper."""
 import zipfile, os, shutil, subprocess, tempfile
 from pathlib import Path
 repo=Path(__file__).resolve().parents[1]
@@ -25,7 +25,7 @@ public class PlayerSurfacesTest {
   Activity a=Robolectric.buildActivity(Activity.class).setup().get(); FrameLayout root=new FrameLayout(a); View cover=new View(a); root.addView(cover);
   PlayerSurfaces s=new PlayerSurfaces(a); s.addTo(root);
   assertSame(s.video,root.getChildAt(0)); assertSame(s.subtitles,root.getChildAt(1)); assertSame(cover,root.getChildAt(2));
-  assertFalse(s.subtitles.isFocusable()); assertFalse(s.subtitles.isClickable());
+  for(SurfaceView v:new SurfaceView[]{s.video,s.subtitles}){assertFalse(v.isFocusable());assertFalse(v.isClickable());assertFalse(v.isFocusableInTouchMode());assertEquals(View.VISIBLE,v.getVisibility());}
   assertEquals(-1,((Integer)field(s.subtitles,"mSubLayer")).intValue()); assertTrue(((Integer)field(s.video,"mSubLayer"))<-1);
   assertEquals(android.graphics.PixelFormat.TRANSLUCENT,fmt(s.subtitles));
   IVLCVout out=fake(); IVLCVout.OnNewVideoLayoutListener l=new IVLCVout.OnNewVideoLayoutListener(){public void onNewVideoLayout(IVLCVout v,int w,int h,int vw,int vh,int sn,int sd){}};
@@ -40,9 +40,7 @@ public class PlayerSurfacesTest {
 '''
 with tempfile.TemporaryDirectory(prefix='badge-render-') as tmp:
     work=Path(tmp); dst=work/'src/test/java'; pkg=dst/'com/android/cts/kitsunebihome'; pkg.mkdir(parents=True)
-    for f in (repo/'src/com/android/cts/kitsunebihome').glob('*.java'): shutil.copy(f,pkg)
-    for f in (repo/'out/gen').rglob('R.java'):
-        q=dst/f.relative_to(repo/'out/gen');q.parent.mkdir(parents=True,exist_ok=True);shutil.copy(f,q)
+    shutil.copy(repo/'src/com/android/cts/kitsunebihome/PlayerSurfaces.java',pkg)
     (pkg/'PlayerSurfacesTest.java').write_text(test)
     jars=list((repo/'libs/androidx').glob('x/*/classes.jar'))+list((repo/'libs/androidx/jar').glob('*.jar'))+[repo/'libs/classes.jar']
     n0=len(jars)

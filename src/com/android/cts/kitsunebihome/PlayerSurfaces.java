@@ -7,7 +7,7 @@ import android.view.SurfaceView;
 import android.widget.FrameLayout;
 import org.videolan.libvlc.interfaces.IVLCVout;
 
-/** The video surface plus the transparent subtitles surface libVLC needs for GLES blending (same wiring as VLC's VideoHelper). */
+/** The video surface plus a transparent subtitles surface, wired like VLC's VideoHelper. It allows android-display output and decoded layout callbacks; the GLES fallback remains possible. */
 final class PlayerSurfaces {
   final SurfaceView video;
   final SurfaceView subtitles;
@@ -17,8 +17,7 @@ final class PlayerSurfaces {
     subtitles = new SurfaceView(c);
     subtitles.setZOrderMediaOverlay(true);
     subtitles.getHolder().setFormat(PixelFormat.TRANSLUCENT);
-    subtitles.setFocusable(false);
-    subtitles.setClickable(false);
+    for (SurfaceView v : new SurfaceView[] {video, subtitles}) { v.setFocusable(false); v.setClickable(false); v.setFocusableInTouchMode(false); }
   }
 
   /** Adds video, then subtitles above it, at the bottom of root so cover and OSD views stay on top. */
