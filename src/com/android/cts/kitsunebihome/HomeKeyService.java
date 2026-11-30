@@ -80,7 +80,7 @@ public class HomeKeyService extends AccessibilityService {
 
   @Override protected boolean onKeyEvent(KeyEvent e) {
     LastInput.note(this, e);
-    if (mouse && suspended(true)) suspendMouse();
+    if (suspended(true)) suspendMouse();
     if (learnedTail.consume(e)) return true;
     // Blank Screen: any key only restores the picture; it never also runs its mapped action.
     if (e.getAction() == KeyEvent.ACTION_DOWN && RemoteControl.blankActive(this)) {
@@ -256,7 +256,7 @@ public class HomeKeyService extends AccessibilityService {
 
   /** One gesture in flight at a time (taps and edge scrolls share it). Every outcome restores state; repeated failure turns mouse mode off. */
   boolean fly(GestureDescription g) {
-    if (busy || !mouse) return false;
+    if (busy || !mouse || SystemClock.uptimeMillis() < backoffUntil) return false;
     final int gen = ++flightGen; busy = true;
     flightTimeout = new Runnable() { public void run() { if (gen == flightGen) endFlight(false, true); } };
     h.postDelayed(flightTimeout, 1500);

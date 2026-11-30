@@ -183,4 +183,40 @@ public class MouseModeRobolectricTest {
     toggle(); assertFalse(s.mouse); float x=s.cx; idle(500); assertEquals(x,s.cx,0.001f);
     rel(KeyEvent.KEYCODE_DPAD_LEFT,0,d); toggle(); assertTrue(s.mouse); assertEquals(s.sw/2f,s.cx,1f);
   }
+  @Test public void offToggleHeldBeforeOsdNeverEntersOnRelease(){
+    org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true);
+    long d=t0; assertTrue(press(288,0,d,0)); assertFalse(s.mouse);
+    assertTrue(GlobalOsd.open(app)); assertTrue(rel(288,0,d));
+    assertFalse(s.mouse); assertTrue(s.owned.isEmpty()); GlobalOsd.dismiss();
+    toggle(); assertTrue(s.mouse);
+  }
+  @Test public void offToggleHeldBeforeLearningOrBlankNeverEnters(){
+    long d=t0; press(288,0,d,0);
+    RemoteLearning.begin(new RemoteLearning.Listener(){ public void captured(KeyEvent e){} });
+    assertTrue(rel(288,0,d)); assertFalse(s.mouse); RemoteLearning.cancel();
+    assertTrue(rel(288,0,d)); assertFalse(s.mouse); assertTrue(s.owned.isEmpty());
+    d=t0+=100; press(288,0,d,0);
+    RemoteControl.Proc saved=RemoteControl.proc;
+    RemoteControl.proc=new RemoteControl.Proc(){
+      public int myPid(){return 42;} public int myUid(){return 100;}
+      public int uid(int pid){return 100;} public String cmdline(int pid){return app.getPackageName()+":player";}
+    };
+    try {
+    try { java.nio.file.Files.write(new java.io.File(app.getFilesDir(),RemoteControl.MARKER).toPath(),"42 1".getBytes("UTF-8")); } catch(Exception e){throw new RuntimeException(e);}
+    RemoteControl.setBlank(app,true);
+    assertTrue(RemoteControl.blankActive(app)); assertTrue(rel(288,0,d)); assertFalse(s.mouse);
+    RemoteControl.setBlank(app,false);
+    } finally { RemoteControl.proc=saved; }
+    d=t0+=100; press(288,0,d,0); s.onInterrupt(); assertTrue(rel(288,0,d)); assertFalse(s.mouse);
+  }
+  @Test public void rapidOkRespectsSharedRejectBackoffThenRecovers(){
+    toggle(); mode=1; long d=t0+=100; press(23,0,d,0); rel(23,0,d);
+    assertEquals(1,gestures()); assertEquals(1,s.fails);
+    mode=0;
+    for(int i=0;i<4;i++){ d=t0+=100; press(23,0,d,0); rel(23,0,d); idle(100); }
+    assertEquals("no retry in backoff",1,gestures()); assertEquals(1,s.fails);
+    idle(101); d=t0+=100; press(23,0,d,0); rel(23,0,d);
+    assertEquals(2,gestures()); assertEquals(0,s.fails); assertTrue(s.mouse);
+  }
+
 }
