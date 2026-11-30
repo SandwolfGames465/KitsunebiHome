@@ -111,6 +111,7 @@ class Harness{
   P.mp.digRet=false; P.forcePcm(); chk(!P.pcmNote.isEmpty(),"unconfirmed noted");
   P.mp.digThrow=true; P.forcePcm(); chk(P.pcmNote.contains("could not"),"exception noted, no crash");
   String src=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("src/com/android/cts/kitsunebihome/PlayerActivity.java")));
+  chk(src.contains("if (live) { inspectVideoTrack(); inspectAudioTrack(); bufferTick(); break; }"),"live Playing event routes through actual movement confirmation, not premature status clear");
   chk(!src.contains("holdPause")&&!src.contains("holdPaused"),"no startup pause code");
   chk(src.contains("if (isError) { holdActive = false; restoreVolume(); showCover(false); }"),"error restores volume before cover");
   chk(!src.contains("if (stats.displayedPictures > 0) hasDisplayedFrame = true;"),"diagnostics no longer sets frame flag");

@@ -530,8 +530,8 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
         if (percent >= 100 && mp.isPlaying() && !holdActive) setStatus("Playing" + (software ? " (software decoder)" : ""), false);
         break;
       case MediaPlayer.Event.Playing:
-        if (holdActive) { playingSeen = true; inspectVideoTrack(); inspectAudioTrack(); break; }
         playingSeen = true;
+        if (live) { inspectVideoTrack(); inspectAudioTrack(); bufferTick(); break; }
         setStatus("Playing" + (software ? " (software decoder)" : ""), false); if (!(live && countdownStarted)) showInfo();
         h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck); h.postDelayed(frameCheck, 12000);
         inspectVideoTrack(); inspectAudioTrack(); break;
