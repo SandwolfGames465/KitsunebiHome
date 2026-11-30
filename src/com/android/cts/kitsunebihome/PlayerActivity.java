@@ -26,15 +26,22 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   boolean live, active, destroyed, ready, pendingTune = true, software, userPaused, fixedTV, retrying, error;
   int videoWidth, videoHeight; double videoRatio;
   LiveBufferPolicy liveBuffer;
+  StreamFormat streamFormat = new StreamFormat();
   String digits = "", playbackStatus = "Tuning...", playlistWarning = "", lastFailure = "", diagnosticText = "";
   boolean diagnosticExpanded, hasDisplayedFrame;
   long backAt;
+  long formatPopupUntil;
+  final Runnable hideFormat = new Runnable() { public void run() {
+    if (banner != null) banner.floatingFormat.setVisibility(View.GONE);
+    formatPopupUntil = 0;
+  }};
   final Runnable hide = new Runnable() { public void run() {
     if (banner == null || error) return;
     if (active && ((live && !hasDisplayedFrame) || playbackStatus.startsWith("Tuning") || playbackStatus.startsWith("Buffering") || playbackStatus.startsWith("Retrying"))) {
       h.postDelayed(this, 1000); return;
     }
     banner.view.setVisibility(View.GONE);
+    syncFormatPopup();
   }};
   final Runnable commitDigits = new Runnable() { public void run() {
     String entered = digits; digits = "";
@@ -44,7 +51,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   final Runnable leave = new Runnable() { public void run() { backAt = 0; finish(); }};
   final Runnable tick = new Runnable() { public void run() {
     if (!active || destroyed) return;
-    if (banner.view.getVisibility() == View.VISIBLE) updateBanner();
+    if (banner.view.getVisibility() == View.VISIBLE) updateBanner(); else updateFormatBadge();
     h.postDelayed(this, 1000);
   }};
   final Runnable watchdog = new Runnable() { public void run() {
@@ -153,6 +160,8 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   void startMedia() {
     if (!ready || !active || mp == null || destroyed) { pendingTune = true; return; }
     final int token = ++generation; retrying = true;
+    streamFormat = new StreamFormat(); h.removeCallbacks(hideFormat); hideFormat.run();
+    if (banner != null) banner.setFormat(streamFormat.video(), "Audio ...");
     if (live) liveBuffer.restarting();
     h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck);
     try {
@@ -276,18 +285,55 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (mp == null || destroyed) return;
     IMedia.VideoTrack track = mp.getCurrentVideoTrack();
     if (track != null && track.width > 0 && track.height > 0) {
-      videoWidth = track.width; videoHeight = track.height;
+      recordResolution(track.width, track.height);
       setAspect(track.width, track.height, track.sarNum, track.sarDen, track.orientation >= IMedia.VideoTrack.Orientation.LeftTop);
     }
   }
   @Override public void onNewVideoLayout(IVLCVout out, int width, int height, int visibleWidth, int visibleHeight, int sarNum, int sarDen) {
     if (!active || destroyed || width <= 0 || height <= 0) return;
-    videoWidth = width; videoHeight = height;
-    // Prefer the selected track, which also describes rotation. Do not request
-    // two conflicting orientations from the same layout event.
+    // Layout dimensions are authoritative here; track metadata can lag an HLS switch.
+    int w = visibleWidth > 0 ? visibleWidth : width, hh = visibleHeight > 0 ? visibleHeight : height;
+    recordResolution(w, hh);
     IMedia.VideoTrack track = mp == null ? null : mp.getCurrentVideoTrack();
-    if (track != null && track.width > 0 && track.height > 0) inspectVideoTrack();
-    else setAspect(visibleWidth > 0 ? visibleWidth : width, visibleHeight > 0 ? visibleHeight : height, sarNum, sarDen, false);
+    setAspect(w, hh, sarNum, sarDen, track != null && track.orientation >= IMedia.VideoTrack.Orientation.LeftTop);
+  }
+  void recordResolution(int width, int height) {
+    boolean changed = streamFormat.resolution(width, height);
+    videoWidth = width; videoHeight = height;
+    updateFormatBadge();
+    if (changed && live && active && !pendingTune && !destroyed) {
+      formatPopupUntil = SystemClock.uptimeMillis() + 2000;
+      h.removeCallbacks(hideFormat); h.postDelayed(hideFormat, 2000);
+      syncFormatPopup();
+    }
+  }
+  void syncFormatPopup() {
+    if (banner == null) return;
+    boolean visible = active && !destroyed && live && formatPopupUntil > SystemClock.uptimeMillis()
+        && banner.view.getVisibility() != View.VISIBLE;
+    banner.floatingFormat.setVisibility(visible ? View.VISIBLE : View.GONE);
+  }
+  void updateFormatBadge() {
+    if (banner == null) return;
+    String audio = "Audio ...";
+    IMedia media = null;
+    try {
+      if (mp != null && !destroyed) {
+        int selected = mp.getAudioTrack();
+        media = mp.getMedia();
+        if (media != null) {
+          for (int i = 0; i < media.getTrackCount(); i++) {
+            IMedia.Track track = media.getTrack(i);
+            if (track instanceof IMedia.AudioTrack && track.id == selected) {
+              IMedia.AudioTrack a = (IMedia.AudioTrack) track;
+              audio = StreamFormat.audio(a.fourcc, a.codec, a.channels); break;
+            }
+          }
+        }
+      }
+    } catch (RuntimeException e) { Log.w(TAG, "Audio format metadata unavailable", e); }
+    finally { if (media != null) media.release(); }
+    banner.setFormat(streamFormat.video(), audio);
   }
   void setAspect(int width, int height, int sarNum, int sarDen, boolean rotated) {
     if (width <= 0 || height <= 0) return;
@@ -319,7 +365,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (banner != null) banner.status.setText(digits.isEmpty() ? text : "Channel " + digits + "...");
     if (changed) {
       if (isError) Log.e(TAG, text); else Log.i(TAG, text);
-      if (isError && banner != null) { banner.view.setVisibility(View.VISIBLE); h.removeCallbacks(hide); }
+      if (isError && banner != null) { updateFormatBadge(); banner.floatingFormat.setVisibility(View.GONE); banner.view.setVisibility(View.VISIBLE); h.removeCallbacks(hide); }
       else if (banner != null && text.startsWith("Buffering") && banner.view.getVisibility() != View.VISIBLE) showInfo();
     }
   }
@@ -328,7 +374,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     String title = titles != null && index < titles.length && titles[index] != null ? titles[index] : "Media";
     banner.update(channels[index], numbers[index], title, subs != null && index < subs.length ? subs[index] : "", live);
     banner.status.setText(digits.isEmpty() ? playbackStatus : "Channel " + digits + "...");
-    updateDiagnostics();
+    updateFormatBadge(); updateDiagnostics();
   }
   String collectDiagnostics() {
     StringBuilder text = new StringBuilder();
@@ -393,7 +439,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
   void showInfo() {
     if (banner == null) return;
-    updateBanner(); banner.view.setVisibility(View.VISIBLE); h.removeCallbacks(hide);
+    updateBanner(); banner.floatingFormat.setVisibility(View.GONE); banner.view.setVisibility(View.VISIBLE); h.removeCallbacks(hide);
     if (!error) h.postDelayed(hide, 4000);
   }
   void toggle() {
@@ -461,13 +507,17 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   @Override public void onConfigurationChanged(Configuration config) {
     super.onConfigurationChanged(config);
     if (root != null && banner != null) {
-      root.removeView(banner.view); banner = new PlayerBanner(this, root); showInfo(); resizeVideo();
+      boolean wasVisible = banner.view.getVisibility() == View.VISIBLE;
+      banner.removeFrom(root); banner = new PlayerBanner(this, root);
+      if (wasVisible) showInfo();
+      else { banner.view.setVisibility(View.GONE); updateFormatBadge(); syncFormatPopup(); }
+      resizeVideo();
     }
   }
   @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); out.putInt("channel_index", index); out.putInt("previous_index", previous); }
   void closeDescriptor() { if (pfd != null) { try { pfd.close(); } catch (Exception ignored) {} pfd = null; }}
   @Override protected void onStop() {
-    active = false; h.removeCallbacksAndMessages(null); digits = ""; backAt = 0;
+    active = false; h.removeCallbacksAndMessages(null); hideFormat.run(); digits = ""; backAt = 0;
     if (mp != null) { mp.pause(); mp.getVLCVout().detachViews(); }
     ready = false;
     if (!fixedTV && getRequestedOrientation() != initialOrientation) setRequestedOrientation(initialOrientation);

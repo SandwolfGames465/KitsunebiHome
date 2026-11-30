@@ -13,7 +13,7 @@ import java.util.*;
 /** Top-mounted cable-box OSD, deliberately independent of the video surface. */
 final class PlayerBanner {
   final LinearLayout view;
-  final TextView number, name, programme, range, next, clock, status, details;
+  final TextView number, name, programme, range, next, clock, status, details, format, floatingFormat;
   final ImageView logo;
   final ProgressBar progress;
   final Activity activity;
@@ -36,6 +36,8 @@ final class PlayerBanner {
     LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(wide ? 44 : 28), dp(wide ? 40 : 28)); ilp.leftMargin = dp(8);
     top.addView(logo, ilp); station.addView(top);
     name = text(wide ? 17 : 13, true); name.setMaxLines(2); station.addView(name);
+    clock = text(wide ? 14 : 12, false); clock.setTextColor(0xffc4c4c4); clock.setSingleLine();
+    station.addView(clock);
     row.addView(station, new LinearLayout.LayoutParams(dp(wide ? 205 : 112), -2));
     LinearLayout middle = new LinearLayout(a); middle.setOrientation(LinearLayout.VERTICAL);
     middle.setPadding(dp(12), 0, dp(8), 0);
@@ -49,12 +51,30 @@ final class PlayerBanner {
     status = text(wide ? 14 : 12, false); status.setTextColor(0xffffc56e); status.setMaxLines(3);
     LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2); slp.topMargin = dp(6); middle.addView(status, slp);
     row.addView(middle, new LinearLayout.LayoutParams(0, -2, 1));
-    clock = text(wide ? 20 : 13, true); clock.setGravity(Gravity.RIGHT); clock.setSingleLine();
-    row.addView(clock, new LinearLayout.LayoutParams(dp(wide ? 102 : 65), -2));
+    format = formatText();
+    row.addView(format, new LinearLayout.LayoutParams(dp(wide ? 118 : 92), -2));
     details = text(wide ? 13 : 11, false); details.setMaxLines(8); details.setTextColor(0xffd5e1ef);
     details.setPadding(dp(12), 0, dp(12), dp(8)); details.setVisibility(View.GONE);
     view.addView(details, new LinearLayout.LayoutParams(-1, -2));
     root.addView(view, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+    floatingFormat = formatText(); floatingFormat.setBackgroundColor(0xe6101c2b);
+    floatingFormat.setPadding(dp(8), dp(4), dp(8), dp(4));
+    FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(dp(wide ? 134 : 108), -2, Gravity.TOP | Gravity.RIGHT);
+    fp.topMargin = dp(11); fp.rightMargin = dp(wide ? 14 : 2);
+    floatingFormat.setVisibility(View.GONE); root.addView(floatingFormat, fp);
+    setFormat("[...]", "Audio ...");
+  }
+  TextView formatText() {
+    TextView t = text(wide ? 17 : 13, true); t.setGravity(Gravity.RIGHT);
+    t.setMaxLines(2); t.setFocusable(false); t.setClickable(false);
+    return t;
+  }
+  void setFormat(String video, String audio) {
+    String label = video + "\n" + audio;
+    format.setText(label); floatingFormat.setText(label);
+  }
+  void removeFrom(FrameLayout root) {
+    root.removeView(view); root.removeView(floatingFormat);
   }
   TextView text(float size, boolean bold) {
     TextView t = new TextView(activity); t.setTextColor(Color.WHITE); t.setTextSize(size);
