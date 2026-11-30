@@ -41,9 +41,21 @@ public class PermActivity extends Activity {
       new Item("dump", "Diagnostics (ADB only)", 1, 99, "Optional, for diagnostic state output only. No feature needs it. Granted only from a computer over ADB. Without it nothing changes.").adb("adb shell pm grant " + getPackageName() + " android.permission.DUMP"),
       new Item("net", "Network state", 1, 99, "Used to check Wi-Fi and mobile connection state for the Live TV guide and the power control widget. Android grants this automatically when you install, so there is nothing to approve.")};
     for (Item i : all) if (api >= i.min && api <= i.max) items.add(i);
-    ScrollView sv = new ScrollView(this); sv.setBackgroundColor(DARK); sv.setFillViewport(true);
+    ScrollView sv = new ScrollView(this); sv.setFillViewport(false);
     list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); list.setPadding(dp(16), dp(20), dp(16), dp(20)); sv.addView(list);
-    setContentView(sv);
+    android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
+    getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xb0000000));
+    android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+    android.widget.FrameLayout panel = new android.widget.FrameLayout(this);
+    android.graphics.drawable.GradientDrawable pg = new android.graphics.drawable.GradientDrawable();
+    pg.setColor(0xf2172332); pg.setCornerRadius(dp(18)); pg.setStroke(dp(2), 0xffff8a1f); panel.setBackground(pg);
+    panel.setPadding(dp(6), dp(6), dp(6), dp(6)); panel.addView(sv, new android.widget.FrameLayout.LayoutParams(-1, -2));
+    frame.addView(panel, new android.widget.FrameLayout.LayoutParams(Math.min(dp(560), (int)(dm.widthPixels * 0.94f)), -2, android.view.Gravity.CENTER));
+    setContentView(frame);
+    final int maxH = (int)(dm.heightPixels * 0.9f);
+    panel.addOnLayoutChangeListener(new View.OnLayoutChangeListener() { public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+      if (v.getHeight() > maxH) { v.getLayoutParams().height = maxH; v.requestLayout(); }
+    }});
     render();
   }
 
