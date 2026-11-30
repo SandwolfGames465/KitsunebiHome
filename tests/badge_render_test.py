@@ -18,11 +18,22 @@ public class BadgeRenderTest {
  void layout(){for(LinearLayout c:new LinearLayout[]{b.format,b.floatingFormat}){c.measure(View.MeasureSpec.UNSPECIFIED,View.MeasureSpec.UNSPECIFIED);c.layout(0,0,c.getMeasuredWidth(),c.getMeasuredHeight());}}
  void same(LinearLayout c,int n){assertEquals(n,c.getChildCount());int h=Math.round(20*a.getResources().getDisplayMetrics().density);for(int i=0;i<n;i++){View v=c.getChildAt(i);assertEquals(h,v.getLayoutParams().height);assertEquals(h,v.getMeasuredHeight());}}
  @Test public void stack(){setup();b.setLive(true);b.setFormat("[HDTV]","AAC Stereo");layout();
-  for(LinearLayout c:new LinearLayout[]{b.format,b.floatingFormat}){same(c,3);assertTrue(c.getChildAt(0) instanceof TextView);assertTrue(c.getChildAt(1) instanceof ImageView);assertTrue(c.getChildAt(2) instanceof ImageView);assertEquals(View.VISIBLE,c.getVisibility());}
+  for(LinearLayout c:new LinearLayout[]{b.format,b.floatingFormat}){same(c,3);assertTrue(c.getChildAt(0) instanceof TextView);assertTrue(c.getChildAt(1) instanceof ImageView);assertTrue(c.getChildAt(2) instanceof ImageView);}
+  assertEquals(View.VISIBLE,b.format.getVisibility());assertEquals(View.VISIBLE,b.formatSlot.getVisibility());assertEquals(View.GONE,b.floatingFormat.getVisibility());
   android.graphics.Bitmap bm=android.graphics.Bitmap.createBitmap(b.format.getWidth(),b.format.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);bm.eraseColor(0xff202020);b.format.draw(new android.graphics.Canvas(bm));
   try(java.io.FileOutputStream o=new java.io.FileOutputStream(System.getProperty("badge.out")+"/badges-live.png")){bm.compress(android.graphics.Bitmap.CompressFormat.PNG,100,o);}catch(Exception e){throw new RuntimeException(e);}}
+ @Test public void popupOwnedByCaller(){setup();b.setLive(true);assertEquals(View.GONE,b.floatingFormat.getVisibility());
+  b.setFormat("[HQ]","AAC Stereo");assertEquals(View.GONE,b.floatingFormat.getVisibility());
+  for(int i=0;i<5;i++){b.setFormat("[HQ]","AAC Stereo");assertEquals(View.GONE,b.floatingFormat.getVisibility());}
+  b.floatingFormat.setVisibility(View.VISIBLE);View first=b.format.getChildAt(0);
+  for(int i=0;i<5;i++){b.setFormat("[HQ]","AAC Stereo");assertEquals(View.VISIBLE,b.floatingFormat.getVisibility());}
+  assertSame(first,b.format.getChildAt(0));
+  b.setFormat("[HDTV]","AAC Stereo");assertEquals(View.VISIBLE,b.floatingFormat.getVisibility());
+  b.floatingFormat.setVisibility(View.GONE);b.setFormat("[SD]","AAC Stereo");assertEquals(View.GONE,b.floatingFormat.getVisibility());
+  b.setLive(false);b.setFormat("","");assertEquals(View.GONE,b.floatingFormat.getVisibility());assertEquals(View.GONE,b.formatSlot.getVisibility());
+  b.setFormat("[HQ]","");assertEquals(View.GONE,b.floatingFormat.getVisibility());assertEquals(View.VISIBLE,b.formatSlot.getVisibility());}
  @Test public void unknownGone(){setup();b.setLive(true);b.setFormat("","");layout();same(b.format,1);b.setFormat("","MP3 Stereo");layout();same(b.format,2);b.setFormat("[SD]","mystery");layout();same(b.format,2);
-  b.setLive(false);b.setFormat("","");layout();assertEquals(0,b.format.getChildCount());assertEquals(View.GONE,b.format.getVisibility());assertEquals(View.GONE,b.floatingFormat.getVisibility());
+  b.setLive(false);b.setFormat("","");layout();assertEquals(0,b.format.getChildCount());assertEquals(View.GONE,b.format.getVisibility());assertEquals(View.GONE,b.formatSlot.getVisibility());assertEquals(View.GONE,b.floatingFormat.getVisibility());
   b.setFormat("[HQ]","");layout();same(b.format,1);assertFalse(b.format.getChildAt(0) instanceof TextView);}
 }
 '''

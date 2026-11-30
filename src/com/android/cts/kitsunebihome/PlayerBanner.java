@@ -16,6 +16,8 @@ class PlayerBanner {
   final LinearLayout view;
   final TextView number, name, programme, range, next, clock, status, details;
   final LinearLayout format, floatingFormat;
+  final FrameLayout formatSlot;
+  Boolean lastRenderedLive; String renderedVideo, renderedAudio;
   final ImageView logo;
   final ProgressBar progress;
   final Activity activity;
@@ -59,7 +61,7 @@ class PlayerBanner {
     LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2); slp.topMargin = dp(6); middle.addView(status, slp);
     row.addView(middle, new LinearLayout.LayoutParams(0, -2, 1));
     format = formatText();
-    FrameLayout formatSlot = new FrameLayout(a);
+    formatSlot = new FrameLayout(a);
     formatSlot.addView(format, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.RIGHT));
     row.addView(formatSlot, new LinearLayout.LayoutParams(dp(wide ? 118 : 108), -2));
     details = text(wide ? 13 : 11, false); details.setMaxLines(8); details.setTextColor(0xffd5e1ef);
@@ -109,9 +111,16 @@ class PlayerBanner {
     }
   }
   void setFormat(String video, String audio) {
-    lastVideo = video == null ? "" : video; lastAudio = audio == null ? "" : audio;
-    setFormat(format, lastVideo, lastAudio);
-    setFormat(floatingFormat, lastVideo, lastAudio);
+    String v = video == null ? "" : video, au = audio == null ? "" : audio;
+    lastVideo = v; lastAudio = au;
+    if (lastRenderedLive != null && lastRenderedLive == live && v.equals(renderedVideo) && au.equals(renderedAudio)) return;
+    lastRenderedLive = live; renderedVideo = v; renderedAudio = au;
+    setFormat(format, v, au);
+    setFormat(floatingFormat, v, au);
+    format.setVisibility(format.getChildCount() == 0 ? View.GONE : View.VISIBLE);
+    formatSlot.setVisibility(format.getChildCount() == 0 ? View.GONE : View.VISIBLE);
+    // The floating popup's visibility belongs to PlayerActivity; only force it away when empty.
+    if (floatingFormat.getChildCount() == 0) floatingFormat.setVisibility(View.GONE);
   }
   void setFormat(LinearLayout chip, String video, String audio) {
     boolean sat = showSat(live);
@@ -127,7 +136,6 @@ class PlayerBanner {
     if (vr != 0 && addFlag(chip, vr, !sat)) desc.append(desc.length() > 0 ? ", " : "").append(video);
     if (ar != 0 && addFlag(chip, ar, chip.getChildCount() == 0)) desc.append(desc.length() > 0 ? ", " : "").append(audio);
     chip.setContentDescription(desc.toString());
-    chip.setVisibility(chip.getChildCount() == 0 ? View.GONE : View.VISIBLE);
   }
   LinearLayout.LayoutParams row(int w) {
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, dp(BADGE_DP)); lp.gravity = Gravity.RIGHT; return lp;

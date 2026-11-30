@@ -4,7 +4,7 @@ repo=Path(__file__).resolve().parents[1]
 src=repo/"src/com/android/cts/kitsunebihome"
 b=(src/"PlayerBanner.java").read_text(); a=(src/"PlayerActivity.java").read_text()
 assert 'SAT_LABEL = "SAT over IP"' in b and "showSat(live)" in b
-assert b.count("setFormat(floatingFormat, lastVideo, lastAudio)")==1 and "setFormat(format, lastVideo, lastAudio)" in b
+assert b.count("setFormat(floatingFormat, v, au)")==1 and "setFormat(format, v, au)" in b
 assert "banner.setLive(live)" in a and "t.setText(SAT_LABEL)" in b
 assert "chip.setVisibility(chip.getChildCount() == 0 ? View.GONE" in b and "[...]" not in b
 d=tempfile.mkdtemp()
