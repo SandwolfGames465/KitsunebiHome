@@ -10,7 +10,7 @@ test=r'''
 package com.android.cts.kitsunebihome;
 import android.app.Activity; import android.view.*; import android.widget.*; import org.junit.*; import static org.junit.Assert.*;
 import org.junit.runner.RunWith; import org.robolectric.*; import org.robolectric.annotation.*;
-@RunWith(RobolectricTestRunner.class) @Config(sdk=28,manifest=Config.NONE) @LooperMode(LooperMode.Mode.PAUSED)
+@RunWith(RobolectricTestRunner.class) @Config(sdk=28,manifest=Config.NONE) @LooperMode(LooperMode.Mode.PAUSED) @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class BadgeRenderTest {
  static class TB extends PlayerBanner{ TB(Activity a,FrameLayout r){super(a,r);}
   @Override android.graphics.drawable.Drawable loadFlag(int id){
@@ -24,13 +24,19 @@ public class BadgeRenderTest {
    }catch(Exception e){throw new RuntimeException(e);} throw new RuntimeException("no id "+id); } }
  PlayerBanner b; Activity a;
  void setup(){a=Robolectric.buildActivity(Activity.class).setup().get();FrameLayout r=new FrameLayout(a);a.setContentView(r);b=new TB(a,r);}
- void layout(){for(LinearLayout c:new LinearLayout[]{b.format,b.floatingFormat}){c.measure(View.MeasureSpec.UNSPECIFIED,View.MeasureSpec.UNSPECIFIED);c.layout(0,0,c.getMeasuredWidth(),c.getMeasuredHeight());}}
+ void layout(){for(LinearLayout c:new LinearLayout[]{b.format,b.floatingFormat}){c.measure(View.MeasureSpec.UNSPECIFIED,View.MeasureSpec.UNSPECIFIED);c.layout(0,0,c.getMeasuredWidth(),c.getMeasuredHeight());c.getViewTreeObserver().dispatchOnPreDraw();}}
  void same(LinearLayout c,int n){assertEquals(n,c.getChildCount());int h=Math.round(20*a.getResources().getDisplayMetrics().density);for(int i=0;i<n;i++){View v=c.getChildAt(i);assertEquals(h,v.getLayoutParams().height);assertEquals(h,v.getMeasuredHeight());}}
+
  @Test public void stack(){setup();b.setLive(true);b.setFormat("[HDTV]","AAC Stereo");layout();
   for(LinearLayout c:new LinearLayout[]{b.format,b.floatingFormat}){same(c,3);assertTrue(c.getChildAt(0) instanceof TextView);assertTrue(c.getChildAt(1) instanceof ImageView);assertTrue(c.getChildAt(2) instanceof ImageView);}
   assertEquals(View.VISIBLE,b.format.getVisibility());assertEquals(View.VISIBLE,b.formatSlot.getVisibility());assertEquals(View.GONE,b.floatingFormat.getVisibility());
   android.graphics.Bitmap bm=android.graphics.Bitmap.createBitmap(b.format.getWidth(),b.format.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);bm.eraseColor(0xff202020);b.format.draw(new android.graphics.Canvas(bm));
-  try(java.io.FileOutputStream o=new java.io.FileOutputStream(System.getProperty("badge.out")+"/badges-live.png")){bm.compress(android.graphics.Bitmap.CompressFormat.PNG,100,o);}catch(Exception e){throw new RuntimeException(e);}}
+  try(java.io.FileOutputStream o=new java.io.FileOutputStream(System.getProperty("badge.out")+"/badges-live.png")){bm.compress(android.graphics.Bitmap.CompressFormat.PNG,100,o);}catch(Exception e){throw new RuntimeException(e);}
+  int W=bm.getWidth(),H=bm.getHeight(),lit=0,audioLit=0,satLit=0; int audioTop=b.format.getChildAt(2).getTop(),audioBot=b.format.getChildAt(2).getBottom();
+  for(int y=0;y<H;y++)for(int x=0;x<W;x++){int p=bm.getPixel(x,y); boolean white=((p>>16)&255)>200&&((p>>8)&255)>200&&(p&255)>200; if(white){lit++; if(y>=audioTop&&y<audioBot)audioLit++; if(y<b.format.getChildAt(0).getBottom())satLit++;}}
+  assertTrue("white art present "+lit,lit>200); assertTrue("audio art "+audioLit,audioLit>100); 
+  assertTrue("SAT text "+satLit,satLit>40);
+}
  @Test public void popupOwnedByCaller(){setup();b.setLive(true);assertEquals(View.GONE,b.floatingFormat.getVisibility());
   b.setFormat("[HQ]","AAC Stereo");assertEquals(View.GONE,b.floatingFormat.getVisibility());
   for(int i=0;i<5;i++){b.setFormat("[HQ]","AAC Stereo");assertEquals(View.GONE,b.floatingFormat.getVisibility());}

@@ -131,8 +131,7 @@ class PlayerBanner {
       TextView t = new TextView(activity); t.setText(SAT_LABEL); t.setTextColor(Color.WHITE);
       t.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
       t.setSingleLine(); t.setIncludeFontPadding(false); t.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
-      t.getPaint().setTextSize(satTextPx(dp(wide ? 118 : 108) - dp(10)));
-      t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, t.getPaint().getTextSize());
+      t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, satTextPx(dp(wide ? 118 : 108) - dp(10)));
       chip.addView(t, row(-2)); desc.append(SAT_LABEL);
     }
     if (vr != 0 && addFlag(chip, vr, !sat)) desc.append(desc.length() > 0 ? ", " : "").append(video);
