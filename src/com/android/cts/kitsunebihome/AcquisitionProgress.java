@@ -4,7 +4,7 @@ import java.util.Random;
 
 /** Receiver-like presenter for real tune-in progress. Pure Java, no timers. */
 public final class AcquisitionProgress {
-    public static final int MAX_BEFORE_LOCK = 99;
+    public static final int MAX_BEFORE_LOCK = 95;
     private Random rnd = new Random(0);
     private long lastNow;
     private long nextStepAt;

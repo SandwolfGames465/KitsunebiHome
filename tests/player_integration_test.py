@@ -7,7 +7,7 @@ def method(sig):
     for k in range(j,len(code)):
         d+= (code[k]=="{") - (code[k]=="}")
         if d==0: return code[i:k+1]
-names=["int initialCache()","void showCover(boolean on)","void resetBufferState()","long readStat(boolean demux)","float videoFps()","void viewTick(long now)","void flushView()","void forcePcm()","void muteForHold()","void restoreVolume()","boolean rawDisplayed()","boolean progressEvidence()","String holdDiag()","void startHold()","void endHold(long now)","void bufferTick()","void checkFrame()","void onNetwork(NetworkLossPolicy.Action a)"]
+names=["int initialCache()","void showCover(boolean on)","void resetBufferState()","long readStat(boolean demux)","float videoFps()","void viewTick(long now)","void flushView()","void forcePcm()","void muteForHold()","void restoreVolume()","boolean rawDisplayed()","boolean progressEvidence()","boolean movingProof()","int holdPercent(long now)","String holdDiag()","void startHold()","void endHold(long now)","void bufferTick()","void checkFrame()","void onNetwork(NetworkLossPolicy.Action a)"]
 body="\n".join(method(n) for n in names)
 harness='''package com.android.cts.kitsunebihome;
 import java.util.*;
@@ -23,13 +23,13 @@ class ChannelHealth{static int views,stalls; static void noteViewing(Object c,Ob
 class Ch{int slot;String id="a",tvgId="",url="http://x/";}
 class Store{LiveBufferStore.Entry server(String u){LiveBufferStore.Entry e=new LiveBufferStore.Entry(); e.speedBps=5e6; return e;} void saveServer(String u,double d){} void saveChannel(int a,String b,String c,int d,double e){}}
 class Fail{void reset(){} void played(){}}
-class Log{static void w(String a,String b,Throwable t){}} class Acq{void reset(long a,long b){}}
+class Log{static void w(String a,String b,Throwable t){}} 
 class HandlerS{void removeCallbacks(Object o){} void postDelayed(Object o,long d){}}
 class Harness{
- MediaPlayer mp=new MediaPlayer(); Ov netOverlay=new Ov(); Ch[] channels={new Ch()}; int index; Store bufStore=new Store(); Fail failures=new Fail(); Acq acq=new Acq(); HandlerS h=new HandlerS();
+ MediaPlayer mp=new MediaPlayer(); Ov netOverlay=new Ov(); Ch[] channels={new Ch()}; int index; Store bufStore=new Store(); Fail failures=new Fail(); AcquisitionProgress acq=new AcquisitionProgress(); HandlerS h=new HandlerS();
  LiveBufferPolicy liveBuffer=new LiveBufferPolicy(3000); LiveBufferBuildUp buildUp; TuneInHold hold; View cover=new View();
  Object watchdog=new Object(),frameCheck=new Object();
- String pcmNote=""; Sess normalizationSession=new Sess(); long viewAcc,lastViewTick; Object ctx=null; int savedVolume=-1,nativePct; boolean playingSeen,voutSeen,evidence,bufferingSeen,announced; long t0=-1; float p0=-1f; boolean volMuted; boolean holdActive,destroyed,pendingTune,error,netDown,hasDisplayedFrame,active=true,ready=true,userPaused,live=true,countdownStarted;
+ String pcmNote=""; Sess normalizationSession=new Sess(); long viewAcc,lastViewTick; Object ctx=null; int savedVolume=-1,nativePct; boolean playingSeen,voutSeen,moving,evidence,bufferingSeen,nonzeroSeen,announced; long t0=-1; float p0=-1f; boolean volMuted; boolean holdActive,destroyed,pendingTune,error,netDown,hasDisplayedFrame,active=true,ready=true,userPaused,live=true,countdownStarted;
  long tuneStart,lastSave,playBytes0,playTime0; float lastRate=1f; int generation,tuneInitialCache=3000,startMedias; static final long TUNE_DEADLINE_MS=15000; static final int BUILDUP_GOAL_MS=30000;
  static final String TAG="t"; double streamBps(){return 0;} void startMedia(){startMedias++;}
  void checkFrameStub(){} String playbackStatus=""; int infos; boolean software; void setStatus(String s,boolean e){playbackStatus=s;} void showInfo(){infos++;}
@@ -55,18 +55,29 @@ class Harness{
   PE.playingSeen=true; PE.mp.time=1000; SystemClock.t+=500; PE.bufferTick(); chk(PE.holdActive,"first time sample only");
   PE.mp.time=1600; SystemClock.t+=1000; PE.bufferTick(); chk(!PE.holdActive&&PE.mp.pauses==0,"Playing+advancing time releases w/o Buffering100 or stats");
   PE.bufferTick(); chk(PE.hasDisplayedFrame&&!PE.cover.v&&PE.mp.vol==80,"checkFrame fallback sets frame w/o getStats");
-  Harness V=new Harness(); V.resetBufferState(); V.startHold(); V.voutSeen=true; SystemClock.t+=2100; V.bufferTick(); V.bufferTick(); chk(V.hasDisplayedFrame&&!V.cover.v,"Vout>0 with zero stats");
+  Harness V=new Harness(); V.resetBufferState(); V.startHold(); V.voutSeen=true; SystemClock.t+=2100; V.bufferTick(); V.bufferTick(); chk(!V.holdActive&&!V.cover.v&&!V.hasDisplayedFrame&&!V.playbackStatus.startsWith("Playing"),"Vout releases hold but never claims frame/lock/Playing");
   Harness C=new Harness(); C.resetBufferState(); C.startHold(); C.mp.vol=60; C.muteForHold();
   SystemClock.t+=16000; C.bufferTick(); C.bufferTick(); chk(!C.holdActive&&!C.cover.v&&!C.hasDisplayedFrame,"stuck: cap uncovers, no fake frame");
   PE.resetBufferState(); chk(!PE.evidence&&!PE.playingSeen&&!PE.voutSeen&&PE.t0<0,"evidence resets per tune");
-  Harness R=new Harness(); R.resetBufferState(); R.startHold(); R.mp.mediaNull=true; R.voutSeen=true; SystemClock.t+=300; R.bufferTick();
+  Harness R=new Harness(); R.resetBufferState(); R.startHold(); R.mp.mediaNull=true; R.playingSeen=true; R.mp.time=100; R.bufferTick(); R.mp.time=900; SystemClock.t+=300; R.bufferTick();
   chk(!R.holdActive&&!R.cover.v&&R.mp.vol==80&&R.hasDisplayedFrame&&R.playbackStatus.startsWith("Playing")&&R.infos==1,"evidence at 0.3s w/ null media: release+unmute+uncover+Playing same tick");
   Harness S=new Harness(); S.resetBufferState(); S.startHold(); S.mp.mediaThrow=true; S.mp.pos=0.10f; SystemClock.t+=400; S.bufferTick(); chk(S.holdActive,"first position sample only");
   S.mp.pos=0.20f; SystemClock.t+=400; S.bufferTick(); chk(!S.holdActive&&S.hasDisplayedFrame,"position progress w/ throwing stats, no Playing needed");
-  Harness T2=new Harness(); T2.resetBufferState(); T2.startHold(); SystemClock.t+=1000; T2.bufferTick();
-  chk(T2.holdActive&&T2.playbackStatus.contains("Acquiring")&&!T2.playbackStatus.contains("100"),"no Buffering events: time estimate <100");
-  T2.bufferingSeen=true; T2.nativePct=0; SystemClock.t+=500; T2.bufferTick(); chk(T2.playbackStatus.contains(" 0%"),"real native 0 shown, not estimate");
-  T2.nativePct=40; SystemClock.t+=500; T2.bufferTick(); chk(T2.playbackStatus.contains("40%"),"real native percent shown");
+  Harness T2=new Harness(); T2.resetBufferState(); T2.acq.reset(7,SystemClock.t); T2.startHold(); T2.nativePct=0; T2.bufferingSeen=true;
+  int last=0, mx=0, ups=0, prev=0; java.util.Map<Integer,Integer> at=new java.util.HashMap<>();
+  for(int i=1;i<=14;i++){ SystemClock.t+=500; T2.bufferTick(); if(!T2.holdActive) break; String s=T2.playbackStatus; int v=Integer.parseInt(s.replaceAll("[^0-9]","")); if(v>prev) ups++; prev=v; mx=Math.max(mx,v); at.put(i,v); }
+  chk(T2.holdActive&&!T2.hasDisplayedFrame,"single-0-then-silent: still holding, no false frame");
+  chk(mx>0&&mx<100&&at.get(4)>=0&&ups>=2,"single 0 then silent: sporadic estimate rises (max "+mx+", ups "+ups+") at2s="+at.get(4)+" 4s="+at.get(8)+" 7s="+at.get(14));
+  chk(!T2.playbackStatus.contains("100%"),"never 100 before progress");
+  chk(mx<=95,"hold percent capped at 95 (max "+mx+")");
+  T2.playingSeen=true; T2.mp.time=1000; T2.bufferTick(); T2.mp.time=1800; SystemClock.t+=500; T2.bufferTick();
+  chk(T2.hasDisplayedFrame&&T2.playbackStatus.startsWith("Playing")&&!T2.playbackStatus.contains("%")&&T2.acq.update(SystemClock.t,0,false)==100,"moving proof: lock 100 then status cleared to Playing");
+  Harness T5=new Harness(); T5.resetBufferState(); T5.startHold(); T5.nonzeroSeen=true; T5.nativePct=100; SystemClock.t+=500; T5.bufferTick();
+  chk(Integer.parseInt(T5.playbackStatus.replaceAll("[^0-9]",""))<=95,"native 100 maps to <=95 while holding");
+  Harness T3=new Harness(); T3.resetBufferState(); T3.acq.reset(7,SystemClock.t); T3.startHold(); T3.nativePct=40; T3.nonzeroSeen=true; SystemClock.t+=1000; T3.bufferTick();
+  chk(T3.playbackStatus.contains("Acquiring")&&Integer.parseInt(T3.playbackStatus.replaceAll("[^0-9]",""))<=40,"real nonzero events supersede estimate");
+  Harness T4=new Harness(); T4.resetBufferState(); T4.acq.reset(7,SystemClock.t); T4.startHold(); SystemClock.t+=6000; T4.bufferTick();
+  chk(Integer.parseInt(T4.playbackStatus.replaceAll("[^0-9]",""))>0,"no events at all: estimate advances");
   Harness W=new Harness(); W.resetBufferState(); W.startHold(); for(int i=0;i<30&&W.holdActive;i++){SystemClock.t+=500; W.mp.m.s.readBytes+=10; W.bufferTick();}
   chk(!W.holdActive&&SystemClock.t-W.tuneStart<=15000&&!W.hasDisplayedFrame&&!W.cover.v,"no progress: computed/cap <=15s, uncover, no fake frame");
   Harness F=new Harness(); F.resetBufferState(); F.startHold(); F.playingSeen=true; F.mp.time=500; SystemClock.t+=300; F.bufferTick(); F.mp.time=1000; SystemClock.t+=300; F.bufferTick();
@@ -99,7 +110,7 @@ class Harness{
 class View{static final int VISIBLE=0,GONE=8; boolean v; void setVisibility(int i){v=(i==0);}}
 '''
 d=tempfile.mkdtemp(); Path(d,"Harness.java").write_text(harness)
-sub=["LiveBufferStore","LiveBufferPolicy","LiveBufferBuildUp","TuneInHold","NetworkLossPolicy","PlayerRetry"]
+sub=["LiveBufferStore","LiveBufferPolicy","LiveBufferBuildUp","TuneInHold","NetworkLossPolicy","PlayerRetry","AcquisitionProgress"]
 r=subprocess.run(["javac","-nowarn","--release","8","-cp",str(repo/"sdk/android-36/android.jar"),"-d",d,d+"/Harness.java"]+[str(src/(s+".java")) for s in sub],capture_output=True,text=True)
 if r.returncode: print(r.stderr[:3000]); raise SystemExit(1)
 subprocess.run(["java","-cp",d+":"+str(repo/"sdk/android-36/android.jar"),"com.android.cts.kitsunebihome.Harness"],check=True)

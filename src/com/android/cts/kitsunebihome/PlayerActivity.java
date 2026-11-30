@@ -51,7 +51,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   void showCover(boolean on) { if (cover != null) cover.setVisibility(on ? View.VISIBLE : View.GONE); }
   void resetBufferState() {
     long now = SystemClock.elapsedRealtime();
-    tuneStart = now; tuneInitialCache = Math.min((int) TUNE_DEADLINE_MS, liveBuffer.cacheMs); holdActive = false; hold = null; buildUp = null; nativePct = 0; playingSeen = voutSeen = evidence = bufferingSeen = announced = false; t0 = -1; p0 = -1f; lastRate = 1f; playBytes0 = -1; lastSave = now;
+    tuneStart = now; tuneInitialCache = Math.min((int) TUNE_DEADLINE_MS, liveBuffer.cacheMs); holdActive = false; hold = null; buildUp = null; nativePct = 0; playingSeen = voutSeen = moving = evidence = bufferingSeen = nonzeroSeen = announced = false; t0 = -1; p0 = -1f; lastRate = 1f; playBytes0 = -1; lastSave = now;
   }
   /** Sample VLC byte counters, or -1 when unavailable. Widened unsigned. */
   long readStat(boolean demux) {
@@ -97,19 +97,29 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     volMuted = false;
     try { if (mp != null && savedVolume > 0) mp.setVolume(savedVolume); } catch (RuntimeException e) { }
   }
-  boolean playingSeen, voutSeen, evidence, bufferingSeen, announced; long t0 = -1; float p0 = -1f;
+  boolean playingSeen, voutSeen, moving, evidence, bufferingSeen, nonzeroSeen, announced; long t0 = -1; float p0 = -1f;
   /** Hardware-safe progress proof: Vout event, or Playing plus media time advancing, or a decoder frame. Never needs Buffering 100 or stats. */
-  boolean progressEvidence() {
-    if (evidence) return true;
-    boolean ok = voutSeen || rawDisplayed();
+  boolean progressEvidence() { return voutSeen || movingProof(); }
+  /** Proof frames actually move: decoder frame, Playing plus time advancing, or position advancing. Vout alone is NOT proof. */
+  boolean movingProof() {
+    if (moving) return true;
+    boolean ok = rawDisplayed();
     if (!ok && playingSeen && mp != null) {
       try { long t = mp.getTime(); if (t > 0) { if (t0 < 0) t0 = t; else if (t - t0 >= 400) ok = true; } } catch (RuntimeException e) { }
     }
     if (!ok && mp != null) {
       try { float q = mp.getPosition(); if (q >= 0f && q <= 1f) { if (p0 < 0f) p0 = q; else if (q - p0 > 0.0005f) ok = true; } } catch (RuntimeException e) { }
     }
-    if (ok) evidence = true;
+    if (ok) moving = true;
     return ok;
+  }
+  /** Hold-phase percent source: real native percent once any nonzero Buffering arrived, else a bounded time estimate (never 100). Presented through AcquisitionProgress. */
+  int holdPercent(long now) {
+    if (nonzeroSeen) return Math.min(95, nativePct * 95 / 100);
+    long target = hold == null ? TUNE_DEADLINE_MS : Math.max(1, Math.min(TUNE_DEADLINE_MS, hold.desiredHoldMs(now)));
+    long est = hold == null ? -1 : hold.estimatedBufferMs();
+    long basis = est >= 0 && hold.streamBps > 0 ? est * 95 / target : (now - tuneStart) * 95 / target;
+    return (int) Math.max(0, Math.min(95, basis));
   }
   /** Raw decoder statistic only. Never changes playback flags; checkFrame owns hasDisplayedFrame. */
   boolean rawDisplayed() {
@@ -137,8 +147,8 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       long el = now - tuneStart;
       if (progressEvidence() || hold.release(now) || el >= Math.min(TUNE_DEADLINE_MS, hold.desiredHoldMs(now))) endHold(now);
       else {
-        int pct = bufferingSeen ? nativePct : (int) Math.max(0, Math.min(99, el * 100 / Math.max(1, Math.min(TUNE_DEADLINE_MS, hold.desiredHoldMs(now)))));
-        setStatus(PlayerRetry.bufferingText(true, Math.min(99, pct), liveBuffer == null ? 0 : liveBuffer.cacheMs, software), false);
+        int pct = acq.update(now, holdPercent(now), false);
+        setStatus(PlayerRetry.bufferingText(true, pct, liveBuffer == null ? 0 : liveBuffer.cacheMs, software), false);
         return;
       }
     }
@@ -146,7 +156,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (!hasDisplayedFrame) { if (now - tuneStart >= TUNE_DEADLINE_MS) { restoreVolume(); showCover(false); } return; }
     restoreVolume(); showCover(false);
     if (!announced) {
-      announced = true;
+      announced = true; acq.update(now, 95, true);
       setStatus("Playing" + (software ? " (software decoder)" : ""), false);
       h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck); h.postDelayed(frameCheck, 12000);
       if (!countdownStarted) showInfo();
@@ -198,7 +208,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       if (stats != null && stats.displayedPictures > 0) { hasDisplayedFrame = true; failures.played(); }
     } catch (RuntimeException e) { Log.w(TAG, "Could not read frame statistics", e); }
     finally { if (media != null) media.release(); }
-    if (!hasDisplayedFrame && progressEvidence()) { hasDisplayedFrame = true; failures.played(); }
+    if (!hasDisplayedFrame && movingProof()) { hasDisplayedFrame = true; failures.played(); }
   }
   /** All live end/failure routing goes through LiveFailurePolicy. */
   void liveEvent(int event, String reason) {
@@ -504,13 +514,13 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     switch (e.type) {
       case MediaPlayer.Event.Opening: setStatus("Tuning..." + (software ? " (software decoder)" : ""), false); break;
       case MediaPlayer.Event.Buffering:
-        int percent = Math.max(0,Math.min(100,Math.round(e.getBuffering()))); nativePct = percent; bufferingSeen = true;
+        int percent = Math.max(0,Math.min(100,Math.round(e.getBuffering()))); nativePct = percent; bufferingSeen = true; if (percent > 0) nonzeroSeen = true;
         if (live && !userPaused && !holdActive && !netDown && hasDisplayedFrame && liveBuffer.buffering(percent,SystemClock.elapsedRealtime())) {
           bufStore.saveChannel(channels[index].slot, channels[index].id, channels[index].tvgId, liveBuffer.cacheMs, 0);
           ChannelHealth.noteStall(this, channels[index]);
           if (buildUp != null) buildUp.reset(SystemClock.elapsedRealtime());
         }
-        if (live) { checkFrame(); percent = holdActive ? Math.min(99, percent) : acq.update(SystemClock.elapsedRealtime(), percent, hasDisplayedFrame && !holdActive && !userPaused && mp.isPlaying()); }
+        if (live) { checkFrame(); percent = holdActive ? acq.update(SystemClock.elapsedRealtime(), holdPercent(SystemClock.elapsedRealtime()), false) : acq.update(SystemClock.elapsedRealtime(), percent, hasDisplayedFrame && !holdActive && !userPaused && mp.isPlaying()); }
         setStatus(PlayerRetry.bufferingText(live, percent, liveBuffer == null ? 0 : liveBuffer.cacheMs, software), false);
         if (percent >= 100 && mp.isPlaying() && !holdActive) setStatus("Playing" + (software ? " (software decoder)" : ""), false);
         break;
