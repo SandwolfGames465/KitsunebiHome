@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""GuideNowLine attach/detach/timer lifecycle under Android doubles (not a device)."""
+"""GuideNowLine lifecycle and draw-time accent reads under explicit dependency doubles.
+The real accent policy and wallpaper integration live in accent_test.py. Not a device test.
+"""
 from pathlib import Path
 import subprocess, tempfile
 repo=Path(__file__).resolve().parents[1]
 src=repo/"src/com/android/cts/kitsunebihome"
 stubs={
+# Explicit mutable seam for the shared accent, not a replacement for its policy tests.
+"com/android/cts/kitsunebihome/Accent.java":"package com.android.cts.kitsunebihome; final class Accent { static int color=0xffff9900; static int get(){return color;} }",
 "android/content/Context.java":"package android.content; public class Context {}",
-"android/graphics/Canvas.java":"package android.graphics; public class Canvas { public void drawRect(float a,float b,float c,float d,Paint p){} }",
-"android/graphics/Paint.java":"package android.graphics; public class Paint { public enum Style{FILL} public void setColor(int c){} public void setStyle(Style s){} }",
+"android/graphics/Canvas.java":"package android.graphics; public class Canvas { public int draws,color; public void drawRect(float a,float b,float c,float d,Paint p){draws++;color=p.color;} }",
+"android/graphics/Paint.java":"package android.graphics; public class Paint { public int color; public enum Style{FILL} public void setColor(int c){color=c;} public void setStyle(Style s){} }",
 "android/os/Looper.java":"package android.os; public class Looper { public static Looper getMainLooper(){return new Looper();} }",
 "android/os/Handler.java":"""package android.os;
 import java.util.*;
@@ -37,7 +41,8 @@ public class NowLineTest {
  static int n; static void ok(boolean v){n++;if(!v)throw new AssertionError("check "+n);}
  static int ticks;
  static class L extends GuideNowLine { L(long t0,Runnable r){super(new android.content.Context(),t0,3.5f,6,r);}
-  void att(){onAttachedToWindow();} void det(){onDetachedFromWindow();} }
+  void att(){onAttachedToWindow();} void det(){onDetachedFromWindow();}
+  void draw(android.graphics.Canvas c){onDraw(c);} }
  public static void main(String[] x){
   long now=System.currentTimeMillis(); long t0=GuideTimeline.floorSlot(now);
   L l=new L(t0,new Runnable(){public void run(){ticks++;}});
@@ -52,6 +57,11 @@ public class NowLineTest {
   Runnable stale=Handler.queue.get(0); Runnable fresh=Handler.queue.get(Handler.queue.size()-1);
   l.det(); ok(Handler.queue.isEmpty());
   int before=ticks; stale.run(); fresh.run(); ok(ticks==before&&Handler.queue.isEmpty());
+  // Keep all lifecycle checks above; also exercise the newly required accent seam.
+  android.graphics.Canvas canvas=new android.graphics.Canvas();
+  l.draw(canvas); ok(canvas.draws==1&&canvas.color==Accent.color);
+  Accent.color=0xff336699;
+  l.draw(canvas); ok(canvas.draws==2&&canvas.color==Accent.color);
   L old=new L(t0-7*3600000L,null); ok(old.vis==4);
   System.out.println(n+" now line lifecycle double checks passed");
  }}

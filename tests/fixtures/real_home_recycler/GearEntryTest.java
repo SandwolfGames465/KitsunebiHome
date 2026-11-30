@@ -17,13 +17,14 @@ public class GearEntryTest extends OverlayAcceptanceTest {
   assertTrue("top-level overlay showing",GlobalOsd.visible());
   assertFalse("no child overlay above fresh top-level",OsdDialog.visible());
   ViewGroup panel=(ViewGroup)GlobalOsd.panelForTest();
-  assertEquals("KitsunebiHome",((TextView)panel.getChildAt(0)).getText().toString());
+  assertEquals("Control Panel",((TextView)panel.getChildAt(0)).getText().toString());
   LinearLayout body=(LinearLayout)((ScrollView)panel.getChildAt(1)).getChildAt(0);
-  // Literal historical d2333a7 items, not compared against the same model under test.
+  // Literal current menu contract, independent of the model under test.
+  // The header rename and top-level CC deduplication are intentional; Live TV retains CC.
   List<String> expected=new ArrayList<String>(Arrays.asList("System Settings","General Settings"));
   if(!HostInputs.detected(app).isEmpty())expected.add("Video Inputs");
   if(NativeSettings.amlogic(app)!=null)expected.add("AmLogic Settings");
-  expected.addAll(Arrays.asList("Closed Captions","Tab Management","Live TV Settings","Libraries & Paths"));
+  expected.addAll(Arrays.asList("Tab Management","Live TV Settings","Libraries & Paths"));
   if(SoftmodSettings.granted(app))expected.add("★ Softmod Settings");
   List<String> actual=new ArrayList<String>();
   for(int j=0;j<body.getChildCount();j++)actual.add(((TextView)body.getChildAt(j)).getText().toString());
