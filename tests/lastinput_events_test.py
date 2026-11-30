@@ -37,5 +37,5 @@ with tempfile.TemporaryDirectory(prefix='real-home-recycler-') as tmp:
     if os.environ.get('HOME_TEST_OMIT_KTX'): jars=[p for p in jars if 'core-ktx' not in str(p)]
     pom=(fixture/'pom.xml').read_text().replace('</dependencies>',''.join(dep(i,p) for i,p in enumerate(jars))+'</dependencies>')
     (work/'pom.xml').write_text(pom)
-    subprocess.check_call([mvn,'-q','test','-Dtest=LastInputEventTest+SearchWidgetFillTest','-DfailIfNoTests=false']+(['-Dhome.expectMissingKtx=true'] if os.environ.get('HOME_TEST_OMIT_KTX') else [])+(['-Dhome.historical=true'] if revision else []),cwd=work)
+    subprocess.check_call([mvn,'-q','test','-Dtest=LastInputEventTest,SearchWidgetFillTest','-DfailIfNoTests=false']+(['-Dhome.expectMissingKtx=true'] if os.environ.get('HOME_TEST_OMIT_KTX') else [])+(['-Dhome.historical=true'] if revision else []),cwd=work)
     for report in (work/'target/surefire-reports').glob('*.txt'): print(report.read_text())

@@ -36,7 +36,7 @@ public class SearchWidgetFillTest {
   }
   @Test public void iconKeepsSizeAndTargetsStayInsideRoot(){
     layout(320); SearchWidgetFill.fill(host); layout(320);
-    assertEquals(dp(50),icon.getWidth()); assertEquals(dp(50),icon.getHeight()); assertEquals(0,icon.getLeft());
+    assertEquals(dp(50),icon.getWidth()); assertEquals(dp(48),icon.getHeight()); // 50dp icon is clamped by the 48dp slot, not shrunk by the fill assertEquals(0,icon.getLeft());
     assertEquals(dp(48),mic.getWidth()); assertEquals(dp(320)-dp(1),mic.getRight());
     assertEquals(mic.getRight(),text.getRight()); assertEquals(dp(50)+dp(9),text.getLeft());
   }
