@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Generate the original remote-button VectorDrawables (res/drawable/ri_*.xml) and a contact sheet.
-All shapes are drawn here from scratch on a 24 unit grid. GPLv3, same as the project."""
+All shapes are drawn here from scratch on a 24 unit grid. Holes use opposite winding so default nonzero fill works on API 21+ (no fillType attribute). GPLv3, same as the project."""
 import math, os, subprocess, sys
 S = {}  # id -> (fill path or None, stroke path or None)
 def star():
@@ -50,18 +50,16 @@ S["netflix"] = ("M6 4h3.5l5 9V4H18v16h-3.5l-5-9v9H6z", None)
 S["disney"] = (None, "M5 5h5a7 7 0 0 1 0 14H5zM19 8v6M16 11h6")
 S["paramount"] = ("M2 20L10 6l4 7 3-4 5 11z", None)
 S["free_tv"] = ("M3 8h18v12H3zM5 10v8h14v-8z", "M8 3l4 4 4-4")
-def fixfill(f):  # evenodd for compound shapes
-    return f
 def xml(f, s):
     out = ['<?xml version="1.0" encoding="utf-8"?>',
            '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">']
-    if f: out.append('  <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="%s"/>' % f)
+    if f: out.append('  <path android:fillColor="#FFFFFFFF" android:pathData="%s"/>' % f)
     if s: out.append('  <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="%s"/>' % s)
     out.append('</vector>')
     return "\n".join(out) + "\n"
 def svg(f, s):
     b = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="96" height="96"><rect width="24" height="24" fill="#0b1030"/>'
-    if f: b += '<path fill="#ff9a2e" fill-rule="evenodd" d="%s"/>' % f
+    if f: b += '<path fill="#ff9a2e" fill-rule="nonzero" d="%s"/>' % f
     if s: b += '<path fill="none" stroke="#ff9a2e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="%s"/>' % s
     return b + '</svg>'
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
