@@ -28,6 +28,9 @@ public class LiveData {
   public static volatile String status = "";
   static volatile boolean loading, ready;
   static volatile String loadingStage = "Loading guide...";
+  /** Real guide-load percent 0..100 from completed stages; -1 when not loading. */
+  static volatile int loadPercent = -1;
+  static void percent(int slot, int phase, int sub, int total) { loadPercent = GuideLoadProgress.percent(SLOTS, slot, phase, sub, total); }
   static final Object loadLock = new Object();
   static final List<Done> loadCallbacks = new ArrayList<Done>();
   static int configuration;
@@ -189,7 +192,7 @@ public class LiveData {
       try {
         stage("Loading guide...");
         for (int i = 0; i < SLOTS; i++) {
-          stage("Playlist " + (i + 1) + "/" + SLOTS + (playlists[i].isEmpty() ? " (not configured)" : ""));
+          percent(i, GuideLoadProgress.PLAYLIST, 0, 0); stage("Playlist " + (i + 1) + "/" + SLOTS + (playlists[i].isEmpty() ? " (not configured)" : ""));
           if (playlists[i].isEmpty()) continue;
           List<String> epgs = new ArrayList<String>();
           try (InputStream in = open(playlists[i])) {
@@ -200,14 +203,14 @@ public class LiveData {
           }
           if (!guides[i].isEmpty()) { epgs.clear(); epgs.add(guides[i]); }
           for (int j = 0; j < epgs.size(); j++) {
-            stage("XMLTV slot " + (i + 1) + "/" + SLOTS + " (" + (j + 1) + "/" + epgs.size() + ")");
+            percent(i, GuideLoadProgress.XMLTV, j, epgs.size()); stage("XMLTV slot " + (i + 1) + "/" + SLOTS + " (" + (j + 1) + "/" + epgs.size() + ")");
             try (InputStream in = open(epgs.get(j))) { parseXmltv(in, pr, names); }
             catch (Exception | LinkageError failure) {
               st.append("Slot ").append(i + 1).append(" guide failed: ").append(failure.getClass().getSimpleName()).append(". ");
             }
           }
         }
-        stage("Matching guide programs...");
+        loadPercent = GuideLoadProgress.percent(SLOTS, 0, GuideLoadProgress.MATCH, 0, 0); stage("Matching guide programs...");
         Map<String, List<Prog>> merged = new HashMap<String, List<Prog>>();
         for (Channel c : all) {
           String key = !c.tvgId.isEmpty() && pr.containsKey(c.tvgId) ? c.tvgId : names.get(c.name.toLowerCase(Locale.US));
@@ -226,7 +229,7 @@ public class LiveData {
             status = st.toString();
           }
         }
-        stage("Saving guide...");
+        loadPercent = GuideLoadProgress.percent(SLOTS, 0, GuideLoadProgress.SAVE, 0, 0); stage("Saving guide...");
         saveCache(app);
       } catch (RuntimeException | LinkageError failure) {
         status = "Guide loading failed: " + failure.getClass().getSimpleName();
@@ -234,7 +237,7 @@ public class LiveData {
         final List<Done> callbacks;
         synchronized (loadLock) {
           retry = version != configuration;
-          loading = false; ready = !retry;
+          loading = false; ready = !retry; loadPercent = -1;
           callbacks = retry ? Collections.<Done>emptyList() : new ArrayList<Done>(loadCallbacks);
           if (!retry) loadCallbacks.clear();
         }

@@ -23,6 +23,13 @@ public class OnAirTest {
       ok(OnAirPolicy.shown(in,new int[]{OnAirPolicy.OFF},true).equals(java.util.Arrays.asList("b","c","d")),"short kinds count unknown");
       ok(OnAirPolicy.shown(in,null,true).equals(in),"null kinds all visible");
       ok(OnAirPolicy.shown(java.util.Collections.<String>emptyList(),k,true).isEmpty(),"empty ok"); }
+    { int sl=3; ok(GuideLoadProgress.percent(sl,0,GuideLoadProgress.PLAYLIST,0,0)==0,"progress starts 0");
+      ok(GuideLoadProgress.percent(sl,0,GuideLoadProgress.XMLTV,0,2)>GuideLoadProgress.percent(sl,0,GuideLoadProgress.PLAYLIST,0,0),"xmltv after playlist");
+      ok(GuideLoadProgress.percent(sl,0,GuideLoadProgress.XMLTV,1,2)>GuideLoadProgress.percent(sl,0,GuideLoadProgress.XMLTV,0,2),"sources done count");
+      ok(GuideLoadProgress.percent(sl,1,GuideLoadProgress.PLAYLIST,0,0)>GuideLoadProgress.percent(sl,0,GuideLoadProgress.XMLTV,2,2)-1,"next slot not behind");
+      ok(GuideLoadProgress.percent(sl,2,GuideLoadProgress.XMLTV,5,2)<=GuideLoadProgress.percent(sl,0,GuideLoadProgress.MATCH,0,0),"clamped sub");
+      ok(GuideLoadProgress.percent(sl,0,GuideLoadProgress.MATCH,0,0)<GuideLoadProgress.percent(sl,0,GuideLoadProgress.SAVE,0,0)&&GuideLoadProgress.percent(sl,0,GuideLoadProgress.SAVE,0,0)<100,"match<save<100");
+      ok(GuideLoadProgress.percent(sl,0,GuideLoadProgress.DONE,0,0)==100,"done 100"); int prev=-1; boolean mono=true; for(int i=0;i<sl;i++){ for(int j=0;j<=3;j++){ int p=GuideLoadProgress.percent(sl,i,GuideLoadProgress.XMLTV,j,3); if(p<prev)mono=false; prev=p; } int q=GuideLoadProgress.percent(sl,Math.min(sl-1,i+1),GuideLoadProgress.PLAYLIST,0,0); if(i+1<sl&&q<prev)mono=false; } ok(mono,"monotonic"); }
     System.out.println("onair ok: "+n+" checks");
   }
 }

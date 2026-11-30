@@ -42,12 +42,16 @@ class LiveGuide {
     final int[] renderGeneration = {0};
     final TextView loading = new TextView(a); loading.setTextColor(0xffffffff); loading.setTextSize(18);
     loading.setGravity(Gravity.CENTER); loading.setPadding(a.dp(24), a.dp(24), a.dp(24), a.dp(24));
+    final android.widget.ProgressBar loadBar = new android.widget.ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal); loadBar.setMax(100); loadBar.setIndeterminate(true);
+    loadBar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFFF8A00)); loadBar.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(0xFFFF8A00));
+    final LinearLayout loadingBox = new LinearLayout(a); loadingBox.setOrientation(LinearLayout.VERTICAL); loadingBox.setGravity(Gravity.CENTER);
+    loadingBox.addView(loading, new LinearLayout.LayoutParams(-2, -2)); loadingBox.addView(loadBar, new LinearLayout.LayoutParams(a.dp(360), a.dp(10)));
     final Runnable showLoading = new Runnable() { public void run() {
       captureFocus(a, rec, body); ++renderGeneration[0]; setPager(a, rec, null);
       if (rec.pendingSort != null) rec.pendingSort.cancel(true);
       bar.setVisibility(View.GONE); status.setVisibility(View.GONE);
       body.removeAllViews(); loading.setText(DebugOverlay.guideLoading(DebugOverlay.enabled(a), LiveData.loadingStage));
-      body.addView(loading, new FrameLayout.LayoutParams(-1, -1));
+      applyLoadBar(loadBar); if (loadingBox.getParent() != null) ((ViewGroup) loadingBox.getParent()).removeView(loadingBox); body.addView(loadingBox, new FrameLayout.LayoutParams(-1, -1));
     }};
     final Runnable[] startLoad = new Runnable[1];
     startLoad[0] = new Runnable() { public void run() {
@@ -55,7 +59,7 @@ class LiveGuide {
       LiveData.load(a, new LiveData.Progress() {
         public void progress(final String stage) {
           a.runOnUiThread(new Runnable() { public void run() {
-            if (rec.alive() && !a.isFinishing() && !a.isDestroyed()) loading.setText(DebugOverlay.guideLoading(DebugOverlay.enabled(a), stage));
+            if (rec.alive() && !a.isFinishing() && !a.isDestroyed()) { loading.setText(DebugOverlay.guideLoading(DebugOverlay.enabled(a), stage)); applyLoadBar(loadBar); }
           }});
         }
         public void done() {
@@ -91,7 +95,7 @@ class LiveGuide {
       body.removeAllViews();
       bar.setVisibility(View.GONE); status.setVisibility(View.GONE);
       loading.setText(DebugOverlay.guideLoading(DebugOverlay.enabled(a), "Sorting channels..."));
-      body.addView(loading, new FrameLayout.LayoutParams(-1, -1));
+      applyLoadBar(loadBar); if (loadingBox.getParent() != null) ((ViewGroup) loadingBox.getParent()).removeView(loadingBox); body.addView(loadingBox, new FrameLayout.LayoutParams(-1, -1));
       final List<LiveData.Channel> playlist = visible(a);
       final int mode = ChannelOrder.mode(a);
       final Context app = a.getApplicationContext();
@@ -245,6 +249,12 @@ class LiveGuide {
     new OsdDialog.Builder(a).setTitle("Live TV playlists").setView(s).setPositiveButton("Save", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       for (int i = 0; i < LiveData.SLOTS; i++) LiveData.setSlot(a, i, m[i].getText().toString(), e[i].getText().toString());
       LauncherSync.changed(a); }}).setNegativeButton("Cancel", null).show();
+  }
+
+  /** Real stage percent while the guide loads; unknown (sorting or not started) stays indeterminate. */
+  static void applyLoadBar(android.widget.ProgressBar bar) {
+    int p = LiveData.loadPercent;
+    if (p < 0) { bar.setIndeterminate(true); } else { bar.setIndeterminate(false); bar.setProgress(p); }
   }
 
   /** Default ON. Only confirmed off-air channels are hidden; they come back when probes or tunes see them live. */
