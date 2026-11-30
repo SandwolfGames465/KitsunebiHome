@@ -1,9 +1,10 @@
 package com.android.cts.kitsunebihome;
 
 /**
- * Startup hold decision, pure Java 8. While the player is paused under cover the caller feeds
- * cumulative bytes (readBytes, widened unsigned) and asks release(). The buffer figure is an
- * estimate (bytes read / stream rate), not a real queue depth.
+ * Startup hold decision, pure Java 8. The caller feeds cumulative bytes read (widened unsigned)
+ * while the player starts and asks release(). The player is not paused externally (that stops
+ * adaptive HTTP), so the buffer figure is an estimate of delivery (bytes read / stream rate),
+ * not a real queue depth.
  */
 final class TuneInHold {
   static final long PROBE_MS = 2000, MAX_MS = 15000;
@@ -41,7 +42,7 @@ final class TuneInHold {
     if (priorBps > 0 && thr > 0 && wall - start < PRIOR_MS) return Math.min(thr, priorBps);
     return thr;
   }
-  /** Estimated buffered media ms, or -1 when stream rate unknown. */
+  /** Estimated delivered media ms (bytes read / stream rate), not a queue depth;, or -1 when stream rate unknown. */
   long estimatedBufferMs() { return streamBps > 0 ? (long) (totalBytes * 1000.0 / streamBps) : -1; }
   /** Desired hold length in ms given evidence so far (probe not over = PROBE_MS). */
   long desiredHoldMs(long wall) {
@@ -56,6 +57,18 @@ final class TuneInHold {
     // in between: time to fetch targetMs of media at the observed rate, within bounds
     double need = targetMs * streamBps / thr;
     return Math.max(PROBE_MS, Math.min(MAX_MS, (long) need + PROBE_MS / 2));
+  }
+  /**
+   * As release(wall), but when no byte progress is observed (counter unavailable) and the
+   * native player reports ready (Buffering 100 plus an actual frame, not a queue claim), release
+   * from PROBE_MS instead of forcing MAX_MS. Positive measured slow evidence is still honored.
+   */
+  boolean release(long wall, boolean nativeReady) {
+    long el = wall - start;
+    if (el >= MAX_MS) return true;
+    if (el < PROBE_MS) return false;
+    if (!(effectiveThroughput(wall) > 0)) return nativeReady;
+    return release(wall);
   }
   boolean release(long wall) {
     long el = wall - start;

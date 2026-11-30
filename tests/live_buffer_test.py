@@ -133,6 +133,17 @@ public final class LiveBufferTest {
     ok(sd == null && h.release(2000));
     se.ts = 2000; sd = LiveBufferStore.Entry.decode(se.encode(), 3000);
     ok(sd != null && new TuneInHold(0,3000,100000,sd.speedBps).priorBps == 20000);
+    // nativeReady overload
+    h = new TuneInHold(0,3000,100000); h.sample(0,0); h.sample(2000,0);
+    ok(h.release(2000,true) && !h.release(2000,false) && !h.release(14999,false) && h.release(15000,false));
+    ok(!h.release(1999,true));
+    h = new TuneInHold(0,3000,100000); ok(h.release(2000,true) && !h.release(2000,false)); // no counter at all
+    h = new TuneInHold(0,3000,100000); h.sample(0,0); h.sample(2000,200000);
+    ok(!h.release(2000,true) && !h.release(10000,true) && h.release(15000,true));
+    h = new TuneInHold(0,3000,100000); h.sample(0,0); h.sample(2000,1000000);
+    ok(h.release(2000,true) && h.release(2000,false));
+    h = new TuneInHold(0,3000,100000,20000); h.sample(0,0); h.sample(2000,1000000);
+    ok(!h.release(2000,true) && !h.release(4999,true));
     // store pure parts
     String k1 = LiveBufferStore.channelKey(1,"abc","tv.1"), k2 = LiveBufferStore.channelKey(2,"abc","tv.1");
     ok(!k1.equals(k2) && k1.startsWith("c") && k1.equals(LiveBufferStore.channelKey(1,"abc","tv.1")));
