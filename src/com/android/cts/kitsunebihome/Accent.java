@@ -17,12 +17,20 @@ final class Accent {
   static int get() { return color; }
   /** True only when the current accent came from the wallpaper palette. */
   static boolean fromWallpaper() { return wallpaper; }
+  /** Lighter variant of the accent for secondary text such as guide channel numbers. */
+  static int light() { return ORANGE == color ? 0xffffb54a : lighten(color); }
+  static int lighten(int c) { return Color.argb(255, (Color.red(c) + 255 * 2) / 3 > 255 ? 255 : Color.red(c) + (255 - Color.red(c)) / 3, Color.green(c) + (255 - Color.green(c)) / 3, Color.blue(c) + (255 - Color.blue(c)) / 3); }
   /** Accent with its own alpha, for translucent fills. */
   static int fill(int alpha) { return (alpha << 24) | (color & 0xffffff); }
 
   /** Pure policy. primary is the wallpaper primary color or 0 when none reported. Returns ORANGE below API31 or without a color. */
-  static int choose(int sdk, int primary) {
-    if (sdk < 31 || primary == 0) return ORANGE;
+  static int choose(int sdk, int primary) { return choose(sdk, 0, primary); }
+
+  /** systemAccent is the real system dynamic palette color (system_accent1_300) or 0 when absent; it wins on API31+. Otherwise wallpaper-derived fallback. */
+  static int choose(int sdk, int systemAccent, int primary) {
+    if (sdk < 31) return ORANGE;
+    if (systemAccent != 0) return systemAccent | 0xff000000;
+    if (primary == 0) return ORANGE;
     float[] hsv = new float[3];
     Color.colorToHSV(primary | 0xff000000, hsv);
     if (hsv[1] < 0.15f) return ORANGE; // grey wallpaper: no usable hue
@@ -33,15 +41,16 @@ final class Accent {
 
   /** Reads the current wallpaper colors and publishes. Returns true when the accent changed. */
   static boolean refresh(Context c) {
-    int primary = 0;
+    int primary = 0, system = 0;
     if (Build.VERSION.SDK_INT >= 31) {
+      try { system = c.getColor(android.R.color.system_accent1_300); } catch (RuntimeException ignored) {}
       try {
         WallpaperManager wm = (WallpaperManager) c.getSystemService(Context.WALLPAPER_SERVICE);
         WallpaperColors wc = wm == null ? null : wm.getWallpaperColors(WallpaperManager.FLAG_SYSTEM);
         if (wc != null) primary = wc.getPrimaryColor().toArgb();
       } catch (RuntimeException ignored) {}
     }
-    return publish(choose(Build.VERSION.SDK_INT, primary), primary != 0 && Build.VERSION.SDK_INT >= 31);
+    return publish(choose(Build.VERSION.SDK_INT, system, primary), (primary != 0 || system != 0) && Build.VERSION.SDK_INT >= 31);
   }
 
   static boolean publish(int next, boolean fromWp) {

@@ -27,7 +27,7 @@ class GuideNowLine extends View {
   GuideNowLine(Context c, long t0, float ppm, int hours, Runnable onMinute) {
     super(c);
     this.t0 = t0; this.ppm = ppm; this.hours = hours; this.onMinute = onMinute;
-    paint.setColor(0xffffa000); paint.setStyle(Paint.Style.FILL);
+    paint.setColor(Accent.get()); paint.setStyle(Paint.Style.FILL);
     setFocusable(false); setClickable(false); setFocusableInTouchMode(false);
     setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     setWillNotDraw(false);
@@ -55,5 +55,5 @@ class GuideNowLine extends View {
     super.onDetachedFromWindow();
   }
 
-  @Override protected void onDraw(Canvas canvas) { canvas.drawRect(0, 0, getWidth(), getHeight(), paint); }
+  @Override protected void onDraw(Canvas canvas) { paint.setColor(Accent.get()); canvas.drawRect(0, 0, getWidth(), getHeight(), paint); }
 }

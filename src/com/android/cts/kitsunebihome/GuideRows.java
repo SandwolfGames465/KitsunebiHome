@@ -126,7 +126,7 @@ final class GuideRows extends RecyclerView.Adapter<GuideRows.Holder> {
     if(type!=0)clp.setMargins(0,1,0,1);item.addView(c,clp);
     ImageView logo=new ImageView(a);c.addView(logo,new LinearLayout.LayoutParams(a.dp(36),a.dp(36)));
     LinearLayout texts=new LinearLayout(a);texts.setOrientation(LinearLayout.VERTICAL);texts.setPadding(a.dp(4),0,0,0);
-    TextView number=new TextView(a);number.setTag("channelNumber");number.setTextColor(0xffffb54a);number.setTypeface(Typeface.DEFAULT_BOLD);number.setSingleLine();number.setTextSize(a.land?17:14);texts.addView(number);
+    TextView number=new TextView(a);number.setTag("channelNumber");number.setTextColor(Accent.light());number.setTypeface(Typeface.DEFAULT_BOLD);number.setSingleLine();number.setTextSize(a.land?17:14);texts.addView(number);
     TextView name=new TextView(a);name.setTextColor(0xffffffff);name.setMaxLines(1);name.setEllipsize(android.text.TextUtils.TruncateAt.END);name.setTextSize(a.land?15:12);texts.addView(name);
     c.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
     Axis axis=new Axis();item.addView(axis,new LinearLayout.LayoutParams(0,-1,1));
