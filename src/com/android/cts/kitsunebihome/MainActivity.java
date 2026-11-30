@@ -323,7 +323,7 @@ public class MainActivity extends Activity {
           if (k == KeyEvent.KEYCODE_DPAD_UP && favGrid != null) {
             if (e.getAction() == KeyEvent.ACTION_DOWN) {
               int[] loc = new int[2]; v.getLocationOnScreen(loc);
-              favGrid.enterFromBelow(loc[0] + v.getWidth() / 2f);
+              favGrid.enterFromBelow(loc[0] + v.getWidth() / 2f, v);
             }
             return true;
           }

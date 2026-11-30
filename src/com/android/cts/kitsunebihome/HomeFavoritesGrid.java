@@ -14,6 +14,16 @@ final class HomeFavoritesGrid {
   final GridLayoutManager lm;
   final int cols;
   final FocusPolicy.Pending pending = new FocusPolicy.Pending();
+  final HomeEntry entry = new HomeEntry(pending);
+  View entrySource;
+  final HomeEntry.Env env = new HomeEntry.Env() {
+    public boolean gridHasFocus() { return rv.hasFocus(); }
+    public boolean sourceHasFocus() { return entrySource != null && entrySource.hasFocus(); }
+    public boolean sourceAttached() { return entrySource != null && entrySource.isAttachedToWindow(); }
+    public boolean positionAttached(int pos) { return lm.findViewByPosition(pos) != null; }
+    public boolean focus(int pos) { View v = lm.findViewByPosition(pos); return v != null && v.requestFocus(); }
+    public void scrollTo(int pos) { lm.scrollToPosition(pos); }
+  };
   final MainActivity act;
 
   private HomeFavoritesGrid(MainActivity a, int cols) {
@@ -39,14 +49,10 @@ final class HomeFavoritesGrid {
       @Override public View onFocusSearchFailed(View focused, int dir, RecyclerView.Recycler r, RecyclerView.State s) { return null; }
       @Override public void onLayoutCompleted(RecyclerView.State state) {
         super.onLayoutCompleted(state);
-        if (pending.pos < 0) return;
-        if (!rv.hasFocus() && !self.entering) { pending.clear(); return; }
-        View v = findViewByPosition(pending.pos);
-        if (pending.resolve(v != null)) { pending.clear(); self.entering = false; v.requestFocus(); }
+        self.entry.onLayout(self.env);
       }
     };
   }
-  boolean entering;
 
   /** Dock row 1 cell closest to the focused favorite's centre, or null. */
   View dockTarget(View item) {
@@ -61,15 +67,14 @@ final class HomeFavoritesGrid {
   }
 
   /** Dock Up: focus the last favorites row, closest column to screen x. Returns false if no favorites. */
-  boolean enterFromBelow(float screenX) {
+  boolean enterFromBelow(float screenX, View source) {
     int count = lm.getItemCount();
     if (count <= 0 || rv.getWidth() <= 0) return false;
     int[] loc = new int[2]; rv.getLocationOnScreen(loc);
     int col = HomeFavoritesPolicy.nearestColumn(screenX - loc[0] - rv.getPaddingLeft(), rv.getWidth() - rv.getPaddingLeft() - rv.getPaddingRight(), cols);
     int t = HomeFavoritesPolicy.lastRowTarget(count, cols, col);
-    View v = lm.findViewByPosition(t);
-    if (v != null) { pending.clear(); v.requestFocus(); return true; }
-    entering = true; pending.set(t); lm.scrollToPosition(t); return true;
+    entrySource = source;
+    return entry.enter(env, t);
   }
 
   static HomeFavoritesGrid build(final MainActivity a, final List<ApplicationInfo> apps, int cols) {
@@ -77,7 +82,7 @@ final class HomeFavoritesGrid {
     final RecyclerView rv = g.rv;
     rv.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
       public void onViewAttachedToWindow(View v) {}
-      public void onViewDetachedFromWindow(View v) { g.pending.clear(); g.entering = false; }
+      public void onViewDetachedFromWindow(View v) { g.entry.clear(); g.entrySource = null; }
     });
     rv.setLayoutManager(g.lm); rv.setItemAnimator(null); rv.setClipToPadding(false); rv.setFocusable(false);
     rv.setPadding(a.dp(8), a.dp(4), a.dp(8), a.dp(4));
@@ -87,7 +92,7 @@ final class HomeFavoritesGrid {
     }
     RecyclerView.Adapter<VH> ad = new RecyclerView.Adapter<VH>() {
       public int getItemCount() { return apps.size(); }
-      public long getItemId(int i) { return apps.get(i).packageName.hashCode(); }
+      public long getItemId(int i) { return i; }
       public VH onCreateViewHolder(ViewGroup p, int t) {
         View c = a.cell(apps.get(0), 0, true);
         c.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
