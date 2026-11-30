@@ -489,7 +489,9 @@ public class MainActivity extends Activity {
     p.addView(r.favGrid.rv, new LinearLayout.LayoutParams(-1, 0, 1f));
     // Dock grows upward, revealing row 2 below the always-visible row 1.
     if (sp.getBoolean("hideDock", false)) return p;
-    DockBox d = new DockBox(this); d.setOrientation(LinearLayout.VERTICAL); d.setBackgroundColor(0x11000000);
+    DockBox d = new DockBox(this); d.setOrientation(LinearLayout.VERTICAL);
+    if (AeroDockBackground.enabled(sp)) { AeroDockBackground ab = new AeroDockBackground(this, d); d.setBackground(ab); ab.ensure(); }
+    else d.setBackgroundColor(0x11000000);
     final GridLayout g1 = new GridLayout(this); final int dc = dockCols(); g1.setColumnCount(dc); g1.setRowCount(1);
     final GridLayout g2 = new GridLayout(this); g2.setColumnCount(dc); g2.setRowCount(1);
     r.dockAvoidance = d;
@@ -526,7 +528,9 @@ public class MainActivity extends Activity {
     final android.animation.ValueAnimator an = android.animation.ValueAnimator.ofInt(start, open ? full : 0); an.setDuration(220);
     rec.dockAnimator = an; dockAnimator = an;
     an.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() { public void onAnimationUpdate(android.animation.ValueAnimator va) {
-      if (rec.destroyed) return; ViewGroup.LayoutParams lp = r.getLayoutParams(); lp.height = (Integer) va.getAnimatedValue(); r.setLayoutParams(lp); }});
+      if (rec.destroyed) return; ViewGroup.LayoutParams lp = r.getLayoutParams(); int height = (Integer) va.getAnimatedValue();
+      // A zero-height opening traversal clears the focused row child on API 28+.
+      lp.height = open ? Math.max(1, height) : height; r.setLayoutParams(lp); }});
     an.addListener(new android.animation.AnimatorListenerAdapter() {
       boolean cancelled;
       @Override public void onAnimationCancel(android.animation.Animator x) { cancelled = true; }
@@ -1307,7 +1311,7 @@ public class MainActivity extends Activity {
   @Override protected void onDestroy() { if (iconDrag != null) iconDrag.cancel(); CarrierReapply.detach(this); Accent.stop(this);
     if (statusIp != null) statusIp.stop();
     if (pager != null) pager.abort(); if (page != null) page.destroy(this); unregisterRemoved(); super.onDestroy(); }
-  @Override protected void onResume() { super.onResume(); if(updaterSetup==null)updaterSetup=new UpdaterSetup(this); updaterSetup.resume(); CarrierReapply.attach(this, this); if (Accent.refresh(this)) accentChanged(); if(statusIp!=null)statusIp.start(); reloadFromPrefs(); SecureSettingsAccess.ensure(this); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); ChannelHealthJob.kick(this); ChannelHealthJob.watchNetwork(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
+  @Override protected void onResume() { super.onResume(); if(updaterSetup==null)updaterSetup=new UpdaterSetup(this); updaterSetup.resume(); CarrierReapply.attach(this, this); if (Accent.refresh(this)) accentChanged(); if(statusIp!=null)statusIp.start(); reloadFromPrefs(); SecureSettingsAccess.ensure(this); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); ChannelHealthJob.kick(this); ChannelHealthJob.watchNetwork(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); AeroDockBackground.refreshOn(this); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
   @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {
     LastInput.note(this, e); if (HomeKeyService.localJoystick(e)) return true; return super.dispatchGenericMotionEvent(e);
   }

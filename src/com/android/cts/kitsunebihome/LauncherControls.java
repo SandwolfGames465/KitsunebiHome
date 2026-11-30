@@ -168,6 +168,7 @@ final class LauncherControls {
     if (StatusIp.offered(a)) toggleRow(a, labels, acts, "Show IP on Status Bar", StatusIp.KEY, false, null);
     labels.add("Launcher wallpaper"); acts.add(new Runnable() { public void run() { launcherAction(a, "wallpaper"); }});
     toggleRow(a, labels, acts, "Force app wallpaper", "wallForce", false, null);
+    toggleRow(a, labels, acts, "Aero glass dock", AeroDockBackground.KEY, true, new Runnable() { public void run() { LauncherSync.changed(a); }});
     toggleRow(a, labels, acts, "Hide Games from Apps", "hideGamesFromApps", true, null);
     final TabState ts = TabState.load(a);
     if (ts.widgetsOk) for (java.util.Map.Entry<String, String> location : WidgetButtons.locations(ts.tabs).entrySet())

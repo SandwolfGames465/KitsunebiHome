@@ -81,6 +81,7 @@ final class LauncherWallpaper {
       layer.setBackgroundColor(Color.TRANSPARENT);
       a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER);
     }
+    AeroDockBackground.refreshOn(a);
   }
 
   static Bitmap decode(File f) {
