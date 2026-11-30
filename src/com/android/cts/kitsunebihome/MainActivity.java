@@ -282,7 +282,11 @@ public class MainActivity extends Activity {
     if (canAdd) { wl.setLongClickable(true); wl.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { addChoice(); return true; }}); }
     ScrollView ws = new ScrollView(this); ws.setClipChildren(true); ws.addView(wl); ws.setFillViewport(true);
     if (canAdd) { ws.setLongClickable(true); ws.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { addChoice(); return true; }}); }
-    p.addView(ws, new LinearLayout.LayoutParams(-1, 0, 0.9f));
+    boolean dataVisible = !sp.getBoolean("dataHidden", false);
+    int area = HomeFavoritesPolicy.widgetArea(widgetsOk, dataVisible, inputs != null, widgetsOk ? intList("homew").size() : 0, canAdd && WidgetButtons.shown(this, "home"));
+    if (area == HomeFavoritesPolicy.WEIGHT) p.addView(ws, new LinearLayout.LayoutParams(-1, 0, 0.9f));
+    else if (area == HomeFavoritesPolicy.WRAP) p.addView(ws, new LinearLayout.LayoutParams(-1, -2));
+    else if (canAdd) { p.setLongClickable(true); p.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { addChoice(); return true; }}); }
     // recents
     HorizontalScrollView rs = new HorizontalScrollView(this); rs.setHorizontalScrollBarEnabled(false);
     LinearLayout rl = new LinearLayout(this); rs.addView(rl);
@@ -292,7 +296,9 @@ public class MainActivity extends Activity {
     // grid: non-hidden apps
     List<ApplicationInfo> l = new ArrayList<ApplicationInfo>();
     for (String pk : favApps()) { try { l.add(getPackageManager().getApplicationInfo(pk, 0)); } catch (Exception e) {} }
-    if (l.size() > 0) p.addView(grid(l, true), new LinearLayout.LayoutParams(-1, 0, 1.4f));
+    favGrid = null;
+    if (l.size() > 0) { favGrid = HomeFavoritesGrid.build(this, l, cols()); p.addView(favGrid.rv, new LinearLayout.LayoutParams(-1, 0, area == HomeFavoritesPolicy.WEIGHT ? 1.4f : 1f)); }
+    else if (area != HomeFavoritesPolicy.WEIGHT) p.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1f));
     // Dock grows upward, revealing row 2 below the always-visible row 1.
     if (dockAnimator != null) { dockAnimator.cancel(); dockAnimator = null; }
     dockOpen = false;
@@ -313,7 +319,15 @@ public class MainActivity extends Activity {
           if (k == KeyEvent.KEYCODE_DPAD_DOWN) {
             if (e.getAction() == KeyEvent.ACTION_DOWN) { setDock(true); g2.getChildAt(column).requestFocus(); }
             return true;
-          } return false; }});
+          }
+          if (k == KeyEvent.KEYCODE_DPAD_UP && favGrid != null) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN) {
+              int[] loc = new int[2]; v.getLocationOnScreen(loc);
+              favGrid.enterFromBelow(loc[0] + v.getWidth() / 2f);
+            }
+            return true;
+          }
+          return false; }});
         g1.addView(c, lp);
       } else {
         c.setOnKeyListener(new View.OnKeyListener() { public boolean onKey(View v, int k, KeyEvent e) {
@@ -332,7 +346,7 @@ public class MainActivity extends Activity {
     return p;
   }
 
-  boolean dockOpen; GridLayout dockRow1, dockRow2;
+  boolean dockOpen; GridLayout dockRow1, dockRow2; HomeFavoritesGrid favGrid;
   android.animation.ValueAnimator dockAnimator;
   void setDock(final boolean open) {
     final GridLayout r = dockRow2; if (r == null || open == dockOpen) return;
