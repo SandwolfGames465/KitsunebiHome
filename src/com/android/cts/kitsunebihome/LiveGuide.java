@@ -265,11 +265,12 @@ class LiveGuide {
     new Handler(Looper.getMainLooper()).postDelayed(new Runnable() { public void run() {
       if (!rec.alive() || a.isFinishing() || a.isDestroyed() || generation != renderGeneration[0]) return;
       final Runnable self = this;
+      if (!rec.active) { new Handler(Looper.getMainLooper()).postDelayed(self, HEALTH_POLL_MS); return; } // offscreen: no work, no redraw
       new Thread(new Runnable() { public void run() {
         final boolean changed = !sig.equals(hideSig(app, all));
         a.runOnUiThread(new Runnable() { public void run() {
           if (!rec.alive() || a.isFinishing() || a.isDestroyed() || generation != renderGeneration[0]) return;
-          if (changed) redraw[0].run(); else new Handler(Looper.getMainLooper()).postDelayed(self, HEALTH_POLL_MS);
+          if (changed) { if (rec.active) redraw[0].run(); else rec.whenActiveLatest(-3100, new Runnable() { public void run() { redraw[0].run(); }}); } else new Handler(Looper.getMainLooper()).postDelayed(self, HEALTH_POLL_MS);
         }});
       }}, "KitsunebiGuideHealthWatch").start();
     }}, HEALTH_POLL_MS);

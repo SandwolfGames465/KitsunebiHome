@@ -106,6 +106,21 @@ public class GuideRecyclerTest {
   LiveGuide.restoreFocus(a,rec,content,content,content,1,new int[]{1},data);layout();layout();assertEquals(405,focused());
   focus(407,false);LiveGuide.restoreFocus(a,rec,content,content,content,1,new int[]{1},data);layout();layout();assertEquals(407,focused());
  }
+ @Test public void hiddenLastChannelFallsBackToDefaultAndRecoveryRestores(){
+  List<LiveData.Channel> shown=new ArrayList<LiveData.Channel>();for(LiveData.Channel c:data)if(!"channel-351".equals(c.id))shown.add(c);
+  build(shown);GuideFocus.clear();rec.guideLastTuned="";LiveData.rememberTuned(a,"channel-351");
+  LiveGuide.restoreFocus(a,rec,content,content,content,1,new int[]{1},shown);layout();layout();
+  int row=focused();String[] ids=pager.content.ids;
+  assertTrue("no focus restored onto a hidden row",row<0||!"channel-351".equals(ids[row]));
+  assertEquals("hidden last channel is not marked as returned","",rec.guideLastTuned);
+  // UNKNOWN or hide OFF: channel visible again, recall works
+  build(data);GuideFocus.clear();
+  LiveGuide.restoreFocus(a,rec,content,content,content,1,new int[]{1},data);layout();layout();
+  assertEquals(351,focused());assertEquals("channel-351",rec.guideLastTuned);
+  // empty list is safe
+  List<LiveData.Channel> none=new ArrayList<LiveData.Channel>();build(none);GuideFocus.clear();rec.guideLastTuned="";
+  LiveGuide.restoreFocus(a,rec,content,content,content,1,new int[]{1},none);layout();layout();assertEquals(-1,focused());
+ }
  @Test public void staleAndOffscreenAndDeliberateOutsideFocusDoNotSteal(){
   build(data);focus(2,false);LiveData.rememberTuned(a,"channel-351");
   int[] generation={1};LiveGuide.restoreFocus(a,rec,content,content,content,1,generation,data);generation[0]++;layout();assertEquals(2,focused());
