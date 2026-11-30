@@ -1091,7 +1091,7 @@ public class MainActivity extends Activity {
     box.addView(tv,new LinearLayout.LayoutParams(-1,-2));
     TextView ip = new TextView(this);ip.setTextSize(land ? 18 : 15);ip.setTextColor(0xffffffff);shadow(ip);ip.setSingleLine(true);ip.setVisibility(View.GONE);box.addView(ip,new LinearLayout.LayoutParams(-1,-2));
     r.dataIp = new DataWidgetIp(this,r,ip);
-    View.OnLongClickListener hold = new View.OnLongClickListener() { public boolean onLongClick(View v) { dataMenu(); return true; }};
+    final String wid = r.dataId; View.OnLongClickListener hold = new View.OnLongClickListener() { public boolean onLongClick(View v) { dataMenu(wid); return true; }};
     box.setOnLongClickListener(hold);tv.setOnLongClickListener(hold);ip.setOnLongClickListener(hold);
     r.lastBytes = TrafficStats.getTotalRxBytes() + TrafficStats.getTotalTxBytes(); r.lastT = SystemClock.elapsedRealtime(); r.interval = 3000;
     r.wantsTick = true; if (r.active) startTick(r);
@@ -1104,28 +1104,30 @@ public class MainActivity extends Activity {
       sp.edit().putInt(DataWidgetIp.KEY,mode).apply();d.dismiss();if(page!=null && page.dataIp!=null)page.dataIp.refresh();
     }}).setNegativeButton("Cancel",null).show();
   }
-  void dataMenu() {
-    new OsdDialog.Builder(this).setTitle("Data usage").setItems(DataWidgetIp.offered(this) ? new String[]{"Hide", "Period...", "Set billing cycle day...", "Show IP", "Units...", "Base and bits...", "Refresh rate..."} : new String[]{"Hide", "Period...", "Set billing cycle day...", "Units...", "Base and bits...", "Refresh rate..."}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+  void dataMenu(final String id) {
+    new OsdDialog.Builder(this).setTitle("Data usage").setItems(DataWidgetIp.offered(this) ? new String[]{"Hide", "Period...", "Set billing cycle day...", "Show IP", "Units...", "Decimal or binary...", "Bandwidth bytes or bits...", "Refresh rate..."} : new String[]{"Hide", "Period...", "Set billing cycle day...", "Units...", "Decimal or binary...", "Bandwidth bytes or bits...", "Refresh rate..."}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
       if (w == 0) { sp.edit().putBoolean("dataHidden", true).apply(); select(cur); }
       if (w == 1) dataModePick();
       if (w == 2) cycleDayPick();
       int ipOff = DataWidgetIp.offered(MainActivity.this) ? 1 : 0;
       if (ipOff == 1 && w == 3) dataIpPick();
-      if (w == 3 + ipOff) dataUnitPick();
-      if (w == 4 + ipOff) dataBasePick();
-      if (w == 5 + ipOff) dataRefreshPick();
+      if (w == 3 + ipOff) dataUnitPick(id);
+      if (w == 4 + ipOff) dataBasePick(id);
+      if (w == 5 + ipOff) dataBitsPick(id);
+      if (w == 6 + ipOff) dataRefreshPick(id);
     }}).show();
   }
-  void dataUnitPick() {
-    new OsdDialog.Builder(this).setTitle("Data unit").setSingleChoiceItems(DataUnits.UNITS, sp.getInt(DataUnits.K_UNIT, 0), new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) { sp.edit().putInt(DataUnits.K_UNIT, w).apply(); d.dismiss(); }}).setNegativeButton("Cancel", null).show();
+  void dataUnitPick(final String id) {
+    new OsdDialog.Builder(this).setTitle("Data unit").setSingleChoiceItems(DataUnits.UNITS, DataUnits.unit(sp, id) + 1, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) { DataUnits.put(sp, id, "unit", w - 1); d.dismiss(); }}).setNegativeButton("Cancel", null).show();
   }
-  void dataBasePick() {
-    new OsdDialog.Builder(this).setTitle("Base and bandwidth").setItems(new String[]{"Base 1000 (KB = 1000 B)", "Base 1024 (KB = 1024 B)", "Bandwidth in bytes (B/s)", "Bandwidth in bits (b/s)"}, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
-      if (w < 2) sp.edit().putBoolean(DataUnits.K_BASE, w == 1).apply(); else sp.edit().putBoolean(DataUnits.K_BITS, w == 3).apply();
-    }}).show();
+  void dataBasePick(final String id) {
+    new OsdDialog.Builder(this).setTitle("Decimal or binary").setSingleChoiceItems(new String[]{"Decimal (KB, MB, GB = 1000)", "Binary (KiB, MiB, GiB = 1024)"}, DataUnits.binary(sp, id) ? 1 : 0, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) { DataUnits.put(sp, id, "binary", w == 1); d.dismiss(); }}).setNegativeButton("Cancel", null).show();
   }
-  void dataRefreshPick() {
-    new OsdDialog.Builder(this).setTitle("Refresh rate").setSingleChoiceItems(DataUnits.REFRESH, sp.getInt(DataUnits.K_REFRESH, 0), new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) { sp.edit().putInt(DataUnits.K_REFRESH, w).apply(); d.dismiss(); }}).setNegativeButton("Cancel", null).show();
+  void dataBitsPick(final String id) {
+    new OsdDialog.Builder(this).setTitle("Bandwidth unit").setMessage("Totals always stay in bytes.").setSingleChoiceItems(new String[]{"Bytes per second (B/s)", "Bits per second (b/s)"}, DataUnits.bits(sp, id) ? 1 : 0, new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) { DataUnits.put(sp, id, "bits", w == 1); d.dismiss(); }}).setNegativeButton("Cancel", null).show();
+  }
+  void dataRefreshPick(final String id) {
+    new OsdDialog.Builder(this).setTitle("Refresh rate").setSingleChoiceItems(DataUnits.REFRESH, DataUnits.refreshChoice(sp, id), new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) { DataUnits.put(sp, id, "refresh", w); d.dismiss(); PageRecord r = owner(); if (r != null && r.dataId.equals(id) && r.dataTv != null) { r.interval = DataUnits.MIN_MS; startTick(r); } }}).setNegativeButton("Cancel", null).show();
   }
   void dataModePick() {
     final int n = Build.VERSION.SDK_INT >= 23 ? DMODES.length : 1;
@@ -1203,8 +1205,8 @@ public class MainActivity extends Activity {
         int mode = Build.VERSION.SDK_INT >= 23 ? sp.getInt("dataMode", 0) : 0;
         long tot = b; String lab = "since boot";
         if (mode > 0) { long pb = periodBytes(mode); if (pb >= 0) { tot = pb; lab = DMODES[mode].toLowerCase(Locale.US) + (mobFail ? " (mobile needs phone permission)" : ""); } else lab = "since boot (grant usage access)"; }
-        r.dataTv.setText("Data " + lab + ": " + DataUnits.bytes(tot, sp.getInt(DataUnits.K_UNIT, 0), sp.getBoolean(DataUnits.K_BASE, true)) + "\nCurrent bandwidth use: " + DataUnits.rate(rate, sp.getInt(DataUnits.K_UNIT, 0), sp.getBoolean(DataUnits.K_BASE, true), sp.getBoolean(DataUnits.K_BITS, false)));
-        r.interval = DataUnits.nextInterval(sp.getInt(DataUnits.K_REFRESH, 0), rate, r.interval);
+        r.dataTv.setText(DataUnits.line(lab, tot, rate, DataUnits.unit(sp, r.dataId), DataUnits.binary(sp, r.dataId), DataUnits.bits(sp, r.dataId)));
+        r.interval = DataUnits.nextInterval(DataUnits.refreshChoice(sp, r.dataId), rate, r.interval);
       } else if (r.dataTv != null) r.dataTv.setText("Data usage: not supported on this device");
       r.lastBytes = b; r.lastT = now; h.postDelayed(this, r.interval);
     }};

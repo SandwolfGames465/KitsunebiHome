@@ -26,6 +26,7 @@ final class PageRecord {
   View dockAvoidance;
   TextView dataTv;
   DataWidgetIp dataIp;
+  String dataId = DataUnits.DEFAULT_ID;
   GuidePager guidePager;
   Runnable guideReturn;
   String guideLastTuned = "";
