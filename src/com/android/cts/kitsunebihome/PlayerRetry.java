@@ -6,7 +6,8 @@ final class PlayerRetry {
   private PlayerRetry() {}
   static boolean isRetryKey(int key) {
     return key == KeyEvent.KEYCODE_MEDIA_PLAY || key == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
-      || key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER;
+      || key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER
+      || key == KeyEvent.KEYCODE_NUMPAD_ENTER || key == KeyEvent.KEYCODE_BUTTON_A;
   }
   static boolean canRetry(boolean error, boolean destroyed, boolean retrying, int uriCount) {
     return error && !destroyed && !retrying && uriCount > 0;

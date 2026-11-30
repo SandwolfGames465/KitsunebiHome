@@ -52,13 +52,26 @@ final class RemoteControl {
   private static File blankFile(Context c) { return new File(c.getFilesDir(), BLANK); }
   /** Player side: mark or clear the blank screen state (atomic, same pid rules as the control marker). */
   static void setBlank(Context c, boolean on) {
-    if (!on) { blankFile(c).delete(); return; }
+    if (!on) { deleteBlankOwned(c); return; }
     File dst = blankFile(c), tmp = new File(c.getFilesDir(), BLANK + ".tmp");
     try {
       FileOutputStream o = new FileOutputStream(tmp);
       try { o.write(Integer.toString(proc.myPid()).getBytes("UTF-8")); o.getFD().sync(); } finally { o.close(); }
       if (!tmp.renameTo(dst)) tmp.delete();
     } catch (IOException e) { tmp.delete(); }
+  }
+  /** Deletes the blank marker only when it names this process, never another pid's. */
+  static void deleteBlankOwned(Context c) {
+    String t = read(blankFile(c));
+    if (t == null) return;
+    try { if (Integer.parseInt(t.trim()) != proc.myPid()) return; } catch (NumberFormatException e) { }
+    blankFile(c).delete();
+  }
+  /** Before a hard kill: drop the markers this process owns so no stale blank or control state survives. */
+  static void clearOwned(Context c) {
+    deleteBlankOwned(c);
+    int[] m = parseMarker(read(marker(c)));
+    if (m != null && m[0] == proc.myPid()) marker(c).delete();
   }
   /** Service side: true only while a live player process of this UID owns the blank marker. */
   static boolean blankActive(Context c) {
@@ -96,18 +109,20 @@ final class RemoteControl {
     c.sendBroadcast(new Intent(BROADCAST).setPackage(c.getPackageName()).putExtra(EXTRA, action), PERMISSION);
     return true;
   }
-  interface Target { boolean live(); void run(String action); }
+  interface Target { boolean live(); boolean blank(); void run(String action); }
   static boolean handle(Intent i, Target t) {
     if (i == null || t == null || !BROADCAST.equals(i.getAction())) return false;
     String a = i.getStringExtra(EXTRA);
     if (!allowed(a) || (needsLive(a) && !t.live())) return false;
+    // While blank, ANY private command only restores the screen. Never zap or pause behind the black cover.
+    if (t.blank()) { t.run("unblank"); return true; }
     t.run(a); return true;
   }
   static void register(Context c, BroadcastReceiver r, Handler h, boolean live) {
     IntentFilter f = new IntentFilter(BROADCAST);
     if (Build.VERSION.SDK_INT >= 33) c.registerReceiver(r, f, PERMISSION, h, Context.RECEIVER_NOT_EXPORTED);
     else c.registerReceiver(r, f, PERMISSION, h);
-    blankFile(c).delete();
+    deleteBlankOwned(c);
     writeMarker(c, markerText(proc.myPid(), live));
   }
   /** Temp file then rename, so readers never see a partial marker. */
@@ -123,6 +138,6 @@ final class RemoteControl {
   static void unregister(Context c, BroadcastReceiver r) {
     try { c.unregisterReceiver(r); } catch (RuntimeException e) {}
     int[] m = parseMarker(read(marker(c)));
-    if (m != null && m[0] == proc.myPid()) { marker(c).delete(); blankFile(c).delete(); }
+    if (m != null && m[0] == proc.myPid()) { marker(c).delete(); deleteBlankOwned(c); }
   }
 }

@@ -35,8 +35,32 @@ final class LastInput {
     return key || has(sources, InputDevice.SOURCE_DPAD) || has(sources, InputDevice.SOURCE_KEYBOARD)
         ? "generic" : "none";
   }
+  /** Only navigation and gamepad buttons change the hint mode. Shortcut and system keys never do. */
+  static boolean navKey(int k) {
+    switch (k) {
+      case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_DPAD_DOWN: case KeyEvent.KEYCODE_DPAD_LEFT:
+      case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_DPAD_CENTER:
+      case KeyEvent.KEYCODE_BUTTON_A: case KeyEvent.KEYCODE_BUTTON_B: case KeyEvent.KEYCODE_BUTTON_X:
+      case KeyEvent.KEYCODE_BUTTON_Y: case KeyEvent.KEYCODE_BUTTON_L1: case KeyEvent.KEYCODE_BUTTON_R1:
+      case KeyEvent.KEYCODE_BUTTON_L2: case KeyEvent.KEYCODE_BUTTON_R2: case KeyEvent.KEYCODE_BUTTON_THUMBL:
+      case KeyEvent.KEYCODE_BUTTON_THUMBR: case KeyEvent.KEYCODE_BUTTON_START: case KeyEvent.KEYCODE_BUTTON_SELECT:
+      case KeyEvent.KEYCODE_BUTTON_C: case KeyEvent.KEYCODE_BUTTON_Z: case KeyEvent.KEYCODE_BUTTON_MODE:
+        return true;
+      default: return false;
+    }
+  }
+  static boolean qualifies(InputEvent e) {
+    if (e instanceof KeyEvent) return navKey(((KeyEvent) e).getKeyCode());
+    if (e instanceof MotionEvent) {
+      int s = e.getSource(); MotionEvent m = (MotionEvent) e;
+      if (has(s, InputDevice.SOURCE_TOUCHSCREEN) || has(s, InputDevice.SOURCE_STYLUS)) return true; // touch hides
+      return has(s, InputDevice.SOURCE_JOYSTICK) && m.getActionMasked() == MotionEvent.ACTION_MOVE;
+    }
+    return false;
+  }
   static void note(Context c, InputEvent e) {
-    if (e == null || e.getEventTime() < lastTime) return;
+    if (e == null || !qualifies(e)) return;
+    if (e.getEventTime() < lastTime) return;
     lastTime = e.getEventTime();
     deviceId = e.getDeviceId(); device = e.getDevice();
     int source = e.getSource();

@@ -69,9 +69,13 @@ public class T { static int n; static void ok(boolean b, String m) { n++; if (!b
   java.lang.reflect.Method hd = rc.getDeclaredMethod("handle", Intent.class, Class.forName("com.android.cts.kitsunebihome.RemoteControl$Target")); hd.setAccessible(true);
   final String[] ran = new String[1]; final boolean[] live = {false};
   Class<?> tc = Class.forName("com.android.cts.kitsunebihome.RemoteControl$Target");
-  Object t = java.lang.reflect.Proxy.newProxyInstance(tc.getClassLoader(), new Class<?>[] {tc}, (p, m, x) -> { if (m.getName().equals("live")) return live[0]; ran[0] = (String) x[0]; return null; });
+  final boolean[] blanked = {false};
+  Object t = java.lang.reflect.Proxy.newProxyInstance(tc.getClassLoader(), new Class<?>[] {tc}, (p, m, x) -> { if (m.getName().equals("live")) return live[0]; if (m.getName().equals("blank")) return blanked[0]; ran[0] = (String) x[0]; return null; });
   Intent good = new Intent("com.android.cts.kitsunebihome.action.PLAYER_CONTROL").putExtra("action", "info");
   ok((Boolean) hd.invoke(null, good, t) && "info".equals(ran[0]), "handle info");
+  blanked[0] = true; ran[0] = null; ok((Boolean) hd.invoke(null, good, t) && "unblank".equals(ran[0]), "blank: info only restores"); 
+  Intent ub = new Intent("com.android.cts.kitsunebihome.action.PLAYER_CONTROL"); ub.putExtra("action", "unblank");
+  ok((Boolean) hd.invoke(null, ub, t) && "unblank".equals(ran[0]), "blank: unblank restores only"); blanked[0] = false;
   ran[0] = null; ok(!(Boolean) hd.invoke(null, new Intent("com.android.cts.kitsunebihome.action.PLAYER_CONTROL").putExtra("action", "home"), t) && ran[0] == null, "reject home");
   ok(!(Boolean) hd.invoke(null, new Intent("other").putExtra("action", "info"), t), "reject wrong action");
   ok(!(Boolean) hd.invoke(null, new Intent("com.android.cts.kitsunebihome.action.PLAYER_CONTROL").putExtra("action", "channel_up"), t) && ran[0] == null, "channel needs live");

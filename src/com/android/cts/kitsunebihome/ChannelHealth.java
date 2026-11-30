@@ -42,6 +42,18 @@ public final class ChannelHealth {
     return p.colorFor(c.getApplicationContext() != null ? c.getApplicationContext() : c, identity(ch), System.currentTimeMillis());
   }
 
+  /** Stored health badness 0..1 for a channel, or -1 when the health store cannot be read. Works from any process. */
+  public static double badness(Context c, LiveData.Channel ch) {
+    if (c == null || ch == null) return -1;
+    try {
+      Context app = c.getApplicationContext() != null ? c.getApplicationContext() : c;
+      ChannelHealthProvider p = ChannelHealthProvider.local;
+      if (p != null) return p.badnessFor(app, identity(ch), System.currentTimeMillis());
+      Bundle b = app.getContentResolver().call(URI, ChannelHealthProvider.M_BADNESS, identity(ch), new Bundle());
+      return b == null || !b.containsKey("badness") ? -1 : b.getDouble("badness", -1);
+    } catch (RuntimeException e) { return -1; }
+  }
+
   public static void noteViewing(Context c, LiveData.Channel ch, long viewedMs) {
     if (!ChannelHealthPolicy.validViewing(viewedMs)) return;
     Bundle b = new Bundle(); b.putLong("ms", viewedMs); send(c, ChannelHealthProvider.M_VIEW, ch, b);

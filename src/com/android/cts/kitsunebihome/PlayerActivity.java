@@ -24,7 +24,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   LibVLC vlc; MediaPlayer mp; ParcelFileDescriptor pfd;
   FrameLayout root; SurfaceView video; PlayerSurfaces surfaces; PlayerBanner banner;
   LiveClock cornerClock;
-  CaptionController captions; PlayerMenu menu; View blackout; boolean blank, touchSwallow;
+  FrameLayout top; boolean ccKeyHeld; CaptionController captions; PlayerMenu menu; View blackout; boolean blank, touchSwallow;
   final RemoteLearning.KeyTail blankTail = new RemoteLearning.KeyTail();
   int sessionStalls, menuMode; long sigBytes = -1, sigMs; double sigBps = -1;
   String[] uris, titles, subs, numbers; LiveData.Channel[] channels;
@@ -78,7 +78,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     return 0f;
   }
   double streamBps() {
-    LiveBufferStore.Entry e = bufStore == null || channels == null ? null : bufStore.channel(channels[index].slot, channels[index].id, channels[index].tvgId);
+    LiveBufferStore.Entry e = bufStore == null || channels == null || index < 0 || index >= channels.length ? null : bufStore.channel(channels[index].slot, channels[index].id, channels[index].tvgId);
     return e == null ? 0 : e.streamBps;
   }
   /** Every live tune starts held under a black cover; sampling begins at tune start. */
@@ -274,6 +274,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   static final long FORMAT_POLL_MS = 5000;
   final Runnable formatPoll = new Runnable() { public void run() {
     if (!active || destroyed) return;
+    if (captions != null && mp != null && !pendingTune) { captions.apply(); refreshMenu(); }
     if (mp != null && !pendingTune && !userPaused && !error && !mp.isReleased() && mp.isPlaying()) {
       inspectVideoTrack(); inspectAudioTrack();
     }
@@ -344,15 +345,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       netMonitor = new LiveNetworkMonitor(this, h, new LiveNetworkMonitor.Listener() { public void onState(NetworkLossPolicy.Action a) { onNetwork(a); } });
     }
     captions = new CaptionController(CaptionSettings.store(this));
-    captions.attach(new CaptionController.Port() {
-      MediaPlayer.TrackDescription[] list() {
-        try { return mp == null || destroyed || mp.isReleased() ? null : mp.getSpuTracks(); } catch (RuntimeException e) { return null; }
-      }
-      public int[] ids() { MediaPlayer.TrackDescription[] t = list(); int[] o = new int[t == null ? 0 : t.length]; for (int i = 0; i < o.length; i++) o[i] = t[i].id; return o; }
-      public String[] names() { MediaPlayer.TrackDescription[] t = list(); String[] o = new String[t == null ? 0 : t.length]; for (int i = 0; i < o.length; i++) o[i] = t[i].name; return o; }
-      public int current() { try { return mp == null || mp.isReleased() ? -1 : mp.getSpuTrack(); } catch (RuntimeException e) { return -1; } }
-      public boolean select(int id) { try { return mp != null && !mp.isReleased() && mp.setSpuTrack(id); } catch (RuntimeException e) { return false; } }
-    });
+    captions.attach(capsPort());
     banner = new PlayerBanner(this, root); root.setOnClickListener(new View.OnClickListener() {
       public void onClick(View v) { if (live) showInfo(); else toggle(); }
     });
@@ -360,7 +353,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     root.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
       public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) { resizeVideo(); }
     });
-    setContentView(root); showInfo();
+    top = new FrameLayout(this); top.addView(root, new FrameLayout.LayoutParams(-1, -1)); setContentView(top); showInfo();
     if (Build.VERSION.SDK_INT >= 33) BackCallback.register(this);
     initVlc();
   }
@@ -373,6 +366,22 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     try { if (!mp.setAudioDigitalOutputEnabled(false)) pcmNote = "PCM output not confirmed; loudness leveling may be bypassed by passthrough."; }
     catch (RuntimeException e) { pcmNote = "PCM output could not be forced (" + e.getClass().getSimpleName() + "); loudness leveling may be bypassed by passthrough."; }
   }
+  /** One native snapshot per call; ids and names always come from the same array. */
+  CaptionController.Port capsPort() {
+    return new CaptionController.Port() {
+      public CaptionController.Track[] tracks() {
+        try {
+          if (mp == null || destroyed || mp.isReleased()) return new CaptionController.Track[0];
+          MediaPlayer.TrackDescription[] t = mp.getSpuTracks();
+          CaptionController.Track[] o = new CaptionController.Track[t == null ? 0 : t.length];
+          for (int i = 0; i < o.length; i++) o[i] = new CaptionController.Track(t[i].id, t[i].name);
+          return o;
+        } catch (RuntimeException e) { return new CaptionController.Track[0]; }
+      }
+      public int current() { try { return mp == null || mp.isReleased() ? -1 : mp.getSpuTrack(); } catch (RuntimeException e) { return -1; } }
+      public boolean select(int id) { try { return mp != null && !mp.isReleased() && mp.setSpuTrack(id); } catch (RuntimeException e) { return false; } }
+    };
+  }
   /** Android caption style to libVLC freetype options. Only values the user set; applies from the next player start. */
   void addCaptionStyle(ArrayList<String> options) {
     try {
@@ -380,7 +389,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       if (cm == null) return;
       android.view.accessibility.CaptioningManager.CaptionStyle st = cm.getUserStyle();
       options.addAll(CaptionStyleMap.options(cm.getFontScale(), st.hasForegroundColor(), st.foregroundColor,
-          st.hasBackgroundColor(), st.backgroundColor, st.hasEdgeType() && st.hasEdgeColor(), st.edgeType, st.edgeColor));
+          st.hasBackgroundColor(), st.backgroundColor, st.hasEdgeType(), st.edgeType, st.hasEdgeColor(), st.edgeColor));
     } catch (RuntimeException e) { Log.w(TAG, "Caption style unavailable"); }
   }
   void initVlc() {
@@ -407,6 +416,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
         if (current != PlayerActivity.this || !active || destroyed) return;
         RemoteControl.handle(i, new RemoteControl.Target() {
           public boolean live() { return live; }
+          public boolean blank() { return blank; }
           public void run(String a) { if ("unblank".equals(a)) unblank(); else RemoteActions.run(PlayerActivity.this, a); }
         });
       }
@@ -475,7 +485,6 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       try {
         media.setHWDecoderEnabled(!software, false);
         media.addOption(":http-reconnect");
-        if (!captions.enabled()) media.addOption(CaptionController.OFF_MEDIA_OPTION);
         for (Map.Entry<String, String> option : request.options.entrySet())
           if (!live || !option.getKey().equals("network-caching"))
             media.addOption(":" + option.getKey() + (option.getValue().isEmpty() ? "" : "=" + option.getValue()));
@@ -487,6 +496,8 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
           media.addOption(":adaptive-lowlatency=0");
         }
         else if (!request.options.containsKey("network-caching")) media.addOption(":network-caching=1500");
+        // Captions Off wins over any playlist subtitle option, so it is added last.
+        if (!captions.enabled()) media.addOption(CaptionController.OFF_MEDIA_OPTION);
         mp.setMedia(media);
       } finally { media.release(); }
       pendingTune = false; error = false; userPaused = false;
@@ -504,7 +515,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   void tune(int target) {
     if (target < 0 || target >= uris.length) return;
     h.removeCallbacks(commitDigits); h.removeCallbacks(leave); backAt = 0; digits = "";
-    unblank(); closeMenu(); captions.reset(); sessionStalls = 0;
+    unblank(); closeMenu(); captions.reset(); sessionStalls = 0; sigBytes = -1; sigBps = -1;
     flushView();
     if (target != index) { previous = index; index = target; }
     software = false; userPaused = false; error = false; hasDisplayedFrame = false; countdownStarted = false; terminalReason = ""; failures.reset();
@@ -818,10 +829,10 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     menu.updateSignal(SignalInfo.lines(signalInput())); h.postDelayed(this, 1000);
   }};
   void ensureOverlays() {
-    if (menu == null) { menu = new PlayerMenu(this, root); }
+    if (menu == null) { menu = new PlayerMenu(this, root); menu.setListener(new PlayerMenu.Listener() { public void onRow(int i) { menuSelect(); } }); }
     if (blackout == null) {
       blackout = new View(this); blackout.setBackgroundColor(0xff000000); blackout.setVisibility(View.GONE);
-      root.addView(blackout, new FrameLayout.LayoutParams(-1, -1));
+      top.addView(blackout, new FrameLayout.LayoutParams(-1, -1));
     }
   }
   boolean menuAvailable() { return live && !error && !destroyed && active && !blank; }
@@ -831,8 +842,10 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
   void showTop(int sel) {
     menuMode = 1;
-    String cc = captions.trackCount() == 0 ? CaptionController.NONE : captions.statusText();
-    menu.show(PlayerOk.MENU_LABELS, new String[] {cc, "", ""}, sel);
+    String cc = captions.statusText();
+    boolean noCc = captions.trackCount() == 0;
+    menu.show(PlayerOk.MENU_LABELS, new String[] {noCc ? "" : cc, "", ""}, new boolean[] {noCc, false, false},
+        new String[] {noCc ? "CC, unavailable, no captions available" : null, null, null}, noCc ? 1 : sel);
     h.removeCallbacks(menuHide); h.postDelayed(menuHide, 8000);
   }
   void closeMenu() {
@@ -843,13 +856,15 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   void menuSelect() {
     int sel = menu.selected();
     if (menuMode == 2) {
-      if (sel == 0) { if (captions.enabled()) captions.toggle(); } else captions.pick(sel - 1);
-      closeMenu(); return;
+      if (sel == 0) { if (captions.enabled()) captions.toggle(); closeMenu(); }
+      else if (captions.pickDisplayed(sel - 1)) closeMenu();
+      else { menuMode = 1; showTop(0); }
+      return;
     }
     if (sel == 0) {
-      if (captions.trackCount() == 0) { showTop(0); return; }
+      if (captions.trackCount() == 0) { showTop(1); return; }
       if (captions.multiple()) {
-        String[] n = captions.trackNames(); String[] l = new String[n.length + 1]; l[0] = "Off";
+        String[] n = captions.beginPick(); String[] l = new String[n.length + 1]; l[0] = "Off";
         System.arraycopy(n, 0, l, 1, n.length);
         menuMode = 2; menu.show(l, new String[l.length], 0); h.removeCallbacks(menuHide); h.postDelayed(menuHide, 8000); return;
       }
@@ -861,24 +876,30 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
   SignalInfo.In signalInput() {
     SignalInfo.In in = new SignalInfo.In();
-    in.width = videoWidth; in.height = videoHeight; in.audio = streamFormat.audioLabel;
+    boolean ready = mp != null && !destroyed && !pendingTune && !mp.isReleased();
+    if (ready) { in.width = videoWidth; in.height = videoHeight; }
     IMedia media = null;
     try {
-      if (mp != null && !mp.isReleased() && !destroyed) {
+      if (ready) {
         media = mp.getMedia();
         IMedia.Track[] tracks = media == null ? null : FormatMetadata.freshTracks(media);
         int vid = mp.getVideoTrack();
         if (tracks != null && vid >= 0) for (IMedia.Track t : tracks) if (t instanceof IMedia.VideoTrack && t.id == vid) in.videoCodec = t.codec == null ? "" : t.codec;
+        IMedia.AudioTrack at = tracks == null ? null : FormatMetadata.selectedAudio(tracks, mp.getAudioTrack());
+        in.audio = at == null ? "" : FormatMetadata.audioLabel(at);
       }
     } catch (RuntimeException e) { } finally { if (media != null) media.release(); }
-    long now = SystemClock.elapsedRealtime(), b = readStat(true);
-    if (sigBytes < 0 || b < 0) { if (b >= 0) { sigBytes = b; sigMs = now; } }
-    else { double r = SignalInfo.rate(sigBytes, sigMs, b, now); if (r >= 0) { sigBps = r; sigBytes = b; sigMs = now; } }
+    long now = SystemClock.elapsedRealtime(), b = ready ? readStat(true) : -1;
+    if (b < 0) { sigBytes = -1; sigBps = -1; }
+    else if (sigBytes < 0) { sigBytes = b; sigMs = now; sigBps = -1; }
+    else { double r = SignalInfo.rate(sigBytes, sigMs, b, now); sigBps = r; sigBytes = b; sigMs = now; }
     in.measuredBps = sigBps; in.learnedStreamBps = streamBps();
-    in.bufferFillPct = bufferingSeen ? nativePct : -1; in.bufferTargetMs = liveBuffer == null ? -1 : liveBuffer.cacheMs;
+    in.bufferReportedPct = ready && bufferingSeen ? nativePct : -1; in.bufferTargetMs = liveBuffer == null ? -1 : liveBuffer.cacheMs;
     in.stalls = sessionStalls;
-    LiveBufferStore.Entry srv = bufStore == null || channels == null ? null : bufStore.server(channels[index].url);
+    boolean okCh = channels != null && index >= 0 && index < channels.length && channels[index] != null;
+    LiveBufferStore.Entry srv = bufStore == null || !okCh ? null : bufStore.server(channels[index].url);
     in.serverBps = srv == null ? -1 : srv.speedBps;
+    in.health = okCh ? ChannelHealth.badness(this, channels[index]) : -1;
     return in;
   }
   /** Black cover above video, subtitles and every OSD. Playback and audio are untouched. */
@@ -925,6 +946,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   @Override public boolean dispatchKeyEvent(KeyEvent event) {
     LastInput.note(this, event);
     if (blankTail.consume(event)) return true;
+    if (ccKeyHeld && event.getKeyCode() == KeyEvent.KEYCODE_CAPTIONS && event.getAction() == KeyEvent.ACTION_UP) { ccKeyHeld = false; return true; }
     if (blank) { if (event.getAction() == KeyEvent.ACTION_DOWN) { blankTail.remember(event); unblank(); } return true; }
     if (RemoteActions.dispatch(this,event)) return true;
     return super.dispatchKeyEvent(event);
@@ -955,6 +977,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       case KeyEvent.KEYCODE_INFO:
         if (event.getRepeatCount() == 1) showDiagnostics(); else if (event.getRepeatCount() == 0) showInfo(); return true;
       case KeyEvent.KEYCODE_CAPTIONS:
+        ccKeyHeld = true;
         if (captions.toggleKey(true, event.getRepeatCount())) {
           Toast.makeText(this, captions.enabled() ? "Captions On" : "Captions Off", Toast.LENGTH_SHORT).show(); refreshMenu();
         } return true;
@@ -995,7 +1018,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     }
   }
   @Override public void onBackPressed() { hardExit(); }
-  void hardExit() { if (PlayerKill.kill(PlayerKill.sys(this))) return; finish(); }
+  void hardExit() { unblank(); RemoteControl.clearOwned(this); if (PlayerKill.kill(PlayerKill.sys(this))) return; finish(); }
   @Override public void onConfigurationChanged(Configuration config) {
     super.onConfigurationChanged(config);
     if (root != null && banner != null) {

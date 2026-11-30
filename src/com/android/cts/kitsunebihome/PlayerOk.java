@@ -8,8 +8,8 @@ final class PlayerOk {
   /** Only the first DOWN counts. Menu choices win while the menu is open. */
   static int route(boolean retryRoute, boolean live, boolean digits, boolean bannerVisible, boolean menuOpen, int repeat) {
     if (repeat != 0) return NONE;
-    if (live && digits) return COMMIT;
     if (live && retryRoute) return RETRY;
+    if (live && digits) return COMMIT;
     if (menuOpen) return live ? SELECT : NONE;
     if (!live) return TOGGLE;
     return bannerVisible ? MENU : INFO;

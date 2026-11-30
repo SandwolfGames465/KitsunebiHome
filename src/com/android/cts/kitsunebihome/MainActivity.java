@@ -664,6 +664,7 @@ public class MainActivity extends Activity {
       v.addOnLayoutChangeListener(new View.OnLayoutChangeListener() { public void onLayoutChange(View x, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
         if (isFinishing()) return;
         if (x.getPaddingLeft() != 0 || x.getPaddingTop() != 0 || x.getPaddingRight() != 0 || x.getPaddingBottom() != 0) x.setPadding(0, 0, 0, 0);
+        SearchWidgetFill.fill((ViewGroup) x);
         sizer.apply(r - l, b - t, dn, x.isAttachedToWindow());
       }});
       return v;
@@ -773,7 +774,7 @@ public class MainActivity extends Activity {
     View v = null; int id = sp.getInt("searchWidget", -1);
     if (id >= 0 && widgetsOk) v = hostView(id, true);
     if (v != null) {
-      f.setBackground(searchPill(0x66000000));
+      f.setBackground(searchPill(0)); // no backing pill behind a provider widget; focus outline only
       f.setClipToOutline(true);
       f.setOutlineProvider(new android.view.ViewOutlineProvider() { public void getOutline(View x, android.graphics.Outline o) { o.setRoundRect(0, 0, x.getWidth(), x.getHeight(), dp(24)); }});
       f.setMinimumHeight(dp(48));

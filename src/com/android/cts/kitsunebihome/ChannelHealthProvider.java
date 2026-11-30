@@ -17,12 +17,17 @@ public class ChannelHealthProvider extends ContentProvider {
   public static final String AUTHORITY = "com.android.cts.kitsunebihome.health";
   static final String PREFS = "channel_health";
   static final int MAX_ENTRIES = 1024, KEEP_ENTRIES = 512;
-  static final String M_VIEW = "viewing", M_STALL = "stall", M_PROBE = "probe", M_COLOR = "color";
+  static final String M_VIEW = "viewing", M_STALL = "stall", M_PROBE = "probe", M_COLOR = "color", M_BADNESS = "badness";
   static volatile ChannelHealthProvider local; // set only in the provider (main) process
 
   @Override public boolean onCreate() { local = this; return true; }
 
   static String key(Context c, String id) { return id; }
+
+  synchronized double badnessFor(Context c, String id, long now) {
+    SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
+    return ChannelHealthPolicy.badness(ChannelHealthPolicy.State.decode(sp.getString(id, null)), now);
+  }
 
   synchronized int colorFor(Context c, String id, long now) {
     SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
@@ -63,6 +68,7 @@ public class ChannelHealthProvider extends ContentProvider {
     Context c = getContext();
     Bundle out = new Bundle();
     if (c == null || method == null) return out;
+    if (M_BADNESS.equals(method)) { out.putDouble("badness", badnessFor(c, arg, System.currentTimeMillis())); return out; }
     if (M_COLOR.equals(method)) { out.putInt("color", colorFor(c, arg, System.currentTimeMillis())); return out; }
     apply(c, method, arg, extras, System.currentTimeMillis());
     return out;

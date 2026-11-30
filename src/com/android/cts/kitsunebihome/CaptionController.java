@@ -1,47 +1,51 @@
 package com.android.cts.kitsunebihome;
 
-/** Closed caption state. Default Off disables only the SPU selection; enumeration stays alive so late ES can appear. */
+import java.util.ArrayList;
+import java.util.List;
+
+/** Closed caption state. Default Off disables only the SPU selection; enumeration stays alive so late ES can appear.
+ *  Every operation reads ONE immutable track snapshot, so a native list changing between reads cannot pick a wrong or out-of-range id. */
 final class CaptionController {
   /** libVLC's own per-media switch: stops auto-selection (HLS DEFAULT=YES) but explicit setSpuTrack still works. */
   static final String OFF_MEDIA_OPTION = ":sub-language=none";
   interface Store { boolean get(); void set(boolean on); }
-  interface Port { int[] ids(); String[] names(); int current(); boolean select(int id); }
+  /** One caption track: native id and display name taken together. */
+  static final class Track {
+    final int id; final String name;
+    Track(int id, String name) { this.id = id; this.name = name == null ? "" : name.trim(); }
+    String label() { return name.isEmpty() ? "Track " + id : name; }
+  }
+  interface Port { Track[] tracks(); int current(); boolean select(int id); }
   static final String NONE = "No captions available";
   private final Store store; private Port port;
-  private String picked;
-  private boolean noTracks;
+  private int pickedId = -1; private int generation;
+  private Track[] shown = new Track[0];
   CaptionController(Store s) { store = s; }
   void attach(Port p) { port = p; }
   boolean enabled() { return store.get(); }
-  /** New channel or media: forget any per-stream pick. The global On/Off stays. */
-  void reset() { picked = null; noTracks = false; }
-  static int count(int[] ids) { int n = 0; if (ids != null) for (int i : ids) if (i >= 0) n++; return n; }
-  int trackCount() { return port == null ? 0 : count(port.ids()); }
-  /** Real tracks only: VLC's "Disable" entry (id -1) is not a caption track. */
-  String[] trackNames() {
-    if (port == null) return new String[0];
-    int[] ids = port.ids(); String[] names = port.names(); int n = Math.min(ids == null ? 0 : ids.length, names == null ? 0 : names.length), c = 0;
-    String[] out = new String[n];
-    for (int i = 0; i < n; i++) if (ids[i] >= 0) out[c++] = names[i] == null || names[i].trim().isEmpty() ? "Track " + ids[i] : names[i].trim();
-    return java.util.Arrays.copyOf(out, c);
+  /** New channel or media: forget any per-stream pick, so an id is never reused across channels. The global On/Off stays. */
+  void reset() { pickedId = -1; shown = new Track[0]; generation++; }
+  int generation() { return generation; }
+  /** Real tracks only (VLC's Disable entry has id -1), copied once, immutable to callers. */
+  Track[] snapshot() {
+    Track[] raw = port == null ? null : port.tracks();
+    List<Track> out = new ArrayList<Track>();
+    if (raw != null) for (Track t : raw) if (t != null && t.id >= 0) out.add(t);
+    return out.toArray(new Track[0]);
   }
-  private int idAt(int index) {
-    int[] ids = port.ids(); int c = 0;
-    for (int i = 0; ids != null && i < ids.length; i++) if (ids[i] >= 0 && c++ == index) return ids[i];
-    return -1;
-  }
-  /** Applies the current On/Off state to the player. Call again whenever ES lists change. */
+  int trackCount() { return snapshot().length; }
+  String[] trackNames() { Track[] s = snapshot(); String[] n = new String[s.length]; for (int i = 0; i < n.length; i++) n[i] = s[i].label(); return n; }
+  private static Track find(Track[] s, int id) { for (Track t : s) if (t.id == id) return t; return null; }
+  /** Applies the current On/Off state to the player. Call again whenever ES lists or the global setting change. */
   void apply() {
     if (port == null) return;
     int cur = port.current();
-    if (!enabled()) { noTracks = false; if (cur >= 0) port.select(-1); return; }
-    String[] names = trackNames();
-    if (names.length == 0) { noTracks = true; return; }
-    noTracks = false;
-    int want = 0;
-    if (picked != null) for (int i = 0; i < names.length; i++) if (names[i].equals(picked)) want = i;
-    int id = idAt(want);
-    if (id >= 0 && id != cur) port.select(id);
+    if (!enabled()) { if (cur >= 0) port.select(-1); return; }
+    Track[] s = snapshot();
+    if (s.length == 0) return;
+    Track want = find(s, pickedId);
+    if (want == null) { pickedId = -1; want = s[0]; }
+    if (want.id != cur) port.select(want.id);
   }
   /** Returns true when the press toggled. Only the first DOWN counts, never repeats. */
   boolean toggleKey(boolean down, int repeat) {
@@ -49,19 +53,26 @@ final class CaptionController {
     toggle(); return true;
   }
   void toggle() { store.set(!enabled()); apply(); }
-  void pick(int index) {
-    String[] names = trackNames();
-    if (index < 0 || index >= names.length) return;
-    picked = names[index]; store.set(true); apply();
+  /** Starts a picker: remembers exactly what is displayed. */
+  String[] beginPick() {
+    shown = snapshot(); String[] n = new String[shown.length];
+    for (int i = 0; i < n.length; i++) n[i] = shown[i].label();
+    return n;
+  }
+  /** Selects the displayed row's actual id after revalidating against the current list. False when it vanished or changed. */
+  boolean pickDisplayed(int index) {
+    if (index < 0 || index >= shown.length) return false;
+    Track want = shown[index], now = find(snapshot(), want.id);
+    if (now == null || !now.name.equals(want.name)) return false;
+    pickedId = now.id; store.set(true); apply(); return true;
   }
   boolean multiple() { return trackCount() > 1; }
   /** Row text for the CC mini-menu entry. */
   String statusText() {
     if (!enabled()) return "Off";
-    if (trackCount() == 0) return NONE;
-    String[] n = trackNames(); int cur = port == null ? -1 : port.current(); int[] ids = port.ids(); int c = 0;
-    for (int i = 0; ids != null && i < ids.length; i++) if (ids[i] >= 0) { if (ids[i] == cur) return n[c]; c++; }
-    return "On";
+    Track[] s = snapshot();
+    if (s.length == 0) return NONE;
+    Track t = find(s, port == null ? -1 : port.current());
+    return t == null ? "On" : t.label();
   }
-  boolean noTracksNow() { return noTracks; }
 }
