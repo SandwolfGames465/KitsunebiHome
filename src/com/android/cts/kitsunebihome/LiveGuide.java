@@ -32,6 +32,7 @@ class LiveGuide {
 
   static View build(final MainActivity a) {
     final int screen = ++screenGeneration;
+    GuideFocus.disarmAny();
     a.guidePager = null;
     if (filter.startsWith("g:")) filter = "all";
     final LinearLayout root = new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL);
@@ -135,29 +136,32 @@ class LiveGuide {
     int sx = vs.getTag() instanceof HorizontalScrollView ? ((HorizontalScrollView) vs.getTag()).getScrollX() : 0;
     boolean had = body.hasFocus();
     GuideFocus.markBeforeRemoval(had, sx, vs.getScrollY());
-    if (had) FocusWatch.arm(a, body);
+    if (had) armWatch(a, body);
   }
 
   /** Separates Android's automatic fallback focus after body removal from a real user move to a header. */
-  static final class FocusWatch implements android.view.ViewTreeObserver.OnGlobalFocusChangeListener {
-    static FocusWatch active;
-    final View decor; final View body; boolean user, sawAuto;
-    FocusWatch(View decor, View body) { this.decor = decor; this.body = body; }
-    static void arm(MainActivity a, View body) {
-      disarm();
-      View decor = a.getWindow().getDecorView(); FocusWatch w = new FocusWatch(decor, body);
-      decor.getViewTreeObserver().addOnGlobalFocusChangeListener(w); active = w;
-    }
-    static boolean userMoved() { return active != null && active.user; }
-    static void disarm() {
-      if (active != null) { try { active.decor.getViewTreeObserver().removeOnGlobalFocusChangeListener(active); } catch (RuntimeException ignored) {} active = null; }
-    }
-    public void onGlobalFocusChanged(View oldF, View newF) {
-      if (newF == null || isDescendant(body, newF)) return;
-      boolean oldGone = oldF == null || !oldF.isAttachedToWindow() || isDescendant(body, oldF);
-      if (!sawAuto && oldGone) { sawAuto = true; return; }
-      user = true;
-    }
+  static void armWatch(final MainActivity a, final FrameLayout body) {
+    GuideFocus.Watch cur = GuideFocus.watch();
+    if (cur != null && cur.body == body) return; // already armed for this body
+    final View decor = a.getWindow().getDecorView();
+    final android.view.ViewTreeObserver.OnGlobalFocusChangeListener[] fl = new android.view.ViewTreeObserver.OnGlobalFocusChangeListener[1];
+    final View.OnAttachStateChangeListener[] al = new View.OnAttachStateChangeListener[1];
+    Runnable cleanup = new Runnable() { public void run() {
+      try { decor.getViewTreeObserver().removeOnGlobalFocusChangeListener(fl[0]); } catch (RuntimeException ignored) {}
+      body.removeOnAttachStateChangeListener(al[0]);
+    }};
+    GuideFocus.arm(body, cleanup);
+    final GuideFocus.Watch w = GuideFocus.watch();
+    fl[0] = new android.view.ViewTreeObserver.OnGlobalFocusChangeListener() { public void onGlobalFocusChanged(View oldF, View newF) {
+      if (newF == null) return;
+      w.onChange(isDescendant(body, newF), oldF == null || !oldF.isAttachedToWindow() || isDescendant(body, oldF));
+    }};
+    al[0] = new View.OnAttachStateChangeListener() {
+      public void onViewAttachedToWindow(View v) {}
+      public void onViewDetachedFromWindow(View v) { GuideFocus.disarm(body); }
+    };
+    decor.getViewTreeObserver().addOnGlobalFocusChangeListener(fl[0]);
+    body.addOnAttachStateChangeListener(al[0]);
   }
 
   static void restoreFocus(final MainActivity a, final View root, final FrameLayout body, final View bar, final int screen, final int generation, final int[] renderGeneration, final List<LiveData.Channel> channels) {
@@ -173,9 +177,9 @@ class LiveGuide {
       View f = a.getCurrentFocus();
       boolean inGrid = f != null && isDescendant(vs, f);
       boolean outside = f != null && !inGrid;
-      boolean auto = outside && !FocusWatch.userMoved() && s.hadFocus;
+      boolean auto = outside && s.hadFocus && GuideFocus.autoFallback(body);
       boolean allow = GuideFocus.mayRestore(s, current, a.hasWindowFocus(), outside, inGrid, auto);
-      FocusWatch.disarm();
+      if (current) GuideFocus.disarm(body);
       if (!allow) return;
       int row = GuideFocus.rowFor(s, now);
       if (row < 0 || row >= vs.channelCells.size()) return;

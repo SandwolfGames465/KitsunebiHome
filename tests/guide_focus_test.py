@@ -43,7 +43,17 @@ public class GuideFocusTest {
   ok(GuideFocus.clamp(-5,1000,300)==0);ok(GuideFocus.clamp(900,1000,300)==700);ok(GuideFocus.clamp(50,100,300)==0);
   long[] st={0,100,200},en={100,200,300};
   ok(GuideFocus.programIndex(st,en,150)==1);ok(GuideFocus.programIndex(st,en,999)==2);ok(GuideFocus.programIndex(new long[0],new long[0],1)==-1);
-  GuideFocus.clear();ok(GuideFocus.get()==null);
+  Object b1=new Object(),b2=new Object();int[] cl={0};Runnable c=new Runnable(){public void run(){cl[0]++;}};
+  GuideFocus.disarmAny();
+  ok(!GuideFocus.autoFallback(b1));                         // no watch: never auto
+  GuideFocus.arm(b1,c);ok(!GuideFocus.autoFallback(b1));   // armed but nothing observed
+  GuideFocus.watch().onChange(false,true);ok(GuideFocus.autoFallback(b1));ok(!GuideFocus.autoFallback(b2));
+  GuideFocus.watch().onChange(false,false);ok(!GuideFocus.autoFallback(b1)); // user move after auto
+  GuideFocus.arm(b1,c);GuideFocus.watch().onChange(false,false);ok(!GuideFocus.autoFallback(b1)); // user move first
+  GuideFocus.arm(b1,c);GuideFocus.watch().onChange(false,true);
+  GuideFocus.arm(b2,c);GuideFocus.disarm(b1);ok(GuideFocus.watch()!=null&&GuideFocus.watch().body==b2); // stale disarm ignored
+  int before=cl[0];GuideFocus.disarm(b2);ok(GuideFocus.watch()==null&&cl[0]==before+1);
+  GuideFocus.watch();GuideFocus.clear();ok(GuideFocus.get()==null);
   System.out.println(checks+" guide focus policy checks passed");
  }
 }
@@ -53,7 +63,7 @@ with tempfile.TemporaryDirectory() as d:
  subprocess.run(["javac","--release","8","-d",d,str(src/"GuideFocus.java"),str(t)],check=True)
  subprocess.run(["java","-cp",d,"com.android.cts.kitsunebihome.GuideFocusTest"],check=True)
 g=(src/"LiveGuide.java").read_text()
-for needle in ["captureFocus(a, body);","restoreFocus(a, root, body, bar, screen, generation, renderGeneration, channels);","a.hasWindowFocus()","a.getCurrentFocus()","FocusWatch.userMoved()","GuideFocus.mayRestore","setOnFocusChangeListener","Loading guide..."]:
+for needle in ["captureFocus(a, body);","restoreFocus(a, root, body, bar, screen, generation, renderGeneration, channels);","a.hasWindowFocus()","a.getCurrentFocus()","GuideFocus.autoFallback(body)","GuideFocus.disarm(body)","onViewDetachedFromWindow","GuideFocus.mayRestore","setOnFocusChangeListener","Loading guide..."]:
   assert needle in g, needle
 assert "root.findFocus()" not in g
 print("LiveGuide wiring verified, load barrier retained")

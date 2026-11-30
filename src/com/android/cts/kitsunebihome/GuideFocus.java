@@ -51,4 +51,21 @@ final class GuideFocus {
     for (int i = 0; i < starts.length; i++) if (starts[i] > anchor) return i;
     return starts.length - 1;
   }
+  /** Positive-evidence watch: automatic fallback is only claimed for a matching armed watch that saw it. */
+  static final class Watch {
+    final Object body; final Runnable cleanup; boolean user, sawAuto;
+    Watch(Object body, Runnable cleanup) { this.body = body; this.cleanup = cleanup; }
+    void onChange(boolean newInBody, boolean oldGone) {
+      if (newInBody) return;
+      if (!sawAuto && oldGone) { sawAuto = true; return; }
+      user = true;
+    }
+  }
+  private static Watch active;
+  static synchronized void arm(Object body, Runnable cleanup) { disarmAny(); active = new Watch(body, cleanup); }
+  static synchronized Watch watch() { return active; }
+  static synchronized boolean autoFallback(Object body) { return active != null && active.body == body && active.sawAuto && !active.user; }
+  /** Only the matching body's watch is removed; a stale callback cannot disarm a newer one. */
+  static synchronized void disarm(Object body) { if (active != null && active.body == body) disarmAny(); }
+  static synchronized void disarmAny() { if (active != null) { Watch w = active; active = null; if (w.cleanup != null) w.cleanup.run(); } }
 }
