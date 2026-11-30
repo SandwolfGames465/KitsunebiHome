@@ -29,7 +29,7 @@ final class SoftmodSettings {
     {"Alarm clock", "alarm_clock"}, {"Bluetooth", "bluetooth"}, {"Wi-Fi", "wifi"}, {"Mobile signal", "mobile", "no_sim"},
     {"Airplane mode", "airplane"}, {"Volume / Do not disturb", "volume", "zen"}, {"Rotate lock", "rotate"},
     {"Headset", "headset"}, {"NFC", "nfc"}, {"Location", "location"}, {"Hotspot", "hotspot"},
-    {"Work profile", "managed_profile"}, {"Cast", "cast"}};
+    {"Work profile", "managed_profile"}, {"Cast", "cast"}, {"VPN", "vpn"}};
 
   /** Seam over the Settings provider so failures can be tested. ns is secure, global or system. */
   interface Store {

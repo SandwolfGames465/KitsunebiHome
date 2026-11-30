@@ -74,6 +74,22 @@ public class SoftmodSettingsTest {
     SoftmodSettings.applySaved(app,f,true,30);
     assertEquals("tool_added,bluetooth",list());
   }
+  @Test public void vpnHideShowReadbackDedupeAndBoot(){
+    f.m.put("secure/icon_blacklist","vendor_x,vpn,wifi");
+    assertTrue(SoftmodSettings.setIcon(app,f,true,idx("vpn"),true));
+    assertEquals("vendor_x,vpn,wifi",list());
+    assertTrue(SoftmodSettings.setIcon(app,f,true,idx("vpn"),false));
+    assertEquals("vendor_x,wifi",list());
+    assertTrue(SoftmodSettings.setIcon(app,f,true,idx("vpn"),true));
+    assertEquals("vendor_x,wifi,vpn",list());
+    f.m.put("secure/icon_blacklist","wifi");
+    SoftmodSettings.applySaved(app,f,true,30);
+    assertTrue(SoftmodSettings.hidden(list(),idx("vpn")));
+    assertTrue(list().startsWith("wifi"));
+  }
+  @Test public void vpnDeniedWriteFailsWithoutOwnedState(){
+    f.refuse=true; assertFalse(SoftmodSettings.setIcon(app,f,true,idx("vpn"),true));
+  }
   @Test public void bootPrefsLiveInDeviceProtectedStorage(){
     SoftmodSettings.setIcon(app,f,true,0,true);
     SharedPreferences dp=app.createDeviceProtectedStorageContext().getSharedPreferences(SoftmodSettings.PREFS,0);
