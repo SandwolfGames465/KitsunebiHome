@@ -58,7 +58,7 @@ public final class StreamFormatTest {
     ok(!hls.observeTrack(0,0)); ok(!hls.audioChange(""));
     ok(!hls.audioChange("AAC Stereo")); // Initial metadata doesn't pop up.
     ok(!hls.audioChange("AAC Stereo")); ok(hls.audioChange("AC3 5.1"));
-    ok(!hls.audioChange("")); ok(hls.audioLabel.equals("AC3 5.1"));
+    ok(hls.audioChange("")); ok(hls.audioLabel.isEmpty()); ok(!hls.audioChange("")); ok(!hls.audioChange("AC3 5.1"));
     ok(hls.audioChange("AC3 Stereo")); ok(!hls.audioChange("AC3 Stereo"));
     System.out.println(checks + " stream-format JVM checks passed");
   }
@@ -77,7 +77,7 @@ assert "showInfo()" not in popup
 assert "formatPopupUntil = SystemClock.uptimeMillis() + 2000" in popup
 assert "h.postDelayed(hideFormat, 2000)" in popup
 assert "banner.view.getVisibility() != View.VISIBLE" in popup
-assert "getAudioTrack()" in popup and "track.id == selected" in popup
+assert "getAudioTrack()" in popup and "FormatMetadata.applyAudio(streamFormat, tracks, selected)" in popup
 assert "finally { if (media != null) media.release(); }" in popup
 assert banner.index("station.addView(name)") < banner.index("station.addView(clock)")
 assert "clock.setTextColor(0xffc4c4c4)" in banner
@@ -95,7 +95,10 @@ assert "inspectVideoTrack" not in tick and "inspectAudioTrack" not in tick
 render=player.split("void updateFormatBadge()",1)[1].split("void inspectAudioTrack()",1)[0]
 assert "getMedia" not in render and "getAudioTrack" not in render
 callback=player.split("void onNewVideoLayout(",1)[1].split("void recordResolution(",1)[0]
-assert "recordResolution(w, hh)" in callback and "postDelayed" not in callback
-assert "layoutTrackBaseline" in callback
+assert "recordResolution(size[0], size[1])" in callback and "postDelayed" not in callback
+ident=callback.index("out != mp.getVLCVout()"); zero=callback.index("width <= 0 || height <= 0")
+assert ident < zero < callback.index("recordResolution(")  # zero layout is processed after identity/generation checks, clearing the badge
+assert "DebugOverlay.enabled(this)" in callback and "DebugOverlay.enabled(this)" in player.split("void inspectVideoTrack()",1)[1].split("@Override",1)[0]
+assert "if (mp != null && !pendingTune) inspectAudioTrack();" in player.split("void showInfo()",1)[1][:200]
 assert "removeCallbacksAndMessages(null)" in player.split("void onStop()",1)[1]
 print("Five-second playing-only metadata poll, immediate layout detection and stop cleanup verified")

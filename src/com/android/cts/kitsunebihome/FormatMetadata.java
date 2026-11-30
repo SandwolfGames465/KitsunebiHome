@@ -3,17 +3,23 @@ package com.android.cts.kitsunebihome;
 import java.lang.reflect.Field;
 import org.videolan.libvlc.interfaces.IMedia;
 
-/** Live format metadata helpers. Media caches its native track array forever after the first read, so it is dropped before each read. */
+/** Live format metadata helpers. Media.getTrack/getTrackCount serve a snapshot cached after the first read, so fresh tracks come from the bundled library's own private native method (no hidden platform API). */
 final class FormatMetadata {
   private FormatMetadata() {}
-
-  /** Fresh native tracks. Media.getTrack/getTrackCount serve a snapshot cached forever after the first read (even empty), so call the bundled private nativeGetTracks directly. It does not touch that cache. Null means unavailable (treat as unknown). */
-  static IMedia.Track[] freshTracks(IMedia media) {
-    if (!(media instanceof org.videolan.libvlc.Media) || media.isReleased()) return null;
+  private static final java.lang.reflect.Method NATIVE_TRACKS = lookup();
+  private static java.lang.reflect.Method lookup() {
     try {
       java.lang.reflect.Method m = org.videolan.libvlc.Media.class.getDeclaredMethod("nativeGetTracks");
       m.setAccessible(true);
-      synchronized (media) { return media.isReleased() ? null : (IMedia.Track[]) m.invoke(media); }
+      return m.getReturnType() == IMedia.Track[].class ? m : null;
+    } catch (Exception | LinkageError e) { return null; }
+  }
+
+  /** Fresh native tracks. Media.getTrack/getTrackCount serve a snapshot cached forever after the first read (even empty), so call the bundled private nativeGetTracks directly. It does not touch that cache. Null means unavailable (treat as unknown). */
+  static IMedia.Track[] freshTracks(IMedia media) {
+    if (NATIVE_TRACKS == null || !(media instanceof org.videolan.libvlc.Media) || media.isReleased()) return null;
+    try {
+      synchronized (media) { return media.isReleased() ? null : (IMedia.Track[]) NATIVE_TRACKS.invoke(media); }
     } catch (Exception | LinkageError e) { return null; }
   }
 
@@ -28,5 +34,23 @@ final class FormatMetadata {
   static int[] layoutSize(int width, int height, int visibleWidth, int visibleHeight) {
     if (width <= 0 || height <= 0) return new int[] {0, 0};
     return new int[] {visibleWidth > 0 ? visibleWidth : width, visibleHeight > 0 ? visibleHeight : height};
+  }
+
+  static String audioLabel(IMedia.AudioTrack a) {
+    String label = StreamFormat.audio(a.fourcc, a.codec, a.channels);
+    return label.isEmpty() ? StreamFormat.audio(a.originalCodec, a.channels) : label;
+  }
+
+  /** Applies a layout callback. Zero or negative dimensions mean the video is gone and clear it. Returns true on an SD/HQ/HDTV tier change. */
+  static boolean applyLayout(StreamFormat f, int width, int height, int visibleWidth, int visibleHeight) {
+    int[] size = layoutSize(width, height, visibleWidth, visibleHeight);
+    if (size[0] <= 0 || size[1] <= 0) { f.resolution(0, 0); return false; }
+    return f.resolution(size[0], size[1]);
+  }
+
+  /** Applies the selected audio track from fresh tracks. Unknown or unmatched clears the label. Returns true on a known label change. */
+  static boolean applyAudio(StreamFormat f, IMedia.Track[] tracks, int selectedId) {
+    IMedia.AudioTrack t = selectedAudio(tracks, selectedId);
+    return f.audioChange(t == null ? "" : audioLabel(t));
   }
 }

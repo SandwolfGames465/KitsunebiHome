@@ -16,11 +16,15 @@ final class StreamFormat {
     if (w > 0 && h > 0) { observedTrackWidth = w; observedTrackHeight = h; }
   }
   boolean audioChange(String label) {
-    if (label == null || label.isEmpty()) return false;
+    if (label == null || label.isEmpty()) {
+      boolean had = !audioLabel.isEmpty();
+      audioLabel = ""; return had; // Known to unknown is a transition; unknown never keeps a stale label.
+    }
     boolean changed = !audioLabel.isEmpty() && !audioLabel.equals(label);
     audioLabel = label; return changed;
   }
   boolean resolution(int w, int h) {
+    if (w <= 0 && h <= 0) { width = height = observedTrackWidth = observedTrackHeight = 0; return false; }
     if (w <= 0 || h <= 0) return false;
     boolean changed = height > 0 && tier(h) != tier(height);
     width = w; height = h;
