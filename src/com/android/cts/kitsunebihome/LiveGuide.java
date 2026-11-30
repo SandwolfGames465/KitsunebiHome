@@ -45,7 +45,7 @@ class LiveGuide {
     final TextView loading = new TextView(a); loading.setTextColor(0xffffffff); loading.setTextSize(18);
     loading.setGravity(Gravity.CENTER); loading.setPadding(a.dp(24), a.dp(24), a.dp(24), a.dp(24));
     final Runnable showLoading = new Runnable() { public void run() {
-      ++renderGeneration[0]; a.guidePager = null;
+      captureFocus(a, body); ++renderGeneration[0]; a.guidePager = null;
       if (pendingSort != null) pendingSort.cancel(true);
       bar.setVisibility(View.GONE); status.setVisibility(View.GONE);
       body.removeAllViews(); loading.setText("Loading guide...\n" + LiveData.loadingStage);
@@ -78,6 +78,7 @@ class LiveGuide {
       for (int i = 0; i < LiveData.SLOTS; i++) bar.addView(chip(a, "Slot " + (i + 1), "slot" + i, redraw));
       bar.addView(chip(a, "Favorites", "favs", redraw));
       final int generation = ++renderGeneration[0];
+      captureFocus(a, body);
       a.guidePager = null;
       body.removeAllViews();
       bar.setVisibility(View.GONE); status.setVisibility(View.GONE);
@@ -108,7 +109,9 @@ class LiveGuide {
           if (channels.size() > MAX_ROWS) channels = new ArrayList<LiveData.Channel>(channels.subList(0, MAX_ROWS));
           // Do not reveal even cached/unsorted rows before the full load and sort.
           if (LiveData.loading || !LiveData.ready) { showLoading.run(); return; }
+          captureFocus(a, body);
           body.removeAllViews(); body.addView(grid(a, redraw, channels));
+          restoreFocus(a, root, body, bar, screen, generation, renderGeneration, channels);
           bar.setVisibility(View.VISIBLE);
           status.setVisibility(DebugOverlay.enabled(a) || channels.isEmpty() ? View.VISIBLE : View.GONE);
         }});
@@ -118,6 +121,62 @@ class LiveGuide {
     if (!LiveData.ready || LiveData.loading) startLoad[0].run();
     else redraw[0].run();
     return root;
+  }
+
+  static void noteFocus(GuidePager vs, String[] ids, int ix, boolean program, long anchor) {
+    int sx = vs.getTag() instanceof HorizontalScrollView ? ((HorizontalScrollView) vs.getTag()).getScrollX() : 0;
+    GuideFocus.noteFocus(ids, ix, program, anchor, sx, vs.getScrollY());
+  }
+
+  /** Records whether the live guide body held focus just before it is torn down. Placeholders never overwrite. */
+  static void captureFocus(MainActivity a, FrameLayout body) {
+    GuidePager vs = a.guidePager;
+    if (vs == null || !vs.isAttachedToWindow()) return;
+    int sx = vs.getTag() instanceof HorizontalScrollView ? ((HorizontalScrollView) vs.getTag()).getScrollX() : 0;
+    GuideFocus.markBeforeRemoval(body.hasFocus(), sx, vs.getScrollY());
+  }
+
+  static void restoreFocus(final MainActivity a, final View root, final FrameLayout body, final View bar, final int screen, final int generation, final int[] renderGeneration, final List<LiveData.Channel> channels) {
+    final GuideFocus.Snapshot s = GuideFocus.get();
+    if (s == null) return;
+    final String[] now = new String[channels.size()];
+    for (int i = 0; i < now.length; i++) now[i] = channels.get(i).id;
+    final GuidePager vs = a.guidePager;
+    if (vs == null) return;
+    vs.post(new Runnable() { public void run() {
+      boolean current = screen == screenGeneration && generation == renderGeneration[0] && a.guidePager == vs && "livetv".equals(a.cur) && !a.isFinishing() && !a.isDestroyed();
+      View f = root.findFocus();
+      boolean inGrid = f != null && isDescendant(vs, f);
+      boolean outside = f != null && !inGrid;
+      if (!GuideFocus.mayRestore(s, current, a.hasWindowFocus(), outside, inGrid)) return;
+      int row = GuideFocus.rowFor(s, now);
+      if (row < 0 || row >= vs.channelCells.size()) return;
+      int content = vs.getChildCount() > 0 ? vs.getChildAt(0).getHeight() : 0;
+      // keep the channel at the same on-screen offset when it moved to a different index
+      int y = row == s.index ? s.scrollY : row * vs.rowHeight - (s.index * vs.rowHeight - s.scrollY);
+      y = GuideFocus.clamp(y, content, vs.getHeight());
+      vs.scrollTo(vs.getScrollX(), y);
+      HorizontalScrollView hs = vs.getTag() instanceof HorizontalScrollView ? (HorizontalScrollView) vs.getTag() : null;
+      if (hs != null) hs.scrollTo(s.scrollX, hs.getScrollY());
+      View target = vs.channelCells.get(row);
+      if (s.program) {
+        View pr = vs.programmeRows.get(row);
+        if (pr instanceof ViewGroup) {
+          ViewGroup g = (ViewGroup) pr; int n = g.getChildCount(); long[] st = new long[n], en = new long[n]; View[] cells = new View[n]; int k = 0;
+          for (int i = 0; i < n; i++) { Object t = g.getChildAt(i).getTag(); if (t instanceof long[] && g.getChildAt(i).isFocusable()) { st[k] = ((long[]) t)[0]; en[k] = ((long[]) t)[1]; cells[k++] = g.getChildAt(i); } }
+          if (k > 0) { int pi = GuideFocus.programIndex(java.util.Arrays.copyOf(st, k), java.util.Arrays.copyOf(en, k), s.progAnchor); if (pi >= 0) target = cells[pi]; }
+        }
+      }
+      target.requestFocus();
+      vs.scrollTo(vs.getScrollX(), y);
+      if (hs != null) hs.scrollTo(s.scrollX, hs.getScrollY());
+    }});
+  }
+
+  static boolean isDescendant(View parent, View v) {
+    android.view.ViewParent p = v.getParent();
+    while (p != null) { if (p == parent) return true; p = p.getParent(); }
+    return v == parent;
   }
 
   static TextView chip(MainActivity a, String label, final String f, final Runnable[] redraw) {
@@ -155,9 +214,9 @@ class LiveGuide {
     final Set<String> fav = LiveData.favs(a);
     final float ppm = a.dp(PPM_DP_X10) / 10f; final int rowH = a.dp(64), chW = a.dp(a.land ? 170 : 130);
     long now = System.currentTimeMillis(); final long t0 = now - (now % (30 * 60000L));
-    GuidePager vs = new GuidePager(a, rowH + 2); a.guidePager = vs; LinearLayout both = new LinearLayout(a); vs.addView(both);
+    final GuidePager vs = new GuidePager(a, rowH + 2); a.guidePager = vs; LinearLayout both = new LinearLayout(a); vs.addView(both);
     LinearLayout names = new LinearLayout(a); names.setOrientation(LinearLayout.VERTICAL); both.addView(names, new LinearLayout.LayoutParams(chW, -2));
-    HorizontalScrollView hs = new HorizontalScrollView(a); both.addView(hs, new LinearLayout.LayoutParams(0, -2, 1));
+    final HorizontalScrollView hs = new HorizontalScrollView(a); vs.setTag(hs); both.addView(hs, new LinearLayout.LayoutParams(0, -2, 1));
     LinearLayout rows = new LinearLayout(a); rows.setOrientation(LinearLayout.VERTICAL); hs.addView(rows);
     // header
     TextView corner = new TextView(a); corner.setTextColor(0xffffffff); corner.setText("Channels"); corner.setGravity(Gravity.CENTER_VERTICAL); corner.setPadding(a.dp(8), 0, 0, 0); names.addView(corner, new LinearLayout.LayoutParams(-1, a.dp(32)));
@@ -176,6 +235,7 @@ class LiveGuide {
         boolean on = LiveData.toggleFav(a, ch.id); Toast.makeText(a, on ? "Added to favorites" : "Removed from favorites", Toast.LENGTH_SHORT).show();
         new Thread(new Runnable() { public void run() { final long made = TvPublish.publish(a); if (made >= 0) a.runOnUiThread(new Runnable() { public void run() { TvPublish.requestBrowsable(a, made); }}); }}).start();
         redraw[0].run(); return true; }};
+      cc.setOnFocusChangeListener(new View.OnFocusChangeListener() { public void onFocusChange(View v, boolean has) { if (has) noteFocus(vs, ids, ix, false, 0); }});
       vs.channelCells.add(cc);
       cc.setOnClickListener(play); cc.setOnLongClickListener(favl); LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, rowH); clp.setMargins(0, 1, 0, 1); names.addView(cc, clp);
       LinearLayout row = new LinearLayout(a); long end = t0 + HOURS * 3600000L, cur = t0;
@@ -183,7 +243,10 @@ class LiveGuide {
       if (pl != null) synchronized (LiveData.progs) { for (LiveData.Prog p : pl) {
         if (p.stop <= cur || p.start >= end) continue;
         if (p.start > cur) { row.addView(cell(a, "", (p.start - cur) / 60000f * ppm, rowH, null, null, false)); cur = p.start; }
-        long e2 = Math.min(p.stop, end); row.addView(cell(a, p.title, (e2 - cur) / 60000f * ppm, rowH, play, favl, p.start <= System.currentTimeMillis() && p.stop > System.currentTimeMillis())); cur = e2; } }
+        long e2 = Math.min(p.stop, end); View pc = cell(a, p.title, (e2 - cur) / 60000f * ppm, rowH, play, favl, p.start <= System.currentTimeMillis() && p.stop > System.currentTimeMillis());
+        final long ps = cur, pe = e2; pc.setTag(new long[] {ps, pe});
+        pc.setOnFocusChangeListener(new View.OnFocusChangeListener() { public void onFocusChange(View v, boolean has) { if (has) noteFocus(vs, ids, ix, true, ps); }});
+        row.addView(pc); cur = e2; } }
       if (cur < end) row.addView(cell(a, pl == null ? "No guide data" : "", (end - cur) / 60000f * ppm, rowH, play, favl, false));
       vs.programmeRows.add(row);
       row.setGravity(Gravity.CENTER_VERTICAL); rows.addView(row, new LinearLayout.LayoutParams(-2, rowH + 2));
