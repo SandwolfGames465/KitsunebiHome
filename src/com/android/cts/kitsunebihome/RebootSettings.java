@@ -25,7 +25,7 @@ final class RebootSettings {
     final android.content.SharedPreferences p=RebootSchedule.prefs(c);
     LinearLayout body=new LinearLayout(c);body.setOrientation(LinearLayout.VERTICAL);
     TextView description=new TextView(c);description.setTextColor(0xffffffff);
-    description.setText("Off by default. On selected days a visible 60-second countdown lets you cancel this occurrence with Cancel, B or OK. Playback does not postpone it. Locked screens, lost access or unavailable reboot control skip that occurrence.");
+    description.setText("Off by default. On selected days a visible 60-second countdown lets you cancel this occurrence with Cancel, B or OK. Screen wake locks from any app postpone it, including visible keep-screen-on video or picture-in-picture. Missing diagnostics also postpone it. Retries last up to three hours and always start a new countdown. Locked screens or unavailable reboot control skip that occurrence.");
     body.addView(description);
     final TextView state=new TextView(c);state.setTextColor(0xffffffff);body.addView(state);
     final Switch enabled=new Switch(c);enabled.setText("Enable Auto Reboot");enabled.setTextColor(0xffffffff);enabled.setChecked(p.getBoolean(RebootSchedule.ENABLED,false));body.addView(enabled);

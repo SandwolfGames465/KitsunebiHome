@@ -11,6 +11,11 @@ import android.widget.*;
 public final class RebootCountdownService extends Service {
   final Handler handler=new Handler(Looper.getMainLooper());
   volatile boolean running,ending,executing,canceling;
+  volatile boolean backendMayDispatch;
+  boolean checking;
+  long lastSample;
+  RebootScreenGuardAccess.Ticket screenTicket;
+  volatile RebootScreenGuard.Result screenResult=RebootScreenGuard.unknown("Not sampled");
   int backend,seconds=-1;
   long deadline,wallBase,elapsedBase;
   String revision,zone;
@@ -22,14 +27,26 @@ public final class RebootCountdownService extends Service {
   BroadcastReceiver changes;
   interface Clock {long elapsed();long wall();}
   static Clock clock=new Clock(){public long elapsed(){return SystemClock.elapsedRealtime();}public long wall(){return System.currentTimeMillis();}};
-  final RebootAccess.Guard guard=new RebootAccess.Guard(){public boolean live(){return valid();}};
+  final RebootAccess.Guard guard=new RebootAccess.Guard(){
+    public boolean live(){return valid();}
+    public boolean beforeDispatch(){
+      if(!valid())return false;
+      RebootScreenGuard.Result fresh=RebootScreenGuardAccess.beforeDispatch(RebootCountdownService.this,backend);
+      screenResult=fresh;
+      synchronized(RebootCountdownService.this){
+        if(!fresh.clear()||!valid())return false;
+        // Atomic with finish(): a cancel cannot release while dispatch becomes possible.
+        backendMayDispatch=true;return true;
+      }
+    }
+  };
   @Override public IBinder onBind(Intent i){return null;}
   @Override public int onStartCommand(Intent i,int flags,int startId){
     if(running)return START_NOT_STICKY;
     if(i==null||!RebootSchedule.claim(this,i.getStringExtra("occurrence"),clock.wall())){stopSelf();return START_NOT_STICKY;}
     barrier=UpdateRebootBarrier.forContext(this);
     reservation=barrier.reserveCountdown();
-    if(reservation==null){RebootSchedule.status="Reboot deferred: update or recovery in progress";stopSelf();return START_NOT_STICKY;}
+    if(reservation==null){ending=true;RebootSchedule.defer(this,clock.wall(),"Reboot deferred: update or recovery in progress");stopSelf();return START_NOT_STICKY;}
     running=true;
     revision=RebootSchedule.prefs(this).getString(RebootSchedule.REVISION,"");
     zone=java.util.TimeZone.getDefault().getID();
@@ -48,9 +65,10 @@ public final class RebootCountdownService extends Service {
       changes=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent in){finish("Occurrence canceled");}};
       IntentFilter filter=new IntentFilter();filter.addAction(Intent.ACTION_SCREEN_OFF);filter.addAction(Intent.ACTION_TIME_CHANGED);filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
       if(Build.VERSION.SDK_INT>=33)registerReceiver(changes,filter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(changes,filter);
+      if(!RebootSchedule.defer(this,clock.wall(),"Checking screen wake locks")){finish("Could not schedule safe retry");return START_NOT_STICKY;}
       // A previous root result can have expired while waiting for the alarm. Always probe afresh.
-      if(backend==RebootAccess.ROOT)RebootAccess.probeRoot(new RebootAccess.Result(){public void done(boolean ok){if(!running||ending)return;if(ok)begin();else finish("Root unavailable; occurrence skipped");}});
-      else if(RebootAccess.ready(this,backend))begin();
+      if(backend==RebootAccess.ROOT)RebootAccess.probeRoot(new RebootAccess.Result(){public void done(boolean ok){if(!running||ending)return;if(ok)checkScreen(false);else finish("Root unavailable; occurrence skipped");}});
+      else if(RebootAccess.ready(this,backend))checkScreen(false);
       else finish("Reboot backend unavailable; occurrence skipped");
     }catch(RuntimeException denied){finish("Countdown unavailable; occurrence skipped");}
     return START_NOT_STICKY;
@@ -67,6 +85,33 @@ public final class RebootCountdownService extends Service {
     if(!decor.isAttachedToWindow()||!decor.isShown())return false;
     if(backend==RebootAccess.ROOT?!RebootAccess.root:!RebootAccess.ready(this,backend))return false;
     return Math.abs((clock.wall()-wallBase)-(clock.elapsed()-elapsedBase))<2000;
+  }
+  void deferScreen(String reason){
+    RebootSchedule.defer(this,clock.wall(),"Reboot deferred: "+reason);
+    finish(RebootSchedule.status,true);
+  }
+  void checkScreen(final boolean atZero){
+    if(checking||ending||canceling)return;
+    if(!baseValid()){finish("Occurrence skipped");return;}
+    checking=true;
+    screenTicket=RebootScreenGuardAccess.check(this,backend,new RebootScreenGuardAccess.Result(){public void done(RebootScreenGuard.Result result){
+      checking=false;screenTicket=null;
+      if(!running||ending||canceling)return;
+      screenResult=result;lastSample=clock.elapsed();
+      if(!result.clear()){deferScreen(result.reason);return;}
+      if(!baseValid()){finish("Occurrence skipped");return;}
+      if(dialog==null)begin();else if(atZero)dispatch();else if(clock.elapsed()>=deadline)checkScreen(true);
+    }});
+  }
+  void dispatch(){
+    if(!valid()||!screenResult.clear()){deferScreen("Final screen check unavailable");return;}
+    if(executing)return;executing=true;
+    if(!RebootAccess.reboot(this,this,backend,guard,new RebootAccess.Result(){public void done(boolean ok){
+      if(canceling)return;
+      if(!backendMayDispatch&&!screenResult.clear()){deferScreen(screenResult.reason);return;}
+      finish(ok?"Reboot requested":"Reboot unavailable; occurrence skipped");
+    }}))finish("Reboot unavailable; occurrence skipped");
+    else handler.postDelayed(expired,10000);
   }
   void begin(){
     if(!baseValid()){finish("Occurrence skipped");return;}
@@ -112,24 +157,23 @@ public final class RebootCountdownService extends Service {
     if(!valid()){finish("Countdown canceled; occurrence skipped");return;}
     long left=deadline-clock.elapsed();
     if(left<=0){
-      if(executing)return;executing=true;
-      // Keep the visible Cancel action and permission checks alive while a bounded backend connects.
-      if(!RebootAccess.reboot(RebootCountdownService.this,RebootCountdownService.this,backend,guard,new RebootAccess.Result(){public void done(boolean ok){if(canceling)return;finish(ok?"Reboot requested":"Reboot unavailable; occurrence skipped");}}))
-        finish("Reboot unavailable; occurrence skipped");
-      else if(backend==RebootAccess.SYSTEM)finish("Reboot requested");
-      else handler.postDelayed(expired,5000);
+      if(!executing)checkScreen(true);
     }else{
       int remain=(int)((left+999)/1000);
       if(seconds!=remain){seconds=remain;label.setText("Rebooting in "+remain+"s");}
-      handler.postDelayed(this,250);
+      if(!checking&&clock.elapsed()-lastSample>=2000)checkScreen(false);
+      if(!ending)handler.postDelayed(this,250);
     }
   }};
   final Runnable expired=new Runnable(){public void run(){finish("Reboot request timed out; occurrence skipped");}};
-  void finish(String state){
+  void finish(String state){finish(state,false);}
+  synchronized void finish(String state,boolean deferred){
     if(ending)return;ending=true;running=false;RebootSchedule.status=state;
     // Once a backend may have dispatched, client timeout/destruction is not proof it stopped.
     // Keep the reservation busy for explicit recovery, never race a late reboot with an install.
-    if(!executing&&barrier!=null&&reservation!=null){barrier.cancelCountdown(reservation);reservation=null;}
+    if(!backendMayDispatch&&barrier!=null&&reservation!=null){barrier.cancelCountdown(reservation);reservation=null;}
+    if(!deferred)RebootSchedule.clearDeferred(this);
+    if(screenTicket!=null){screenTicket.cancel();screenTicket=null;}
     handler.removeCallbacksAndMessages(null);AdbLoopback.cancel(this);
     if(dialog!=null){OsdDialog old=dialog;dialog=null;old.dismiss();}
     if(changes!=null){try{unregisterReceiver(changes);}catch(RuntimeException ignored){}changes=null;}

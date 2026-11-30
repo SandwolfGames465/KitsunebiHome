@@ -20,7 +20,7 @@ final class RebootAccess {
     }finally{timeout.cancel(false);p.destroy();try{p.getInputStream().close();}catch(IOException ignored){}}
   }};
   static volatile long rootUntil;static volatile boolean root;
-  interface Guard {boolean live();}
+  interface Guard {boolean live(); default boolean beforeDispatch(){return live();}}
   interface Result {void done(boolean ok);}
   static boolean system(Context c){return c.checkCallingOrSelfPermission("android.permission.REBOOT")==PackageManager.PERMISSION_GRANTED;}
   static boolean adb(Context c){return AdbLoopback.enabled(c)&&AdbLoopback.authorized&&AdbLoopback.unlocked(c);}
@@ -37,10 +37,13 @@ final class RebootAccess {
   };
   static boolean reboot(final Context c,final Object owner,final int b,final Guard guard,final Result result){
     if(!guard.live()||(b==ROOT?!root:!ready(c,b)))return false;
-    if(b==SYSTEM){try{return guard.live()&&system(c)&&operations.system(c);}catch(RuntimeException denied){return false;}}
+    if(b==SYSTEM){worker.execute(new Runnable(){public void run(){boolean ok=false;
+      try{ok=guard.live()&&system(c)&&guard.beforeDispatch()&&guard.live()&&system(c)&&operations.system(c);}catch(RuntimeException denied){}
+      final boolean yes=ok;main.post(new Runnable(){public void run(){result.done(yes);}});
+    }});return true;}
     if(b==ADB)return AdbLoopback.reboot(c,owner,guard,new AdbLoopback.Result(){public void done(boolean ok){result.done(ok);}});
     worker.execute(new Runnable(){public void run(){boolean ok=false;
-      try{if(guard.live()&&operations.root(false)&&guard.live())ok=operations.root(true);}catch(Exception ignored){}
+      try{if(guard.live()&&operations.root(false)&&guard.beforeDispatch()&&guard.live())ok=operations.root(true);}catch(Exception ignored){}
       final boolean yes=ok;main.post(new Runnable(){public void run(){result.done(yes);}});
     }});return true;
   }

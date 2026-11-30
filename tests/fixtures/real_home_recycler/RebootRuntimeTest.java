@@ -19,6 +19,7 @@ public class RebootRuntimeTest {
  Application app; HomeKeyService host; RebootCountdownService service;
  long wall=1800000000000L,elapsed=100000;
  int systemCalls,rootCommands,rootChecks;
+ RebootScreenGuardAccess.Factory oldDiagnostics;
  RebootAccess.Operations real;RebootAccess.Shell shell;RebootCountdownService.Clock oldClock;
  @Before public void setup(){
   app=RuntimeEnvironment.getApplication();GlobalOsd.dismiss();OsdDialog.dismissAll();
@@ -29,6 +30,13 @@ public class RebootRuntimeTest {
   oldClock=RebootCountdownService.clock;
   RebootCountdownService.clock=new RebootCountdownService.Clock(){public long wall(){return wall;}public long elapsed(){return elapsed;}};
   real=RebootAccess.operations;shell=RebootAccess.shell;
+  oldDiagnostics=RebootScreenGuardAccess.factory;
+  RebootScreenGuardAccess.factory=new RebootScreenGuardAccess.Factory(){public RebootScreenGuard.Transport open(Context c,int backend){return new RebootScreenGuard.Transport(){
+   public boolean allowed(){return true;}public void close(){}
+   public RebootScreenGuard.Reply read(RebootScreenGuard.Command command,long remaining){return new RebootScreenGuard.Reply(command==RebootScreenGuard.Command.POWER
+    ?"POWER MANAGER (dumpsys power)\nWake Locks: size=0\nSuspend Blockers: size=0\n"
+    :"WINDOW MANAGER DISPLAY CONTENTS (dumpsys window displays)\nDisplay: mDisplayId=0\nmHoldScreenWindow=null\nWINDOW MANAGER WINDOWS (dumpsys window windows)\n",true);}
+  };}};
   RebootAccess.shell=new RebootAccess.Shell(){public boolean run(boolean reboot){if(reboot)throw new AssertionError("real shell path not permitted");return true;}};
   RebootAccess.operations=new RebootAccess.Operations(){
    public boolean system(Context c){systemCalls++;return true;}
@@ -37,17 +45,27 @@ public class RebootRuntimeTest {
  }
  @After public void cleanup(){
   if(service!=null)service.onDestroy();host.onDestroy();OsdDialog.dismissAll();AdbLoopback.cancel(null);
+  RebootScreenGuardAccess.factory=oldDiagnostics;
   RebootAccess.operations=real;RebootAccess.shell=shell;RebootCountdownService.clock=oldClock;RebootAccess.root=false;RebootAccess.rootUntil=0;
  }
- void worker()throws Exception {RebootAccess.worker.submit(new Runnable(){public void run(){}}).get();shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(32));}
+ void settle(){
+  long end=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(6);
+  while(System.nanoTime()<end){
+   shadowOf(Looper.getMainLooper()).idle();
+   if(service==null||service.ending||service.canceling||(!service.checking&&!service.executing&&service.dialog!=null))return;
+   Thread.yield();
+  }
+  fail("Fake reboot worker did not settle");
+ }
+ void worker()throws Exception {settle();}
  void start(int backend){
   RebootSchedule.prefs(app).edit().putBoolean(RebootSchedule.ENABLED,true).putInt(RebootSchedule.BACKEND,backend)
     .putString(RebootSchedule.REVISION,"revision").putString(RebootSchedule.CLAIM,"occurrence").putLong(RebootSchedule.CLAIM_AT,wall).commit();
   service=Robolectric.buildService(RebootCountdownService.class).create().get();
   assertEquals(Service.START_NOT_STICKY,service.onStartCommand(new Intent().putExtra("occurrence","occurrence"),0,1));
-  shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(32));
+  settle();
  }
- void advance(long ms){wall+=ms;elapsed+=ms;service.tick.run();}
+ void advance(long ms){wall+=ms;elapsed+=ms;service.tick.run();settle();}
  @Test public void installReservationPreventsCountdownAndLateDispatchStaysBusy(){
   UpdateRebootBarrier barrier=UpdateRebootBarrier.forContext(app);
   String token=barrier.reserveInstall("adb","org.example.app",2);assertNotNull(token);

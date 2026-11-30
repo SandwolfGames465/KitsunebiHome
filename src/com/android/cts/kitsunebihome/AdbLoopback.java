@@ -42,7 +42,7 @@ final class AdbLoopback {
     volatile boolean cancelled; volatile Session session; ScheduledFuture<?> deadline;
     Job(Context c,Object owner,Result result){this.c=c;this.owner=owner;this.result=result;}
     boolean live(){return !cancelled&&enabled(c)&&(rebootGuard==null||rebootGuard.live());}
-    boolean command(String cmd)throws Exception{return live()&&session.command(cmd)&&live();}
+    boolean command(String cmd)throws Exception{return live()&&(!"reboot".equals(cmd)||(rebootGuard!=null&&rebootGuard.beforeDispatch()&&live()))&&session.command(cmd)&&live();}
     void finish(boolean ok){
       if(!finished.compareAndSet(false,true))return;
       cancelled=true;
