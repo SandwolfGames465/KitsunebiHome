@@ -129,9 +129,10 @@ public class MainActivity extends Activity {
     Intent i2 = new Intent(Intent.ACTION_MAIN).addCategory("android.intent.category.LEANBACK_LAUNCHER");
     l.addAll(getPackageManager().queryIntentActivities(i2, 0));
     Set<String> seen = new HashSet<String>();
+    Set<String> hidden = HiddenApps.get(sp);
     for (ResolveInfo r : l) {
       ApplicationInfo a = r.activityInfo.applicationInfo;
-      if (a.packageName.equals(getPackageName())) continue;
+      if (a.packageName.equals(getPackageName()) || hidden.contains(a.packageName)) continue;
       if (seen.add(a.packageName)) allApps.add(a);
     }
     final PackageManager pm = getPackageManager();
@@ -459,11 +460,12 @@ public class MainActivity extends Activity {
     HorizontalScrollView rs = new HorizontalScrollView(this); rs.setHorizontalScrollBarEnabled(false);
     LinearLayout rl = new LinearLayout(this); rs.addView(rl);
     List<String> rec = sp.getBoolean("showRecents", false) ? recents() : new ArrayList<String>(); int n = 0;
-    for (String pkg : rec) { try { ApplicationInfo a = getPackageManager().getApplicationInfo(pkg, 0); rl.addView(cell(a, dp(84))); } catch (Exception e) {} }
+    Set<String> hidden = HiddenApps.get(sp);
+    for (String pkg : rec) { if (hidden.contains(pkg)) continue; try { ApplicationInfo a = getPackageManager().getApplicationInfo(pkg, 0); rl.addView(cell(a, dp(84))); } catch (Exception e) {} }
     if (!rec.isEmpty()) p.addView(rs, new LinearLayout.LayoutParams(-1, -2));
     // grid: non-hidden apps
     List<ApplicationInfo> l = new ArrayList<ApplicationInfo>();
-    for (String pk : favApps()) { try { l.add(getPackageManager().getApplicationInfo(pk, 0)); } catch (Exception e) {} }
+    for (String pk : favApps()) { if (hidden.contains(pk)) continue; try { l.add(getPackageManager().getApplicationInfo(pk, 0)); } catch (Exception e) {} }
     final PageRecord r = owner();
     if (l.size() > 0) { r.favGrid = HomeFavoritesGrid.build(this, l, cols()); r.favGrid.owner = r; p.addView(r.favGrid.rv, new LinearLayout.LayoutParams(-1, 0, 1f)); }
     else p.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -476,7 +478,7 @@ public class MainActivity extends Activity {
     for (int i = 0; i < 2 * dc; i++) {
       View c; String pk = i < dock.size() ? dock.get(i) : "";
       ApplicationInfo a = null;
-      try { if (pk.length() > 0) a = getPackageManager().getApplicationInfo(pk, 0); } catch (Exception e) {}
+      try { if (pk.length() > 0 && !hidden.contains(pk)) a = getPackageManager().getApplicationInfo(pk, 0); } catch (Exception e) {}
       c = a != null ? cell(a, 0) : emptyDock(i);
       if (a != null) {
         final ApplicationInfo dockApp = a; final int slot = i;
@@ -641,11 +643,12 @@ public class MainActivity extends Activity {
   void itemMenu(final ApplicationInfo a, final int dockSlot) {
     final String pkg = a.packageName;
     final boolean g = isGame(a);
-    String[] o = {g ? "Move to Apps" : "Move to Games", "Pin to Home dock", "Add to folder...", "App info", "Uninstall", "Add to Home"};
+    String[] o = {g ? "Move to Apps" : "Move to Games", "Pin to Home dock", "Add to folder...", "App info", "Uninstall", "Add to Home", "Hide"};
     if (dockSlot >= 0) { o = Arrays.copyOf(o, o.length + 1); o[o.length - 1] = "Remove from dock"; }
     new OsdDialog.Builder(this).setTitle(a.loadLabel(getPackageManager())).setItems(o, new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
-        if (w == 6 && dockSlot >= 0) { removeDockItem(dockSlot, pkg); return; }
+        if (w == 7 && dockSlot >= 0) { removeDockItem(dockSlot, pkg); return; }
+        if (w == 6) { HiddenApps.setHidden(MainActivity.this, pkg, true); select(cur); return; }
         if (w == 0) { sp.edit().putString("ov_" + a.packageName, g ? "apps" : "games").apply(); reportPrompt(a, g ? "apps" : "games"); select(cur); }
         if (w == 1) { String[] c = new String[DOCK_MAX]; String[] old = sp.getString("dock", "").split(","); int slot = -1;
           for (int i = 0; i < DOCK_MAX; i++) { c[i] = i < old.length ? old[i] : ""; if (slot < 0 && i < 2 * dockCols() && c[i].length() == 0) slot = i; }
@@ -1057,7 +1060,9 @@ public class MainActivity extends Activity {
     saveFavApps(saved);
     if ("home".equals(cur) && favGrid != null) {
       List<ApplicationInfo> fresh = new ArrayList<ApplicationInfo>();
+      Set<String> hidden = HiddenApps.get(sp);
       for (String key : favApps()) {
+        if (hidden.contains(key)) continue;
         try { fresh.add(getPackageManager().getApplicationInfo(key, 0)); } catch (PackageManager.NameNotFoundException e) { }
       }
       favGrid.submit(fresh);

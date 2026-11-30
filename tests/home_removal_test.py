@@ -41,6 +41,7 @@ class OsdDialog {
  }
  static void choose(String text){int at=Arrays.asList(items).indexOf(text);if(at<0)throw new AssertionError(text);click.onClick(null,at);}
 }
+class HiddenApps { static Set<String> get(Prefs p){return Collections.emptySet();} static void setHidden(Object c,String p,boolean h){} }
 class Settings{static String ACTION_APPLICATION_DETAILS_SETTINGS="info";}
 class Uri{static Object parse(String u){return u;}}
 class Intent {static String ACTION_DELETE="del";Intent(String a,Object b){}}
