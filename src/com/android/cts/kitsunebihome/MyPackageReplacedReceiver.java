@@ -17,6 +17,18 @@ public class MyPackageReplacedReceiver extends BroadcastReceiver {
 
   @Override public void onReceive(Context c, Intent i) {
     if (i == null || !accepts(i.getAction())) return;
+
+    // Loopback key is credential-protected/no-backup. Never touch it at locked boot.
+    // Missing WSS must not prevent the opt-in bootstrap from obtaining WSS first.
+    if (!"android.intent.action.LOCKED_BOOT_COMPLETED".equals(i.getAction()) && AdbLoopback.enabled(c)) {
+      final PendingResult pending = goAsync();
+      if (!AdbLoopback.request(c, pending, new AdbLoopback.Result(){public void done(boolean ok){try{if(!ok)restoreExisting(c);}finally{if(pending!=null)pending.finish();}}}))
+        { restoreExisting(c); if(pending!=null)pending.finish(); }
+      return;
+    }
+    restoreExisting(c);
+  }
+  static void restoreExisting(Context c) {
     if (!SecureSettingsAccess.has(c, SecureSettingsAccess.WRITE_SECURE)) return;
     SecureSettingsAccess.ensure(c);
     try { SoftmodSettings.applySaved(c); } catch (RuntimeException e) { /* retried at BOOT_COMPLETED after unlock */ }

@@ -14,7 +14,7 @@ import android.widget.*;
 import java.util.*;
 
 /**
- * Controls that need android.permission.WRITE_SECURE_SETTINGS (granted over ADB by the user). No hidden API, reflection, root or shell.
+ * Controls that need android.permission.WRITE_SECURE_SETTINGS (granted over ADB by the user). The optional loopback helper is a separate opt-in ADB client; these controls use Settings APIs.
  * Every write re-checks the grant. Revoked means no writes and a quiet dismiss. Settings that an OEM may ignore are reported by read-back only.
  */
 final class SoftmodSettings {
@@ -283,6 +283,9 @@ final class SoftmodSettings {
     note(a, b, "Some makers ignore these settings. Read-back success does not prove your status bar shows them. The battery option can also need Modify system settings access.");
 
     heading(a, b, "ADB DEBUGGING");
+    TextView loopback = text(a, AdbLoopback.LABEL, true); b.addView(loopback);
+    loopback.setOnClickListener(new View.OnClickListener(){public void onClick(View v){AdbLoopback.show(a);}});
+
     final TextView usbState = note(a, b, ""), wifiNote = note(a, b, "");
     final Switch usb = check(a, b, "USB debugging", usbState(s) == ON);
     final Switch wifi = check(a, b, "Wireless debugging", wifiState(s, sdk) == ON);

@@ -29,7 +29,7 @@ public class HomeKeyService extends AccessibilityService {
 
   static volatile boolean connected;
   static volatile HomeKeyService instance;
-  @Override protected void onServiceConnected() { super.onServiceConnected(); connected = true; instance = this; owned.clear(); OsdWindow.register(this); }
+  @Override protected void onServiceConnected() { super.onServiceConnected(); connected = true; instance = this; owned.clear(); OsdWindow.register(this); AdbLoopback.automatic(this); }
   @Override public void onAccessibilityEvent(AccessibilityEvent e) {}
   @Override public void onInterrupt() { suspendMouse(); }
   @Override public boolean onUnbind(Intent i) { connected = false; instance = null; OsdWindow.unregister(this); GlobalOsd.dismiss(); OsdDialog.dismissAll(); exitMouse(); owned.clear(); return super.onUnbind(i); }
@@ -241,7 +241,7 @@ public class HomeKeyService extends AccessibilityService {
   void exitMouse() {
     boolean was = mouse;
     mouse = false; ticking = false; edgeSince = 0;
-    h.removeCallbacks(tickR); endFlight(false, false);
+    h.removeCallbacks(tickR); endFlight(false, false); AdbLoopback.cancel(this);
     for (int i = 0; i < owned.size(); i++) owned.get(i).live = false; // releases still get consumed, but never act
     try { if (displayListener != null) ((android.hardware.display.DisplayManager) getSystemService(Context.DISPLAY_SERVICE)).unregisterDisplayListener(displayListener); } catch (Throwable t) {}
     displayListener = null;
@@ -257,7 +257,8 @@ public class HomeKeyService extends AccessibilityService {
   }
 
   /** One gesture in flight at a time (taps and edge scrolls share it). Every outcome restores state; repeated failure turns mouse mode off. */
-  boolean fly(GestureDescription g) {
+  boolean fly(GestureDescription g) { return fly(g, null); }
+  boolean fly(GestureDescription g, final int[] points) {
     if (busy || !mouse || SystemClock.uptimeMillis() < backoffUntil) return false;
     final int gen = ++flightGen; busy = true;
     flightTimeout = new Runnable() { public void run() { if (gen == flightGen) endFlight(false, true); } };
@@ -266,11 +267,22 @@ public class HomeKeyService extends AccessibilityService {
     try {
       sent = sendGesture(g, new GestureResultCallback() {
         @Override public void onCompleted(GestureDescription d) { if (gen == flightGen) endFlight(true, true); }
-        @Override public void onCancelled(GestureDescription d) { if (gen == flightGen) endFlight(false, true); }
+        @Override public void onCancelled(GestureDescription d) { if (gen == flightGen) fallbackFlight(gen, points); }
       });
     } catch (Throwable t) { sent = false; }
-    if (!sent && gen == flightGen) endFlight(false, true);
+    if (!sent && gen == flightGen) return fallbackFlight(gen, points);
     return sent;
+  }
+  boolean fallbackFlight(final int gen,int[] points) {
+    if(gen!=flightGen||!mouse)return false;
+    h.removeCallbacks(flightTimeout);
+    flightTimeout=new Runnable(){public void run(){if(gen==flightGen){AdbLoopback.cancel(HomeKeyService.this);endFlight(false,true);}}};
+    h.postDelayed(flightTimeout,3500);
+    boolean accepted=AdbLoopback.input(this,this,points,new AdbLoopback.Result(){public void done(boolean ok){
+      if(gen==flightGen&&mouse)endFlight(ok,true);
+    }});
+    if(!accepted&&gen==flightGen)endFlight(false,true);
+    return accepted;
   }
   void endFlight(boolean ok, boolean count) {
     h.removeCallbacks(flightTimeout); flightTimeout = null;
@@ -293,7 +305,7 @@ public class HomeKeyService extends AccessibilityService {
       Path p = new Path(); p.moveTo(x, y);
       GestureDescription.Builder g = new GestureDescription.Builder();
       g.addStroke(new GestureDescription.StrokeDescription(p, 0, 60));
-      fly(g.build());
+      fly(g.build(), new int[]{Math.round(x), Math.round(y)});
     } catch (Throwable t) {}
   }
 
@@ -311,7 +323,7 @@ public class HomeKeyService extends AccessibilityService {
       Path p = new Path(); p.moveTo(w[0], w[1]); p.lineTo(w[2], w[3]);
       GestureDescription.Builder g = new GestureDescription.Builder();
       g.addStroke(new GestureDescription.StrokeDescription(p, 0, 350));
-      fly(g.build());
+      fly(g.build(), new int[]{Math.round(w[0]), Math.round(w[1]), Math.round(w[2]), Math.round(w[3])});
     } catch (Throwable t) { backoffUntil = SystemClock.uptimeMillis() + 500; }
   }
 
