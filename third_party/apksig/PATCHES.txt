@@ -1,0 +1,1 @@
+apksig 3.0.0 sources (Google Maven, sha256 of sources jar db90feca08038629edfbf528e81bb81beab9a9d4f02de6a38feab52d944939f0), Apache-2.0. Patched only: java.util.Base64 replaced by internal util/Base64Compat for API 21. R8 --min-api 21 against API21 android.jar reports no missing classes. Supports v1+v2 verification only.
