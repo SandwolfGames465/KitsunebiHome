@@ -189,4 +189,17 @@ public class AdbLoopbackTest {
     try{AdbLoopback.key(app);fail("locked credential storage");}catch(IOException expected){}
   }
 
+  @Test public void inputWatchdogCancelsBlockedConnectionAndLateSessionCannotInject()throws Exception{
+    AdbLoopback.setEnabled(app,true);AdbLoopback.authorized=true;
+    final CountDownLatch entering=new CountDownLatch(1),release=new CountDownLatch(1);
+    AdbLoopback.factory=new AdbLoopback.Factory(){public AdbLoopback.Session open(Context c)throws Exception{
+      entering.countDown();assertTrue(release.await(6,TimeUnit.SECONDS));return session;
+    }};
+    assertTrue(AdbLoopback.input(app,this,new int[]{5,6},null));assertTrue(entering.await(2,TimeUnit.SECONDS));
+    AdbLoopback.Job j=AdbLoopback.current;
+    try{j.deadline.get(4,TimeUnit.SECONDS);}catch(CancellationException expected){}
+    assertTrue(j.cancelled);assertTrue(j.finished.get());assertEquals("Connection timed out",AdbLoopback.status);
+    release.countDown();assertTrue(session.close.await(2,TimeUnit.SECONDS));assertTrue(commands.isEmpty());
+  }
+
 }
