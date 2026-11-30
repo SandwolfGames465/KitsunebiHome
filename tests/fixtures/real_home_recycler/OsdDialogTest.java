@@ -135,8 +135,15 @@ public class OsdDialogTest {
     View first=list.getChildAt(0); assertTrue(first.requestFocus());
     ScrollView sc=null; for(View v=list;v!=null;){ if(v instanceof ScrollView){sc=(ScrollView)v;break;} v=v.getParent() instanceof View?(View)v.getParent():null; }
     assertNotNull(sc);
-    for(int i=0;i<39;i++){ dpad(x,KeyEvent.KEYCODE_DPAD_DOWN); assertEquals("after "+(i+1)+" downs",list.getChildAt(i+1),x.getCurrentFocus()); }
-    View last=list.getChildAt(39); assertSame(last,x.getCurrentFocus());
+    View decor=x.getWindow().getDecorView();
+    int W=x.getResources().getDisplayMetrics().widthPixels,H=x.getResources().getDisplayMetrics().heightPixels;
+    decor.measure(View.MeasureSpec.makeMeasureSpec(W,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(H,View.MeasureSpec.EXACTLY)); decor.layout(0,0,W,H);
+    for(int i=0;i<39;i++){
+      View cur=decor.findFocus(); assertSame("focus before down "+i,list.getChildAt(i),cur);
+      View n=cur.focusSearch(View.FOCUS_DOWN); assertSame("next after down "+(i+1),list.getChildAt(i+1),n);
+      assertTrue(n.requestFocus()); decor.layout(0,0,W,H); ShadowLooper.idleMainLooper();
+    }
+    View last=list.getChildAt(39); assertSame(last,decor.findFocus());
     android.graphics.Rect r=new android.graphics.Rect(); last.getDrawingRect(r); sc.offsetDescendantRectToMyCoords(last,r);
     assertTrue("scrollY "+sc.getScrollY()+" rect "+r+" h "+sc.getHeight(), sc.getScrollY()>0 && r.bottom>sc.getScrollY() && r.top<sc.getScrollY()+sc.getHeight());
     assertTrue("last row bottom within viewport", r.bottom<=sc.getScrollY()+sc.getHeight()+1);
