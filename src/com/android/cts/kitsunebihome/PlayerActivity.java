@@ -25,7 +25,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   FrameLayout root; SurfaceView video; PlayerBanner banner;
   LiveClock cornerClock;
   String[] uris, titles, subs, numbers; LiveData.Channel[] channels;
-  int index, previous = -1, generation, initialOrientation;
+  int index, previous = -1, initialOrientation; volatile int generation; int metaLogs;
   boolean live, active, destroyed, ready, pendingTune = true, software, userPaused, fixedTV, retrying, error;
   int videoWidth, videoHeight; double videoRatio;
   LiveBufferPolicy liveBuffer;
@@ -467,7 +467,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       liveBuffer = new LiveBufferPolicy(LivePlaybackSettings.cache(this), known == null ? 0 : known.targetMs);
     }
     lastFailure = ""; playlistWarning = ""; diagnosticText = "";
-    videoWidth = videoHeight = 0; videoRatio = 0; pendingTune = true;
+    videoWidth = videoHeight = 0; videoRatio = 0; pendingTune = true; metaLogs = 0;
     setStatus("Tuning...", false); showInfo();
     if (ready) startMedia(); else attachOutput();
   }
@@ -536,8 +536,8 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
         h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck); h.postDelayed(frameCheck, 12000);
         inspectVideoTrack(); inspectAudioTrack(); break;
       case MediaPlayer.Event.Paused: if (userPaused) setStatus("Paused", false); break;
-      case MediaPlayer.Event.Vout: if (e.getVoutCount() > 0) voutSeen = true;
-      case MediaPlayer.Event.ESSelected: case MediaPlayer.Event.ESAdded:
+      case MediaPlayer.Event.Vout: if (e.getVoutCount() > 0) voutSeen = true; else clearVideoFormat(); break;
+      case MediaPlayer.Event.ESDeleted: case MediaPlayer.Event.ESSelected: case MediaPlayer.Event.ESAdded:
         inspectVideoTrack(); inspectAudioTrack(); break;
       case MediaPlayer.Event.EncounteredError: fail("VLC could not play this stream"); break;
       case MediaPlayer.Event.Stopped:
@@ -551,31 +551,36 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     }
   }
 
+  /** Debug only. getCurrentVideoTrack returns the first video track of a cached snapshot, never the selected one, so it never feeds the badge. */
   void inspectVideoTrack() {
-    if (!active || mp == null || destroyed || mp.isReleased()) return;
+    if (metaLogs >= 12 || !active || mp == null || destroyed || mp.isReleased()) return;
     try {
       IMedia.VideoTrack track = mp.getCurrentVideoTrack();
-      if (track != null && streamFormat.observeTrack(track.width, track.height)) {
-        recordResolution(track.width, track.height);
-        setAspect(track.width, track.height, track.sarNum, track.sarDen, track.orientation >= IMedia.VideoTrack.Orientation.LeftTop);
-      }
+      metaLogs++;
+      Log.d(TAG, "meta video: selected=" + mp.getVideoTrack() + " first=" + (track == null ? "none" : track.width + "x" + track.height + " fourcc=" + track.fourcc) + " layout=" + videoWidth + "x" + videoHeight);
     } catch (RuntimeException unavailable) { Log.w(TAG, "Video metadata unavailable"); }
   }
+  void clearVideoFormat() {
+    videoWidth = videoHeight = 0; videoRatio = 0;
+    StreamFormat fresh = new StreamFormat(); fresh.audioChange(streamFormat.audioLabel); streamFormat = fresh;
+    updateFormatBadge();
+  }
   @Override public void onNewVideoLayout(IVLCVout out, final int width, final int height, final int visibleWidth, final int visibleHeight, final int sarNum, final int sarDen) {
-    if (!active || destroyed || mp == null || mp.isReleased() || width <= 0 || height <= 0) return;
+    final int gen = generation;
+    if (!active || destroyed || mp == null || width <= 0 || height <= 0) return;
     if (Looper.myLooper() != Looper.getMainLooper()) {
       final IVLCVout source = out;
-      h.post(new Runnable() { public void run() { onNewVideoLayout(source, width, height, visibleWidth, visibleHeight, sarNum, sarDen); }});
+      h.post(new Runnable() { public void run() { if (gen == generation) onNewVideoLayout(source, width, height, visibleWidth, visibleHeight, sarNum, sarDen); }});
       return;
     }
-    // Layout dimensions are authoritative here; track metadata can lag an HLS switch.
-    int w = visibleWidth > 0 ? visibleWidth : width, hh = visibleHeight > 0 ? visibleHeight : height;
-    IMedia.VideoTrack track = null;
-    try { track = mp.getCurrentVideoTrack(); } catch (RuntimeException unavailable) { Log.w(TAG, "Layout track metadata unavailable"); }
-    if (track != null) streamFormat.layoutTrackBaseline(track.width, track.height);
-    recordResolution(w, hh);
+    if (gen != generation || mp.isReleased() || out != mp.getVLCVout()) return;
+    int[] size = FormatMetadata.layoutSize(width, height, visibleWidth, visibleHeight);
+    if (metaLogs < 12) { metaLogs++; Log.d(TAG, "meta layout: " + width + "x" + height + " visible " + size[0] + "x" + size[1] + " sar " + sarNum + ":" + sarDen); }
+    recordResolution(size[0], size[1]);
     inspectAudioTrack();
-    setAspect(w, hh, sarNum, sarDen, track != null && track.orientation >= IMedia.VideoTrack.Orientation.LeftTop);
+    boolean rotated = false;
+    try { IMedia.VideoTrack t = mp.getCurrentVideoTrack(); rotated = t != null && t.orientation >= IMedia.VideoTrack.Orientation.LeftTop; } catch (RuntimeException ignored) { }
+    setAspect(size[0], size[1], sarNum, sarDen, rotated);
   }
   void recordResolution(int width, int height) {
     boolean changed = streamFormat.resolution(width, height);
@@ -608,19 +613,18 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
         int selected = mp.getAudioTrack();
         media = mp.getMedia();
         if (media != null && selected >= 0) {
-          IMedia.AudioTrack only = null; int count = 0;
-          for (int i = 0; i < media.getTrackCount(); i++) {
-            IMedia.Track track = media.getTrack(i);
-            if (track instanceof IMedia.AudioTrack) {
-              only = (IMedia.AudioTrack) track; count++;
-              if (track.id == selected) { audio = audioLabel(only); count = 0; break; }
-            }
-          }
-          if (count == 1) audio = audioLabel(only);
+          IMedia.Track[] tracks = FormatMetadata.freshTracks(media);
+          IMedia.AudioTrack track = FormatMetadata.selectedAudio(tracks, selected);
+          if (track != null) audio = audioLabel(track);
+          if (metaLogs < 12) { metaLogs++; Log.d(TAG, "meta audio: selected=" + selected + " tracks=" + (tracks == null ? "unavailable" : String.valueOf(tracks.length)) + " match=" + (track == null ? "none" : Integer.toHexString(track.fourcc) + "/" + track.codec + "/" + track.channels)); }
         }
       }
     } catch (RuntimeException e) { Log.w(TAG, "Audio format metadata unavailable", e); }
     finally { if (media != null) media.release(); }
+    if (audio.isEmpty() && !streamFormat.audioLabel.isEmpty()) {
+      StreamFormat fresh = new StreamFormat(); fresh.resolution(streamFormat.width, streamFormat.height); streamFormat = fresh;
+      updateFormatBadge(); return;
+    }
     boolean changed = streamFormat.audioChange(audio);
     updateFormatBadge();
     if (changed) showFormatChange();
@@ -748,6 +752,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
   void showInfo() {
     if (banner == null) return;
+    if (live && mp != null && !pendingTune) inspectAudioTrack();
     updateBanner(); banner.floatingFormat.setVisibility(View.GONE); banner.view.setVisibility(View.VISIBLE); h.removeCallbacks(hide);
     if (!error) h.postDelayed(hide, 4000);
   }
