@@ -33,11 +33,27 @@ public class LastInputEventTest {
     assertFalse(LastInput.qualifies(key(KeyEvent.KEYCODE_ENTER,InputDevice.SOURCE_DPAD)));
     assertFalse(LastInput.qualifies(key(KeyEvent.KEYCODE_HOME,InputDevice.SOURCE_GAMEPAD)));
   }
-  @Test public void dpadAfterIgnoredKeyReenablesHintOnlyViaNavKey(){
+  @Test public void virtualNullDeviceDpadKeyClassifiesNoneByDocumentedReason(){
+    // Robolectric has no InputDevice for id 7, so a non-gamepad key is a null/virtual device and classify returns none.
+    set("generic"); LastInput.note(app,key(KeyEvent.KEYCODE_DPAD_DOWN,InputDevice.SOURCE_DPAD|InputDevice.SOURCE_KEYBOARD)); assertEquals("none",kind());
     set("none"); LastInput.note(app,key(KeyEvent.KEYCODE_MENU,InputDevice.SOURCE_KEYBOARD)); assertEquals("none",kind());
-    LastInput.note(app,key(KeyEvent.KEYCODE_DPAD_DOWN,InputDevice.SOURCE_DPAD|InputDevice.SOURCE_KEYBOARD));
-    // No InputDevice object in Robolectric, so a virtual/null device classifies as none; the key itself must still qualify.
-    assertTrue(LastInput.qualifies(key(KeyEvent.KEYCODE_DPAD_DOWN,InputDevice.SOURCE_DPAD)));
+  }
+  @Test public void noteSavesGamepadFromTouchAndNoneThenHomePreservesIt(){
+    set("touch"); LastInput.note(app,key(KeyEvent.KEYCODE_BUTTON_A,InputDevice.SOURCE_GAMEPAD)); assertEquals("gamepad",kind());
+    set("none"); LastInput.note(app,key(KeyEvent.KEYCODE_BUTTON_A,InputDevice.SOURCE_GAMEPAD)); assertEquals("gamepad",kind());
+    LastInput.note(app,key(KeyEvent.KEYCODE_HOME,InputDevice.SOURCE_GAMEPAD)); assertEquals("gamepad",kind());
+    LastInput.note(app,key(KeyEvent.KEYCODE_BACK,InputDevice.SOURCE_GAMEPAD|InputDevice.SOURCE_KEYBOARD)); assertEquals("gamepad",kind());
+  }
+  @Test public void touchThenGamepadDpadReenablesGamepad(){
+    set("gamepad"); MotionEvent m=motion(InputDevice.SOURCE_TOUCHSCREEN,MotionEvent.ACTION_DOWN);
+    try { LastInput.note(app,m); } finally { m.recycle(); }
+    assertEquals("touch",kind());
+    LastInput.note(app,key(KeyEvent.KEYCODE_DPAD_DOWN,InputDevice.SOURCE_GAMEPAD|InputDevice.SOURCE_DPAD)); assertEquals("gamepad",kind());
+  }
+  @Test public void joystickMoveFromTouchSavesGamepad(){
+    set("touch"); MotionEvent m=motion(InputDevice.SOURCE_JOYSTICK,MotionEvent.ACTION_MOVE);
+    try { LastInput.note(app,m); } finally { m.recycle(); }
+    assertEquals("gamepad",kind());
   }
   @Test public void gamepadClassificationUnchangedForQualifyingEvent(){
     assertEquals("gamepad",LastInput.classify(null,InputDevice.SOURCE_GAMEPAD,false,false,true));
@@ -56,10 +72,21 @@ public class LastInputEventTest {
     assertFalse(LastInput.qualifies(motion(InputDevice.SOURCE_JOYSTICK,MotionEvent.ACTION_HOVER_MOVE)));
     set("generic"); LastInput.note(app,motion(InputDevice.SOURCE_MOUSE,MotionEvent.ACTION_HOVER_MOVE)); assertEquals("generic",kind());
   }
-  @Test public void ignoredEventsDoNotAdvanceLastTimeOrDeviceOrWritePrefs(){
-    set("generic"); LastInput.deviceId=-5;
-    LastInput.note(app,key(KeyEvent.KEYCODE_HOME,InputDevice.SOURCE_GAMEPAD)); assertEquals(-5,LastInput.deviceId);
-    LastInput.note(app,null); assertEquals("generic",kind());
+  static long lastTime() throws Exception { java.lang.reflect.Field f=LastInput.class.getDeclaredField("lastTime"); f.setAccessible(true); return f.getLong(null); }
+  @Test public void ignoredEventsDoNotAdvanceLastTimeOrDeviceOrWritePrefs() throws Exception {
+    set("generic"); LastInput.deviceId=-5; long before=lastTime();
+    final int[] writes={0};
+    SharedPreferences sp=app.getSharedPreferences("last_input",0);
+    SharedPreferences.OnSharedPreferenceChangeListener l=new SharedPreferences.OnSharedPreferenceChangeListener(){ public void onSharedPreferenceChanged(SharedPreferences p,String k){ writes[0]++; }};
+    sp.registerOnSharedPreferenceChangeListener(l);
+    try {
+      LastInput.note(app,key(KeyEvent.KEYCODE_HOME,InputDevice.SOURCE_GAMEPAD));
+      LastInput.note(app,key(KeyEvent.KEYCODE_VOLUME_UP,InputDevice.SOURCE_KEYBOARD));
+      MotionEvent h=motion(InputDevice.SOURCE_MOUSE,MotionEvent.ACTION_HOVER_MOVE);
+      try { LastInput.note(app,h); } finally { h.recycle(); }
+      LastInput.note(app,null);
+    } finally { sp.unregisterOnSharedPreferenceChangeListener(l); }
+    assertEquals(-5,LastInput.deviceId); assertEquals(before,lastTime()); assertEquals(0,writes[0]); assertEquals("generic",kind());
   }
   @Test public void homeServiceStyleKeyDoesNotChangeHint(){
     set("gamepad"); HomeKeyService s=Robolectric.buildService(HomeKeyService.class).create().get();
