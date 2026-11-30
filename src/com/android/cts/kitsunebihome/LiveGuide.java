@@ -277,7 +277,10 @@ class LiveGuide {
       final int ix = i; final LiveData.Channel ch = chs.get(i);
       LinearLayout cc = new LinearLayout(a); cc.setGravity(Gravity.CENTER_VERTICAL); cc.setPadding(a.dp(4), 0, a.dp(4), 0); cc.setFocusable(true); cc.setClickable(true); lastColors[i] = ChannelHealth.color(a, ch); cc.setBackground(a.focusBg(lastColors[i])); chCells.add(cc);
       ImageView iv = new ImageView(a); cc.addView(iv, new LinearLayout.LayoutParams(a.dp(36), a.dp(36))); loadLogo(a, ch.logo, iv);
-      TextView nm = new TextView(a); nm.setText((fav.contains(ch.id) ? "\u2605 " : "") + ch.name); nm.setTextColor(0xffffffff); nm.setMaxLines(2); nm.setEllipsize(TextUtils.TruncateAt.END); nm.setTextSize(a.land ? 15 : 12); nm.setPadding(a.dp(4), 0, 0, 0); cc.addView(nm);
+      LinearLayout col = new LinearLayout(a); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(a.dp(4), 0, 0, 0);
+      TextView num = new TextView(a); num.setText(ch.number.isEmpty() ? "" : ch.number); num.setTag("channelNumber"); num.setTextColor(0xffffb54a); num.setTypeface(Typeface.DEFAULT_BOLD); num.setSingleLine(); num.setTextSize(a.land ? 17 : 14); col.addView(num);
+      TextView nm = new TextView(a); nm.setText((fav.contains(ch.id) ? "\u2605 " : "") + ch.name); nm.setTextColor(0xffffffff); nm.setMaxLines(1); nm.setEllipsize(TextUtils.TruncateAt.END); nm.setTextSize(a.land ? 15 : 12); col.addView(nm);
+      cc.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
       View.OnClickListener play = new View.OnClickListener() { public void onClick(View v) { Intent in = new Intent(a, PlayerActivity.class); in.putExtra("uris", uris); in.putExtra("channel_ids", ids); in.putExtra("titles", titles); in.putExtra("subs", subs); in.putExtra("index", ix); in.putExtra("live", true); a.startActivity(in); }};
       View.OnLongClickListener favl = new View.OnLongClickListener() { public boolean onLongClick(View v) {
         boolean on = LiveData.toggleFav(a, ch.id); Toast.makeText(a, on ? "Added to favorites" : "Removed from favorites", Toast.LENGTH_SHORT).show();

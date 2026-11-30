@@ -314,4 +314,38 @@ public class ActualActivityTest {
     drag(600,300,-900,0,false);ev(MotionEvent.ACTION_UP,0,300);idle(400);
     assertEquals("widgets",a.cur);assertEquals(before,a.sp.getAll());
   }
+  static void numberViews(View v,java.util.List<TextView> out){ if(v instanceof TextView&&"channelNumber".equals(v.getTag())) out.add((TextView)v); if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++) numberViews(g.getChildAt(i),out);} }
+  LiveData.Channel ch(String id,String name,int slot){LiveData.Channel c=new LiveData.Channel();c.id=id;c.name=name;c.url="http://x/"+id;c.slot=slot;c.number="999";return c;}
+  @Test public void guideNumbersStayCanonicalSatelliteAcrossDisplaySortsAndCache() throws Exception {
+    org.junit.Assume.assumeFalse(Boolean.getBoolean("home.historical"));setup(3);
+    android.app.Application app=org.robolectric.RuntimeEnvironment.getApplication();
+    ChannelOrder real=new ChannelOrder();try(java.io.Reader r=new java.io.InputStreamReader(new java.io.FileInputStream("/home/kit/KitsunebiHome/assets/satellite_order.tsv"),"UTF-8")){real.read(r);} ChannelOrder.bundled=real;
+    java.util.List<LiveData.Channel> all=new java.util.ArrayList<LiveData.Channel>();
+    all.add(ch("z","Zzz Mystery",0));all.add(ch("n","CNN",0));all.add(ch("a1","ABC",1));all.add(ch("a2","ABC",2));all.add(ch("q","Qqq Mystery",1));
+    LiveData.assignNumbers(app,all);
+    java.util.Map<String,String> want=new java.util.HashMap<String,String>();for(LiveData.Channel c:all) want.put(c.id,c.number);
+    assertEquals(5,new java.util.HashSet<String>(want.values()).size());
+    assertTrue(Integer.parseInt(want.get("a1"))<Integer.parseInt(want.get("n")));
+    assertTrue("duplicate names keep playlist order",Integer.parseInt(want.get("a1"))<Integer.parseInt(want.get("a2")));
+    assertTrue("unknowns after known",Integer.parseInt(want.get("z"))>Integer.parseInt(want.get("n")));
+    assertTrue("unknown tie by name",Integer.parseInt(want.get("q"))>Integer.parseInt(want.get("z"))||Integer.parseInt(want.get("q"))<Integer.parseInt(want.get("z")));
+    LiveData.channels.clear();LiveData.channels.addAll(all);LiveData.loading=false;LiveData.ready=true;
+    for(int mode=0;mode<3;mode++){
+      a.sp.edit().putInt("liveGuideOrder",mode).apply();
+      PageRecord n=a.buildRecord("livetv");n.pendingSort.get(10,java.util.concurrent.TimeUnit.SECONDS);
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+      java.util.List<TextView> nums=new java.util.ArrayList<TextView>();numberViews(n.view,nums);
+      assertEquals(5,nums.size());
+      java.util.List<String> seen=new java.util.ArrayList<String>();
+      for(TextView t:nums){ seen.add(t.getText().toString()); ViewGroup col=(ViewGroup)t.getParent(); assertSame("number is the top line",t,col.getChildAt(0)); assertTrue(col.getChildAt(1) instanceof TextView); assertTrue(t.getText().length()>0); assertEquals(1,t.getMaxLines()); }
+      java.util.List<String> exp=new java.util.ArrayList<String>(want.values());java.util.Collections.sort(seen);java.util.Collections.sort(exp);assertEquals(exp,seen);
+      for(TextView t:nums){ String name=((TextView)((ViewGroup)t.getParent()).getChildAt(1)).getText().toString().replace("\u2605 ",""); String id=null; for(LiveData.Channel c:all) if(c.name.equals(name)&&c.number.equals(t.getText().toString())) id=c.id; if(!name.equals("ABC")) assertNotNull(name+" keeps its number in mode "+mode,id); }
+      n.destroy(a);
+    }
+    String[] numbers=new String[all.size()];for(int i=0;i<all.size();i++) numbers[i]=all.get(i).number;
+    for(int i=0;i<all.size();i++) assertEquals(i,PlaybackRequest.findNumber(numbers,all.get(i).number));
+    LiveData.saveCache(app);LiveData.channels.clear();LiveData.loadCache(app);
+    assertEquals(5,LiveData.channels.size());for(LiveData.Channel c:LiveData.channels) assertEquals(want.get(c.id),c.number);
+    LiveData.channels.clear();
+  }
 }

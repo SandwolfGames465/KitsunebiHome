@@ -188,6 +188,7 @@ public class LiveData {
         synchronized (loadLock) {
           // Configuration edited while loading: don't publish stale results.
           if (version == configuration) {
+            assignNumbers(app, all);
             synchronized (channels) { channels.clear(); channels.addAll(all); }
             synchronized (progs) { progs.clear(); progs.putAll(merged); }
             status = st.toString();
@@ -317,8 +318,15 @@ public class LiveData {
         loaded.add(ch);
       }
       synchronized (progs) { progs.putAll(programs); }
+      assignNumbers(c, loaded);
       channels.addAll(loaded);
     } catch (Exception ignored) {}
+  }
+  /** Canonical numbers: 1-based position in Satellite order over the whole playlist, independent of guide display sort. Not provider numbers. */
+  static void assignNumbers(Context c, List<Channel> all) {
+    List<Channel> order;
+    try { order = ChannelOrder.bundled(c).sorted(all, 1); } catch (RuntimeException | LinkageError e) { order = all; }
+    for (int i = 0; i < order.size(); i++) order.get(i).number = Integer.toString(i + 1);
   }
   public static Channel byId(String id) { synchronized (channels) { for (Channel c : channels) if (c.id.equals(id)) return c; } return null; }
 }
