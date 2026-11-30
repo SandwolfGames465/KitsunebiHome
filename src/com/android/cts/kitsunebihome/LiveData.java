@@ -20,8 +20,9 @@ public class LiveData {
     final Map<String, String> options = new LinkedHashMap<String, String>();
     final Map<String, String> properties = new LinkedHashMap<String, String>();
     String warning = "";
+    String playlistSource = "", guideConfiguration = "";
   }
-  public static class Prog { public long start, stop; public String title = "", desc = ""; }
+  public static class Prog { public long start, stop; public String title = "", desc = ""; String source = ""; }
 
   public static final List<Channel> channels = Collections.synchronizedList(new ArrayList<Channel>());
   public static final Map<String, List<Prog>> progs = Collections.synchronizedMap(new HashMap<String, List<Prog>>());
@@ -72,7 +73,11 @@ public class LiveData {
   public static String m3u(Context c, int i) { return sp(c).getString("live_m3u_" + i, ""); }
   public static String epg(Context c, int i) { return sp(c).getString("live_epg_" + i, ""); }
   public static void setSlot(Context c, int i, String m, String e) { synchronized (loadLock) {
-      sp(c).edit().putString("live_m3u_" + i, m.trim()).putString("live_epg_" + i, e.trim()).apply();
+      SharedPreferences.Editor edit = sp(c).edit().putString("live_m3u_" + i, m.trim()).putString("live_epg_" + i, e.trim());
+      // A durable invalidation, not an invented identity for pre-provenance caches.
+      if (!m3u(c, i).equals(m.trim())) edit.putBoolean("live_legacy_changed_" + i, true);
+      if (!epg(c, i).equals(e.trim())) edit.putBoolean("live_legacy_guide_changed_" + i, true);
+      edit.apply();
       configuration++; ready = false;
     } }
 
@@ -94,11 +99,15 @@ public class LiveData {
 
   /** Parse M3U text. Returns channels; epgUrls gets url-tvg values. */
   static List<Channel> parseM3u(Reader rd, int slot, List<String> epgUrls) throws IOException {
+    return parseM3u(rd, slot, epgUrls, false);
+  }
+  static List<Channel> parseM3u(Reader rd, int slot, List<String> epgUrls, boolean strict) throws IOException {
     BufferedReader r = new BufferedReader(rd); List<Channel> out = new ArrayList<Channel>(); String l; Channel cur = null;
     while ((l = r.readLine()) != null) {
       l = l.trim(); if (l.length() == 0) continue;
       if (l.startsWith("#EXTM3U")) { String t = attr(l, "url-tvg"); if (t.length() == 0) t = attr(l, "x-tvg-url"); for (String s : t.split(",")) if (s.trim().length() > 0) epgUrls.add(s.trim()); }
       else if (l.startsWith("#EXTINF")) {
+        if (strict && cur != null) throw new IOException("Playlist entry missing URL");
         cur = new Channel(); cur.slot = slot; cur.tvgId = attr(l, "tvg-id"); cur.logo = attr(l, "tvg-logo"); cur.group = attr(l, "group-title"); cur.number = attr(l, "tvg-chno");
         int c = l.lastIndexOf(','); cur.name = c >= 0 ? l.substring(c + 1).trim() : attr(l, "tvg-name");
         if (cur.name.length() == 0) cur.name = attr(l, "tvg-name");
@@ -123,10 +132,47 @@ public class LiveData {
       } else if (!l.startsWith("#") && cur != null) {
         cur.url = l; cur.id = Integer.toHexString((slot + "|" + (cur.tvgId.length() > 0 ? cur.tvgId : cur.name) + "|" + l).hashCode());
         if (cur.name.length() == 0) cur.name = l; out.add(cur); cur = null;
-      }
+      } else if (strict && !l.startsWith("#")) throw new IOException("Playlist URL missing entry");
     }
+    if (strict && cur != null) throw new IOException("Truncated playlist entry");
     return out;
   }
+  /** Empty M3U is authoritative only with a complete M3U header. HTML/error bodies are failures. */
+  static List<Channel> parsePlaylist(Reader input, int slot, List<String> epgs) throws IOException {
+    BufferedReader reader = new BufferedReader(input);
+    String first;
+    do { first = reader.readLine(); } while (first != null && first.trim().isEmpty());
+    if (first == null || !first.replace("\uFEFF", "").trim().matches("#EXTM3U(?:\\s.*)?"))
+      throw new IOException("Not an M3U playlist");
+    final Reader header = new StringReader(first.replace("\uFEFF", "") + "\n");
+    Reader replay = new Reader() {
+      boolean readingHeader = true;
+      public int read(char[] buffer, int offset, int length) throws IOException {
+        if (readingHeader) { int n = header.read(buffer, offset, length); if (n != -1) return n; readingHeader = false; }
+        return reader.read(buffer, offset, length);
+      }
+      public void close() throws IOException { reader.close(); }
+    };
+    return parseM3u(replay, slot, epgs, true);
+  }
+
+  static String sourceKey(String value) {
+    try {
+      byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(value.getBytes("UTF-8"));
+      StringBuilder result = new StringBuilder();
+      for (byte b : digest) result.append(String.format(Locale.US, "%02x", b & 255));
+      return result.toString();
+    } catch (java.security.NoSuchAlgorithmException | UnsupportedEncodingException impossible) { throw new IllegalStateException(impossible); }
+  }
+
+  static void addProgram(Map<String, List<Prog>> programs, String id, Prog program) {
+    List<Prog> list = programs.get(id);
+    if (list == null) { list = new ArrayList<Prog>(); programs.put(id, list); }
+    for (Prog existing : list) if (existing.start == program.start && existing.stop == program.stop
+        && existing.title.equals(program.title) && existing.source.equals(program.source)) return;
+    list.add(program);
+  }
+
   static String attr(String line, String k) {
     int i = line.indexOf(k + "=\""); if (i < 0) return ""; i += k.length() + 2; int j = line.indexOf('"', i); return j < 0 ? "" : line.substring(i, j);
   }
@@ -143,10 +189,12 @@ public class LiveData {
   static void parseXmltv(InputStream in, Map<String, List<Prog>> out, Map<String, String> nameMap) throws Exception {
     XmlPullParser p = Xml.newPullParser(); p.setInput(in, null);
     long now = System.currentTimeMillis(), lo = now - 2 * 3600000L, hi = now + 36 * 3600000L;
-    String curCh = null; Prog cp = null; String tag = null;
+    String curCh = null; Prog cp = null; String tag = null; boolean root = false, rootClosed = false;
     for (int ev = p.getEventType(); ev != XmlPullParser.END_DOCUMENT; ev = p.next()) {
       if (ev == XmlPullParser.START_TAG) {
         tag = p.getName();
+        if (rootClosed) throw new IOException("Content after XMLTV root");
+        if (!root) { if (!tag.equals("tv") || p.getDepth() != 1) throw new IOException("Not XMLTV"); root = true; }
         if (tag.equals("channel")) curCh = p.getAttributeValue(null, "id");
         else if (tag.equals("programme")) {
           cp = new Prog(); cp.start = ptime(p.getAttributeValue(null, "start")); cp.stop = ptime(p.getAttributeValue(null, "stop")); curCh = p.getAttributeValue(null, "channel");
@@ -154,10 +202,13 @@ public class LiveData {
         } else if (tag.equals("display-name") && curCh != null && cp == null) { String n = p.nextText(); nameMap.put(n.trim().toLowerCase(Locale.US), curCh); tag = null; }
         else if (cp != null && (tag.equals("title") || tag.equals("desc"))) { String t = p.nextText(); if (tag.equals("title") && cp.title.length() == 0) cp.title = t; else if (tag.equals("desc")) cp.desc = t; tag = null; }
       } else if (ev == XmlPullParser.END_TAG) {
+        if (p.getDepth() == 1 && p.getName().equals("tv")) rootClosed = true;
         if (p.getName().equals("programme") && cp != null && curCh != null) { List<Prog> l = out.get(curCh); if (l == null) { l = new ArrayList<Prog>(); out.put(curCh, l); } l.add(cp); cp = null; }
         if (p.getName().equals("channel")) curCh = null;
       }
     }
+    // Some pull parsers report END_DOCUMENT on truncated input without throwing.
+    if (!root || !rootClosed) throw new IOException("Incomplete XMLTV document");
   }
 
   public interface Done { void done(); }
@@ -185,41 +236,92 @@ public class LiveData {
     }
     new Thread(new Runnable() { public void run() {
       List<Channel> all = new ArrayList<Channel>();
-      Map<String, List<Prog>> pr = new HashMap<String, List<Prog>>();
-      Map<String, String> names = new HashMap<String, String>();
+      Map<String, List<Prog>> merged = new HashMap<String, List<Prog>>();
       StringBuilder st = new StringBuilder();
       boolean retry;
       try {
         stage("Loading guide...");
+        synchronized (loadLock) { if (version == configuration) loadCache(app); }
+        List<Channel> previous;
+        Map<String, List<Prog>> previousPrograms = new HashMap<String, List<Prog>>();
+        synchronized (channels) { previous = new ArrayList<Channel>(channels); }
+        Map<String, Channel> previousById = new HashMap<String, Channel>();
+        for (Channel channel : previous) previousById.put(channel.id, channel);
+        synchronized (progs) { for (Map.Entry<String, List<Prog>> entry : progs.entrySet())
+          previousPrograms.put(entry.getKey(), new ArrayList<Prog>(entry.getValue())); }
+
+        int configured = 0, successful = 0;
         for (int i = 0; i < SLOTS; i++) {
           percent(i, GuideLoadProgress.PLAYLIST, 0, 0); stage("Playlist " + (i + 1) + "/" + SLOTS + (playlists[i].isEmpty() ? " (not configured)" : ""));
           if (playlists[i].isEmpty()) continue;
+          configured++;
+          String source = sourceKey(playlists[i]), guideConfig = sourceKey(guides[i]);
           List<String> epgs = new ArrayList<String>();
+          List<Channel> slotChannels;
           try (InputStream in = open(playlists[i])) {
-            List<Channel> list = parseM3u(new InputStreamReader(in, "UTF-8"), i, epgs);
-            all.addAll(list); st.append("Slot ").append(i + 1).append(": ").append(list.size()).append(" channels. ");
+            slotChannels = parsePlaylist(new InputStreamReader(in, "UTF-8"), i, epgs);
+            for (Channel channel : slotChannels) { channel.playlistSource = source; channel.guideConfiguration = guideConfig; }
+            st.append("Slot ").append(i + 1).append(": ").append(slotChannels.size()).append(" channels. ");
           } catch (Exception | LinkageError failure) {
             st.append("Slot ").append(i + 1).append(" playlist failed: ").append(failure.getClass().getSimpleName()).append(". ");
+            for (Channel channel : previous) if (channel.slot == i && source.equals(channel.playlistSource)) {
+              all.add(channel);
+              if (guideConfig.equals(channel.guideConfiguration) && previousPrograms.containsKey(channel.id))
+                merged.put(channel.id, previousPrograms.get(channel.id));
+            }
+            continue;
           }
+          successful++;
+          all.addAll(slotChannels);
           if (!guides[i].isEmpty()) { epgs.clear(); epgs.add(guides[i]); }
+          // A malformed or truncated XMLTV document is never a successful partial update.
+          Set<String> failedGuides = new HashSet<String>();
+          Map<String, List<Prog>> slotPrograms = new HashMap<String, List<Prog>>();
           for (int j = 0; j < epgs.size(); j++) {
             percent(i, GuideLoadProgress.XMLTV, j, epgs.size()); stage("XMLTV slot " + (i + 1) + "/" + SLOTS + " (" + (j + 1) + "/" + epgs.size() + ")");
-            try (InputStream in = open(epgs.get(j))) { parseXmltv(in, pr, names); }
-            catch (Exception | LinkageError failure) {
+            String guideSource = sourceKey(epgs.get(j));
+            Map<String, List<Prog>> pr = new HashMap<String, List<Prog>>();
+            Map<String, String> names = new HashMap<String, String>();
+            try (InputStream in = open(epgs.get(j))) {
+              parseXmltv(in, pr, names);
+              for (Channel channel : slotChannels) {
+                String key = !channel.tvgId.isEmpty() && pr.containsKey(channel.tvgId) ? channel.tvgId : names.get(channel.name.toLowerCase(Locale.US));
+                List<Prog> found = key == null ? null : pr.get(key);
+                if (found != null) for (Prog program : found) {
+                  program.source = guideSource;
+                  addProgram(slotPrograms, channel.id, program);
+                }
+              }
+            } catch (Exception | LinkageError failure) {
+              failedGuides.add(guideSource);
               st.append("Slot ").append(i + 1).append(" guide failed: ").append(failure.getClass().getSimpleName()).append(". ");
             }
           }
+          for (Channel channel : slotChannels) {
+            List<Prog> old = previousPrograms.get(channel.id);
+            Channel prior = previousById.get(channel.id);
+            boolean sameSource = prior != null && source.equals(prior.playlistSource)
+                && guideConfig.equals(prior.guideConfiguration);
+            if (sameSource && old != null) for (Prog program : old)
+              if (failedGuides.contains(program.source)) addProgram(slotPrograms, channel.id, program);
+          }
+          merged.putAll(slotPrograms);
+        }
+        boolean preserveLegacyCache = false;
+        if (configured > 0 && successful == 0) {
+          for (Channel channel : previous) if (channel.playlistSource.isEmpty() && channel.slot >= 0 && channel.slot < SLOTS
+              && !playlists[channel.slot].isEmpty() && !sp(app).getBoolean("live_legacy_changed_" + channel.slot, false)) {
+            all.add(channel); preserveLegacyCache = true;
+            if (!sp(app).getBoolean("live_legacy_guide_changed_" + channel.slot, false) && previousPrograms.containsKey(channel.id))
+              merged.put(channel.id, previousPrograms.get(channel.id));
+          }
+          if (preserveLegacyCache) st.append("Showing legacy cache; source identity unverified. ");
         }
         loadPercent = GuideLoadProgress.percent(SLOTS, 0, GuideLoadProgress.MATCH, 0, 0); stage("Matching guide programs...");
-        Map<String, List<Prog>> merged = new HashMap<String, List<Prog>>();
-        for (Channel c : all) {
-          String key = !c.tvgId.isEmpty() && pr.containsKey(c.tvgId) ? c.tvgId : names.get(c.name.toLowerCase(Locale.US));
-          if (key != null && pr.containsKey(key)) {
-            List<Prog> list = new ArrayList<Prog>(pr.get(key));
-            Collections.sort(list, new Comparator<Prog>() { public int compare(Prog a, Prog b) { return a.start < b.start ? -1 : a.start > b.start ? 1 : 0; }});
-            merged.put(c.id, list);
-          }
-        }
+        for (List<Prog> list : merged.values()) Collections.sort(list, new Comparator<Prog>() {
+          public int compare(Prog a, Prog b) { return a.start < b.start ? -1 : a.start > b.start ? 1 : 0; }
+        });
+        stage("Saving guide...");
         synchronized (loadLock) {
           // Configuration edited while loading: don't publish stale results.
           if (version == configuration) {
@@ -227,10 +329,11 @@ public class LiveData {
             synchronized (channels) { channels.clear(); channels.addAll(all); }
             synchronized (progs) { progs.clear(); progs.putAll(merged); }
             status = st.toString();
+            loadPercent = GuideLoadProgress.percent(SLOTS, 0, GuideLoadProgress.SAVE, 0, 0);
+            // Do not rewrite an inherited cache as though its source provenance had been verified.
+            if (!preserveLegacyCache) saveCache(app);
           }
         }
-        loadPercent = GuideLoadProgress.percent(SLOTS, 0, GuideLoadProgress.SAVE, 0, 0); stage("Saving guide...");
-        saveCache(app);
       } catch (RuntimeException | LinkageError failure) {
         status = "Guide loading failed: " + failure.getClass().getSimpleName();
       } finally {
@@ -266,7 +369,7 @@ public class LiveData {
       temp = File.createTempFile("live_cache", ".tmp", c.getFilesDir());
       try (BufferedWriter w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(temp), "UTF-8"))) {
         synchronized (channels) { for (Channel ch : channels) {
-          String line = t(ch.id) + "\t" + ch.slot + "\t" + t(ch.name) + "\t" + t(ch.logo) + "\t" + t(ch.group) + "\t" + t(ch.tvgId) + "\t" + t(ch.url) + "\t" + t(ch.number) + "\t" + t(ch.userAgent) + "\t" + t(ch.referrer) + "\t" + metadata(ch) + "\t" + programSnapshot(ch.id);
+          String line = t(ch.id) + "\t" + ch.slot + "\t" + t(ch.name) + "\t" + t(ch.logo) + "\t" + t(ch.group) + "\t" + t(ch.tvgId) + "\t" + t(ch.url) + "\t" + t(ch.number) + "\t" + t(ch.userAgent) + "\t" + t(ch.referrer) + "\t" + metadata(ch) + "\t" + programSnapshot(ch.id) + "\t" + t(ch.playlistSource) + "\t" + t(ch.guideConfiguration);
           if (line.length() > 4 * 1024 * 1024) throw new IOException("Guide cache row too large");
           w.write(line);
           w.newLine();
@@ -289,7 +392,7 @@ public class LiveData {
           if (p == null || p.stop <= p.start) continue;
           if (p.title != null && p.title.length() > 4096) throw new IOException("Program title too long");
           JSONArray entry = new JSONArray();
-          entry.put(p.start); entry.put(p.stop); entry.put(p.title == null ? "" : p.title);
+          entry.put(p.start); entry.put(p.stop); entry.put(p.title == null ? "" : p.title); entry.put(p.source);
           // Descriptions are optional. Omit them to bound the cross-process snapshot.
           result.put(entry);
         }
@@ -305,6 +408,7 @@ public class LiveData {
       JSONArray entry = array.getJSONArray(i);
       Prog p = new Prog(); p.start = entry.getLong(0); p.stop = entry.getLong(1);
       p.title = entry.getString(2);
+      if (entry.length() >= 4) p.source = entry.getString(3);
       if (p.title.length() > 4096 || p.stop <= p.start) continue;
       result.add(p);
     }
@@ -349,6 +453,15 @@ public class LiveData {
         if (f.length >= 11) readMetadata(f[10], ch);
         if (f.length >= 12) {
           try { programs.put(ch.id, readPrograms(f[11])); } catch (JSONException ignored) {}
+        }
+        if (f.length >= 14) { ch.playlistSource = f[12]; ch.guideConfiguration = f[13]; }
+        if (ch.slot < 0 || ch.slot >= SLOTS || m3u(c, ch.slot).isEmpty()) { programs.remove(ch.id); continue; }
+        if (ch.playlistSource.isEmpty()) {
+          if (sp(c).getBoolean("live_legacy_changed_" + ch.slot, false)) { programs.remove(ch.id); continue; }
+          if (sp(c).getBoolean("live_legacy_guide_changed_" + ch.slot, false)) programs.remove(ch.id);
+        } else {
+          if (!sourceKey(m3u(c, ch.slot)).equals(ch.playlistSource)) { programs.remove(ch.id); continue; }
+          if (!sourceKey(epg(c, ch.slot)).equals(ch.guideConfiguration)) programs.remove(ch.id);
         }
         loaded.add(ch);
       }
