@@ -14,7 +14,7 @@ import java.util.*;
 
 /** Permission onboarding and status screen. Every permission is optional. */
 public class PermActivity extends Activity {
-  static final int ORANGE = 0xffff9900, DARK = 0xff232f3e;
+  static int ORANGE = Accent.ORANGE; static final int DARK = 0xff232f3e;
   static class Item { String id, title, desc; int min, max; String adb;
     Item adb(String c) { adb = c; return this; }
     Item(String id, String title, int min, int max, String desc) { this.id = id; this.title = title; this.min = min; this.max = max; this.desc = desc; } }
@@ -100,7 +100,7 @@ public class PermActivity extends Activity {
     TextView t = new TextView(this); t.setText(label); t.setTextColor(color); t.setTextSize(16); t.setPadding(dp(14), dp(10), dp(14), dp(10));
     t.setFocusable(true); t.setClickable(true); t.setOnClickListener(c);
     android.graphics.drawable.StateListDrawable sl = new android.graphics.drawable.StateListDrawable();
-    android.graphics.drawable.GradientDrawable f = new android.graphics.drawable.GradientDrawable(); f.setColor(0x33ff9900); f.setStroke(dp(2), ORANGE); f.setCornerRadius(dp(8));
+    android.graphics.drawable.GradientDrawable f = new android.graphics.drawable.GradientDrawable(); f.setColor(Accent.fill(0x33)); f.setStroke(dp(2), ORANGE); f.setCornerRadius(dp(8));
     sl.addState(new int[]{android.R.attr.state_focused}, f); sl.addState(new int[]{}, new android.graphics.drawable.ColorDrawable(0));
     t.setBackground(sl); return t;
   }

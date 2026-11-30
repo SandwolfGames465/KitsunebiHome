@@ -43,7 +43,7 @@ class LiveGuide {
     final TextView loading = new TextView(a); loading.setTextColor(0xffffffff); loading.setTextSize(18);
     loading.setGravity(Gravity.CENTER); loading.setPadding(a.dp(24), a.dp(24), a.dp(24), a.dp(24));
     final android.widget.ProgressBar loadBar = new android.widget.ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal); loadBar.setMax(100); loadBar.setIndeterminate(true);
-    loadBar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFFF8A00)); loadBar.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(0xFFFF8A00));
+    loadBar.setProgressTintList(android.content.res.ColorStateList.valueOf(Accent.get())); loadBar.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Accent.get()));
     final LinearLayout loadingBox = new LinearLayout(a); loadingBox.setOrientation(LinearLayout.VERTICAL); loadingBox.setGravity(Gravity.CENTER);
     loadingBox.addView(loading, new LinearLayout.LayoutParams(-2, -2)); loadingBox.addView(loadBar, new LinearLayout.LayoutParams(a.dp(360), a.dp(10)));
     final Runnable showLoading = new Runnable() { public void run() {

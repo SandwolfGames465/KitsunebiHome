@@ -18,7 +18,7 @@ import java.util.*;
 
 public class MainActivity extends Activity {
   static MainActivity foreground;
-  static final int ORANGE = 0xffff9900, DARK = 0xff232f3e, GRAY = 0xffe3e6e6;
+  static int ORANGE = Accent.ORANGE; static final int DARK = 0xff232f3e, GRAY = 0xffe3e6e6;
   SharedPreferences sp;
   LinearLayout root, tabRow, content, hint;
   StatusIp statusIp;
@@ -42,6 +42,7 @@ public class MainActivity extends Activity {
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
+    Accent.refresh(this); Accent.watch(this, new Accent.Changed() { public void run() { if (!isFinishing() && !isDestroyed()) build(); }});
     sp = getSharedPreferences("k", 0);
     awm = AppWidgetManager.getInstance(this);
     host = new AppWidgetHost(this, 1024);
@@ -152,7 +153,7 @@ public class MainActivity extends Activity {
   /** Search-only pill: 24dp stock fill, orange focus outline. Local, not the global focusBg. */
   Drawable searchPill(int base) {
     StateListDrawable s = new StateListDrawable();
-    GradientDrawable f = rr(0x33ff9900, 24); f.setStroke(dp(3), ORANGE);
+    GradientDrawable f = rr(Accent.fill(0x33), 24); f.setStroke(dp(3), ORANGE);
     s.addState(new int[]{android.R.attr.state_focused}, new LayerDrawable(new Drawable[]{rr(base, 24), f}));
     s.addState(new int[]{android.R.attr.state_pressed}, new LayerDrawable(new Drawable[]{rr(base, 24), rr(0x22000000, 24)}));
     s.addState(new int[]{}, rr(base, 24));
@@ -161,7 +162,7 @@ public class MainActivity extends Activity {
 
   public Drawable focusBg(int base) {
     StateListDrawable s = new StateListDrawable();
-    GradientDrawable f = rr(0x33ff9900, 8); f.setStroke(dp(3), ORANGE);
+    GradientDrawable f = rr(Accent.fill(0x33), 8); f.setStroke(dp(3), ORANGE);
     s.addState(new int[]{android.R.attr.state_focused}, f);
     s.addState(new int[]{android.R.attr.state_pressed}, rr(0x22000000, 8));
     s.addState(new int[]{}, rr(base, 8));
@@ -1244,10 +1245,10 @@ public class MainActivity extends Activity {
   @Override protected void onStart() { super.onStart(); windowStarted=true; if(page!=null && page.dataIp!=null)page.dataIp.start(); registerRemoved(); if (syncReceiver == null) syncReceiver = LauncherSync.register(this, new Runnable() { public void run() { reloadFromPrefs(); }}); try { host.startListening(); } catch (Exception e) {} }
   @Override protected void onStop() { windowStarted=false; if(page!=null && page.dataIp!=null)page.dataIp.stop(); if (statusIp != null) statusIp.stop(); super.onStop(); if (syncReceiver != null) { try { unregisterReceiver(syncReceiver); } catch (RuntimeException e) {} syncReceiver = null; } try { host.stopListening(); } catch (Exception e) {} stopTick(); }
   @Override protected void onPause() { if(statusIp!=null)statusIp.stop(); if (foreground == this) foreground = null; super.onPause(); }
-  @Override protected void onDestroy() {
+  @Override protected void onDestroy() { Accent.stop(this);
     if (statusIp != null) statusIp.stop();
     if (pager != null) pager.abort(); if (page != null) page.destroy(this); unregisterRemoved(); super.onDestroy(); }
-  @Override protected void onResume() { super.onResume(); if(statusIp!=null)statusIp.start(); reloadFromPrefs(); SecureSettingsAccess.ensure(this); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); ChannelHealthJob.kick(this); ChannelHealthJob.watchNetwork(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
+  @Override protected void onResume() { super.onResume(); if (Accent.refresh(this)) build(); if(statusIp!=null)statusIp.start(); reloadFromPrefs(); SecureSettingsAccess.ensure(this); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); ChannelHealthJob.kick(this); ChannelHealthJob.watchNetwork(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); ensureDirs(); updateHint(); if (cur.equals("home") || cur.equals("widgets")) select(cur); }
   @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {
     LastInput.note(this, e); return super.dispatchGenericMotionEvent(e);
   }

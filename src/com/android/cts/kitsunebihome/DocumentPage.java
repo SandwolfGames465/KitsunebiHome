@@ -32,7 +32,7 @@ final class DocumentPage {
         for (final DocumentLibrary.Item it : items) {
           if (!it.group.equals(group)) {
             group = it.group;
-            TextView h = new TextView(a); h.setText(group); h.setTextColor(0xffff9900); h.setTextSize(a.land ? 20 : 17); h.setShadowLayer(4f, 0f, 1.5f, 0xcc000000); h.setPadding(a.dp(4), a.dp(10), a.dp(4), a.dp(4)); l.addView(h);
+            TextView h = new TextView(a); h.setText(group); h.setTextColor(Accent.get()); h.setTextSize(a.land ? 20 : 17); h.setShadowLayer(4f, 0f, 1.5f, 0xcc000000); h.setPadding(a.dp(4), a.dp(10), a.dp(4), a.dp(4)); l.addView(h);
           }
           TextView t = MediaPage.row(a, MediaPage.strip(it.name), 0xffffffff, a.land ? 18 : 15, 0x88000000);
           t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { open(a, it); }});

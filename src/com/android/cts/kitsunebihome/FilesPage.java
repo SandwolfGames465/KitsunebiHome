@@ -77,7 +77,7 @@ class FilesPage extends LinearLayout {
     final int gen = ++generation; final File d = dir; final String want = focusName; focusName = null;
     say(d == null ? "Storage" : d.getAbsolutePath()); list.removeAllViews();
     if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
-      TextView t = row("All files access is off. Tap to allow it.", 0xffff9900, 0x88000000);
+      TextView t = row("All files access is off. Tap to allow it.", Accent.get(), 0x88000000);
       t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { try { a.startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + a.getPackageName()))); } catch (Exception e) { say("Cannot open the permission screen"); } }});
       put(t); return;
     }
@@ -92,12 +92,12 @@ class FilesPage extends LinearLayout {
           for (final File r : rs) { TextView t = row("\uD83D\uDCBE " + label(r), 0xffffffff, 0x88000000); t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { dir = r; refresh(true); }}); put(t); if (focus == null) focus = t; }
           if (rs.isEmpty()) say("No storage found");
         } else if (ferr != null) {
-          say(ferr); TextView t = row("\u2B06 Up", 0xffff9900, 0x88000000); t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { back(); }}); put(t); focus = t;
+          say(ferr); TextView t = row("\u2B06 Up", Accent.get(), 0x88000000); t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { back(); }}); put(t); focus = t;
         } else {
-          TextView up = row("\u2B06 ..", 0xffff9900, 0x88000000); up.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { back(); }}); put(up);
+          TextView up = row("\u2B06 ..", Accent.get(), 0x88000000); up.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { back(); }}); put(up);
           if (fes.isEmpty()) say(d.getAbsolutePath() + "  (empty)");
           for (final FileOps.Entry e : fes) {
-            TextView t = row((e.dir ? "\uD83D\uDCC1 " : "") + e.file.getName() + (e.link ? "  (link)" : "") + (e.dir ? "" : "   " + size(e.size)), e.dir ? 0xffff9900 : 0xffffffff, 0x88000000);
+            TextView t = row((e.dir ? "\uD83D\uDCC1 " : "") + e.file.getName() + (e.link ? "  (link)" : "") + (e.dir ? "" : "   " + size(e.size)), e.dir ? Accent.get() : 0xffffffff, 0x88000000);
             t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { open(e); }});
             t.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { menu(e); return true; }});
             put(t); if (want != null && want.equals(e.file.getName())) focus = t;

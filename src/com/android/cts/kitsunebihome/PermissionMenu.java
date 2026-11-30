@@ -18,7 +18,7 @@ final class PermissionMenu extends android.content.ContextWrapper {
   OsdDialog dialog;
   PermissionMenu(Context c) { super(c); }
   static void show(Context c) { new PermissionMenu(c).open(); }
-  static final int ORANGE = 0xffff9900, DARK = 0xff232f3e;
+  static int ORANGE = Accent.ORANGE; static final int DARK = 0xff232f3e;
   List<Item> items = new ArrayList<Item>();
   Set<String> skipped = new HashSet<String>();
   LinearLayout list; int seq = -1; boolean waiting, first;
@@ -89,7 +89,7 @@ final class PermissionMenu extends android.content.ContextWrapper {
     TextView t = new TextView(this); t.setText(label); t.setTextColor(color); t.setTextSize(16); t.setPadding(dp(14), dp(10), dp(14), dp(10));
     t.setFocusable(true); t.setClickable(true); t.setOnClickListener(c);
     android.graphics.drawable.StateListDrawable sl = new android.graphics.drawable.StateListDrawable();
-    android.graphics.drawable.GradientDrawable f = new android.graphics.drawable.GradientDrawable(); f.setColor(0x33ff9900); f.setStroke(dp(2), ORANGE); f.setCornerRadius(dp(8));
+    android.graphics.drawable.GradientDrawable f = new android.graphics.drawable.GradientDrawable(); f.setColor(Accent.fill(0x33)); f.setStroke(dp(2), ORANGE); f.setCornerRadius(dp(8));
     sl.addState(new int[]{android.R.attr.state_focused}, f); sl.addState(new int[]{}, new android.graphics.drawable.ColorDrawable(0));
     t.setBackground(sl); return t;
   }

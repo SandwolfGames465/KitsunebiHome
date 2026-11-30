@@ -103,7 +103,7 @@ class MediaPage {
             t.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { if (ex >= nd) a.removeMedia(kind, ex - nd); return true; }});
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = a.dp(4); l.addView(t, lp);
           } else {
-            TextView h = row(a, "\uD83D\uDCC1 " + entries.get(ei)[1] + "  (" + count + ")", 0xffff9900, a.land ? 20 : 17, 0x88000000);
+            TextView h = row(a, "\uD83D\uDCC1 " + entries.get(ei)[1] + "  (" + count + ")", Accent.get(), a.land ? 20 : 17, 0x88000000);
             h.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { if (ex >= nd) a.removeMedia(kind, ex - nd); return true; }});
             LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2); hp.topMargin = a.dp(8); hp.bottomMargin = a.dp(4); l.addView(h, hp);
             for (Map.Entry<String, List<String[]>> g : m.entrySet()) {

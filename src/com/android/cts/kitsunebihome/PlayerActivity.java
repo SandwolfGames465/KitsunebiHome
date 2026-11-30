@@ -320,7 +320,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }};
 
   @Override protected void onCreate(Bundle state) {
-    super.onCreate(state); current = this; HealthPlaybackGate.playerStarting(this); initialOrientation = getRequestedOrientation();
+    super.onCreate(state); Accent.refresh(this); current = this; HealthPlaybackGate.playerStarting(this); initialOrientation = getRequestedOrientation();
     PackageManager pm = getPackageManager(); UiModeManager ui = (UiModeManager) getSystemService(UI_MODE_SERVICE);
     fixedTV = pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK) || pm.hasSystemFeature("android.hardware.type.television")
         || (ui != null && ui.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION);

@@ -18,7 +18,7 @@ import android.widget.TextView;
 
 /** Shared orange framed OSD dialog. Drop-in for the AlertDialog.Builder calls this app uses. */
 public class OsdDialog extends Dialog {
-  static final int ORANGE = 0xffff8a1f;
+  static int ORANGE = Accent.ORANGE;
   private final float density;
   LinearLayout body;
   BoundedScroll scroll;
@@ -96,7 +96,7 @@ public class OsdDialog extends Dialog {
   static int dpx(Context c, int v) { return (int) (v * c.getResources().getDisplayMetrics().density + 0.5f); }
   static android.graphics.drawable.Drawable focusBg(Context c) {
     StateListDrawable s = new StateListDrawable();
-    GradientDrawable f = new GradientDrawable(); f.setColor(0x33ff9900); f.setCornerRadius(dpx(c, 8)); f.setStroke(dpx(c, 3), ORANGE);
+    GradientDrawable f = new GradientDrawable(); f.setColor(Accent.fill(0x33)); f.setCornerRadius(dpx(c, 8)); f.setStroke(dpx(c, 3), ORANGE);
     s.addState(new int[]{android.R.attr.state_focused}, f);
     GradientDrawable p = new GradientDrawable(); p.setColor(0x22000000); p.setCornerRadius(dpx(c, 8));
     s.addState(new int[]{android.R.attr.state_pressed}, p);
@@ -177,7 +177,7 @@ public class OsdDialog extends Dialog {
     t.setPadding((int) (16 * d), (int) (12 * d), (int) (16 * d), (int) (12 * d));
     t.setMinHeight((int) (52 * d)); t.setFocusable(true); t.setClickable(true);
     StateListDrawable s = new StateListDrawable();
-    GradientDrawable f = new GradientDrawable(); f.setColor(0x33ff8a1f); f.setStroke((int) (2 * d), ORANGE); f.setCornerRadius(8 * d);
+    GradientDrawable f = new GradientDrawable(); f.setColor(Accent.fill(0x33)); f.setStroke((int) (2 * d), ORANGE); f.setCornerRadius(8 * d);
     s.addState(new int[]{android.R.attr.state_focused}, f);
     s.addState(new int[]{android.R.attr.state_pressed}, f);
     t.setBackground(s);

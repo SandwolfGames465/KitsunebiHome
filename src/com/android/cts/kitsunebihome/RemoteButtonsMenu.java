@@ -13,7 +13,7 @@ final class RemoteButtonsMenu extends android.content.ContextWrapper {
   OsdDialog dialog;
   RemoteButtonsMenu(android.content.Context c) { super(c); }
   static void show(android.content.Context c) { new RemoteButtonsMenu(c).open(); }
-  static final int ORANGE = 0xffff9900, DARK = 0xff232f3e;
+  static int ORANGE = Accent.ORANGE; static final int DARK = 0xff232f3e;
   final RemoteLearning.KeyTail fallbackTail = new RemoteLearning.KeyTail();
   LinearLayout list; String learnFor; TextView learnMsg;
 
@@ -37,7 +37,7 @@ final class RemoteButtonsMenu extends android.content.ContextWrapper {
   TextView btn(String label, View.OnClickListener c) {
     TextView t = new TextView(this); t.setText(label); t.setTextColor(ORANGE); t.setTextSize(16); t.setPadding(dp(14), dp(10), dp(14), dp(10));
     t.setFocusable(true); t.setClickable(true); t.setOnClickListener(c);
-    StateListDrawable sl = new StateListDrawable(); GradientDrawable f = new GradientDrawable(); f.setColor(0x33ff9900); f.setStroke(dp(2), ORANGE); f.setCornerRadius(dp(8));
+    StateListDrawable sl = new StateListDrawable(); GradientDrawable f = new GradientDrawable(); f.setColor(Accent.fill(0x33)); f.setStroke(dp(2), ORANGE); f.setCornerRadius(dp(8));
     sl.addState(new int[]{android.R.attr.state_focused}, f); sl.addState(new int[]{}, new ColorDrawable(0)); t.setBackground(sl); return t;
   }
   TextView txt(String s, int size, int color) { TextView t = new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color); return t; }
@@ -73,7 +73,7 @@ final class RemoteButtonsMenu extends android.content.ContextWrapper {
       GradientDrawable g = new GradientDrawable(); g.setColor(0x33000000); g.setCornerRadius(dp(8)); card.setBackground(g);
       TextView label = txt(RemoteMap.LABELS[i],18,0xffffffff);
       if (!RemoteProfiles.glyph(this,n).isEmpty()) {
-        label.setCompoundDrawables(RemoteProfiles.drawable(this,n,0xffff9900),null,null,null);
+        label.setCompoundDrawables(RemoteProfiles.drawable(this,n,Accent.get()),null,null,null);
         label.setCompoundDrawablePadding(dp(8));
       }
       card.addView(label);

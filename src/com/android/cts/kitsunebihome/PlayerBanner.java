@@ -35,7 +35,7 @@ class PlayerBanner {
     wide = cfg.screenWidthDp >= 600 || BannerScale.landscape(cfg.screenWidthDp, cfg.screenHeightDp);
     view = new LinearLayout(a); view.setOrientation(LinearLayout.VERTICAL);
     view.setBackgroundColor(0xe6101c2b);
-    View accent = new View(a); accent.setBackgroundColor(0xffff9900);
+    View accent = new View(a); accent.setBackgroundColor(Accent.get());
     view.addView(accent, new LinearLayout.LayoutParams(-1, dp(3)));
     LinearLayout row = new LinearLayout(a); row.setGravity(Gravity.TOP);
     row.setPadding(dp(wide ? 22 : 10), dp(12), dp(wide ? 22 : 10), dp(12));

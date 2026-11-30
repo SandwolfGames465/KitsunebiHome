@@ -50,7 +50,7 @@ final class PlayerMenu {
     activity = a;
     list = new LinearLayout(a); list.setOrientation(LinearLayout.VERTICAL);
     view = new Bounded(a); view.addView(list, new FrameLayout.LayoutParams(-2, -2));
-    GradientDrawable bg = new GradientDrawable(); bg.setColor(0xf0101c2b); bg.setStroke(dp(2), 0xffff9900);
+    GradientDrawable bg = new GradientDrawable(); bg.setColor(0xf0101c2b); bg.setStroke(dp(2), Accent.get());
     view.setBackground(bg); view.setPadding(dp(6), dp(6), dp(6), dp(6));
     view.setVisibility(View.GONE); view.setFocusable(false); view.setVerticalScrollBarEnabled(false);
     DisplayMetrics dm = a.getResources().getDisplayMetrics();
