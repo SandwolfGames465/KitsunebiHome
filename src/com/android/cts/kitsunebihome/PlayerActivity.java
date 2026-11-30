@@ -164,12 +164,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       return;
     }
     restoreVolume(); showCover(false);
-    if (!announced) {
-      announced = true; acq.update(now, 95, true);
-      setStatus("Playing" + (software ? " (software decoder)" : ""), false);
-      h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck); h.postDelayed(frameCheck, 12000);
-      if (!countdownStarted) showInfo();
-    }
+    announceLiveStart(now);
     viewTick(now);
     if (buildUp == null) { buildUp = new LiveBufferBuildUp(videoFps(), initialCache(), BUILDUP_GOAL_MS); buildUp.setStreamBytesPerSec(streamBps()); }
     long bytes = readStat(true);
@@ -185,6 +180,23 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
           (bytes - playBytes0) * 1000.0 / (mp.getTime() - playTime0));
     }
   }
+  /** Shared acquisition/start signal, never native Playing, Vout or buffer percentage alone. */
+  void announceLiveStart(long now) {
+    if (announced || error || destroyed || pendingTune || netDown || holdActive || userPaused || !hasDisplayedFrame) return;
+    announced = true; acq.update(now, 95, true);
+    setStatus("Playing" + (software ? " (software decoder)" : ""), false);
+    h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck); h.postDelayed(frameCheck, 12000);
+    countdownStarted = true;
+    bannerTiming.movingFrames(SystemClock.uptimeMillis());
+    scheduleLiveBannerHide();
+  }
+  final PlayerBannerTiming bannerTiming = new PlayerBannerTiming();
+  void resetBannerTiming() { h.removeCallbacks(hide); bannerTiming.reset(); announced = false; countdownStarted = false; }
+  void scheduleLiveBannerHide() {
+    h.removeCallbacks(hide);
+    long delay = bannerTiming.remaining(SystemClock.uptimeMillis());
+    if (!error && !destroyed && delay >= 0) h.postDelayed(hide, delay);
+  }
   final AcquisitionProgress acq = new AcquisitionProgress();
   StreamFormat streamFormat = new StreamFormat();
   String digits = "", playbackStatus = "Tuning...", playlistWarning = "", lastFailure = "", diagnosticText = "";
@@ -198,7 +210,13 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     formatPopupUntil = 0;
   }};
   final Runnable hide = new Runnable() { public void run() {
-    if (banner == null || error) return;
+    if (banner == null || error || destroyed) return;
+    if (live) {
+      long delay = bannerTiming.remaining(SystemClock.uptimeMillis());
+      if (delay < 0) return;
+      if (delay > 0) { h.postDelayed(this, delay); return; }
+      banner.view.setVisibility(View.GONE); syncFormatPopup(); return;
+    }
     checkFrame();
     if (holdActive || netDown) { if (active) h.postDelayed(this, 500); return; }
     int action = PlayerRetry.bannerAction(error, live, hasDisplayedFrame, pendingTune, playbackStatus, countdownStarted);
@@ -243,16 +261,17 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     boolean wasDown = netDown; netDown = a.state != NetworkLossPolicy.ONLINE;
     netOverlay.render(a);
     if (netDown && !wasDown) {
-      generation++; h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck);
+      resetBannerTiming(); generation++; h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck);
       holdActive = false; hold = null; showCover(true);
       try { if (mp != null) mp.pause(); } catch (RuntimeException e) { }
       if (buildUp != null) buildUp.reset(SystemClock.elapsedRealtime());
       try { if (mp != null) { mp.setRate(1f); lastRate = 1f; } } catch (RuntimeException e) { }
     }
-    if (a.retune && active) { failures.reset(); liveBuffer.restarting(); pendingTune = true; hasDisplayedFrame = false; countdownStarted = false; acq.reset(SystemClock.elapsedRealtime(), SystemClock.elapsedRealtime()); startMedia(); }
+    if (a.retune && active) { resetBannerTiming(); failures.reset(); liveBuffer.restarting(); pendingTune = true; hasDisplayedFrame = false; countdownStarted = false; acq.reset(SystemClock.elapsedRealtime(), SystemClock.elapsedRealtime()); startMedia(); }
   }
   void autoRetune() {
     if (destroyed || !active) return;
+    resetBannerTiming();
     software = false; pendingTune = true; hasDisplayedFrame = false; countdownStarted = false;
     acq.reset(SystemClock.elapsedRealtime(), SystemClock.elapsedRealtime());
     setStatus(PlayerRetry.bufferingText(true, 0, 0, false), false); showInfo();
@@ -262,7 +281,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   final Runnable commitDigits = new Runnable() { public void run() {
     String entered = digits; digits = "";
     int found = PlaybackRequest.findNumber(numbers, entered);
-    if (found >= 0) tune(found); else { setStatus("No channel " + entered, false); showInfo(); }
+    if (found >= 0) tune(found); else { setStatus("No channel " + entered, false); showManualInfo(); }
   }};
   final Runnable leave = new Runnable() { public void run() { backAt = 0; finish(); }};
   final Runnable tick = new Runnable() { public void run() {
@@ -347,7 +366,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     captions = new CaptionController(CaptionSettings.store(this));
     captions.attach(capsPort());
     banner = new PlayerBanner(this, root); root.setOnClickListener(new View.OnClickListener() {
-      public void onClick(View v) { if (live) showInfo(); else toggle(); }
+      public void onClick(View v) { if (live) showManualInfo(); else toggle(); }
     });
     root.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { showDiagnostics(); return true; }});
     root.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
@@ -514,6 +533,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
   void tune(int target) {
     if (target < 0 || target >= uris.length) return;
+    resetBannerTiming();
     h.removeCallbacks(commitDigits); h.removeCallbacks(leave); backAt = 0; digits = "";
     unblank(); closeMenu(); captions.reset(); sessionStalls = 0; sigBytes = -1; sigBps = -1;
     flushView();
@@ -534,12 +554,14 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
   void changeLiveCache(int value) {
     if (!live || destroyed) return;
+    resetBannerTiming();
     liveBuffer = new LiveBufferPolicy(value);
     pendingTune = true;
     if (active && ready) startMedia();
   }
   void bumpLiveCache() {
     if (!live || destroyed || retrying || !active || pendingTune) return;
+    resetBannerTiming();
     pendingTune = true;
     h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck);
     Log.i(TAG,"Repeated buffering; raising Live TV cache once to " + liveBuffer.cacheMs + " ms");
@@ -549,11 +571,12 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       if (token == generation && active && !destroyed && pendingTune) startMedia();
     }});
   }
-  void previousChannel() { if (previous >= 0 && previous < uris.length && previous != index) tune(previous); else showInfo(); }
+  void previousChannel() { if (previous >= 0 && previous < uris.length && previous != index) tune(previous); else showManualInfo(); }
   void fallback(String reason) {
     if (netDown) return;
     if (retrying || destroyed || !active) return;
     if (software) { terminalFailure(reason); return; }
+    resetBannerTiming();
     lastFailure = reason; software = true; pendingTune = true;
     Log.w(TAG, "Retrying with software decoder. " + reason);
     setStatus("Retrying with software decoder...", false); showInfo();
@@ -583,7 +606,12 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
           ChannelHealth.noteStall(this, channels[index]); sessionStalls++;
           if (buildUp != null) buildUp.reset(SystemClock.elapsedRealtime());
         }
-        if (live) { checkFrame(); percent = acq.update(SystemClock.elapsedRealtime(), holdPercent(SystemClock.elapsedRealtime()), hasDisplayedFrame && !holdActive && !userPaused && mp.isPlaying()); }
+        if (live) {
+          checkFrame(); long now = SystemClock.elapsedRealtime();
+          boolean started = hasDisplayedFrame && !holdActive && !userPaused && !pendingTune && !error && !netDown && !destroyed && mp.isPlaying();
+          if (started) announceLiveStart(now);
+          percent = acq.update(now, holdPercent(now), started);
+        }
         setStatus(PlayerRetry.bufferingText(live, percent, liveBuffer == null ? 0 : liveBuffer.cacheMs, software), false);
         if (percent >= 100 && mp.isPlaying() && !holdActive) setStatus("Playing" + (software ? " (software decoder)" : ""), false);
         break;
@@ -733,6 +761,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
   void setStatus(String text, boolean isError) {
     boolean changed = !text.equals(playbackStatus); playbackStatus = text; error = isError;
+    if (isError) { h.removeCallbacks(hide); bannerTiming.block(); }
     if (banner != null) updateStatusText();
     if (changed) {
       if (isError) Log.e(TAG, text); else Log.i(TAG, text);
@@ -809,8 +838,8 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     banner.details.setText(text);
   }
   void showDiagnostics() {
-    if (!DebugOverlay.enabled(this)) { showInfo(); return; }
-    showInfo();
+    if (!DebugOverlay.enabled(this)) { showManualInfo(); return; }
+    showManualInfo();
     ScrollView scroll = new ScrollView(this); TextView text = new TextView(this);
     text.setText(collectDiagnostics()); text.setTextIsSelectable(true); text.setTextSize(14); text.setPadding(24, 16, 24, 16);
     scroll.addView(text);
@@ -922,7 +951,12 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (mp != null && !pendingTune) inspectAudioTrack();
     if (blank && blackout != null) blackout.bringToFront();
     updateBanner(); banner.floatingFormat.setVisibility(View.GONE); banner.view.setVisibility(View.VISIBLE); h.removeCallbacks(hide);
-    if (!error) h.postDelayed(hide, 4000);
+    if (live) scheduleLiveBannerHide();
+    else if (!error) h.postDelayed(hide, 4000);
+  }
+  void showManualInfo() {
+    if (live) bannerTiming.manualInfo(SystemClock.uptimeMillis());
+    showInfo();
   }
   boolean retryFailed() {
     if (!PlayerRetry.canRetry(error, destroyed, retrying, uris == null ? 0 : uris.length)) return false;
@@ -939,11 +973,11 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (mp == null) return;
     userPaused = mp.isPlaying();
     if (userPaused) mp.pause(); else if (ready) mp.play();
-    showInfo();
+    showManualInfo();
   }
   void digit(int value) {
     if (digits.length() >= 8) digits = "";
-    digits += value; h.removeCallbacks(commitDigits); h.postDelayed(commitDigits, 2000); showInfo();
+    digits += value; h.removeCallbacks(commitDigits); h.postDelayed(commitDigits, 2000); showManualInfo();
   }
   @Override public boolean dispatchKeyEvent(KeyEvent event) {
     LastInput.note(this, event);
@@ -977,7 +1011,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     switch (key) {
       case KeyEvent.KEYCODE_BUTTON_START: if (event.getRepeatCount() == 0) RemoteActions.run(this,"options"); return true;
       case KeyEvent.KEYCODE_INFO:
-        if (event.getRepeatCount() == 1) showDiagnostics(); else if (event.getRepeatCount() == 0) showInfo(); return true;
+        if (event.getRepeatCount() == 1) showDiagnostics(); else if (event.getRepeatCount() == 0) showManualInfo(); return true;
       case KeyEvent.KEYCODE_CAPTIONS:
         ccKeyHeld = true;
         if (captions.toggleKey(true, event.getRepeatCount())) {
@@ -991,16 +1025,16 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
           else if (r == PlayerOk.RETRY) retryFailed();
           else if (r == PlayerOk.SELECT) { blankTail.remember(event); menuSelect(); }
           else if (r == PlayerOk.MENU) openMenu();
-          else if (r == PlayerOk.INFO) showInfo();
+          else if (r == PlayerOk.INFO) showManualInfo();
           else if (r == PlayerOk.TOGGLE) toggle();
         } return true;
       case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: if (event.getRepeatCount() == 0) toggle(); return true;
-      case KeyEvent.KEYCODE_MEDIA_PLAY: if (event.getRepeatCount() != 0) return true; if (error) { retryFailed(); } else if (mp != null) { { userPaused = false; if (ready) mp.play(); showInfo(); }} return true;
-      case KeyEvent.KEYCODE_MEDIA_PAUSE: if (mp != null) { userPaused = true; mp.pause(); showInfo(); } return true;
+      case KeyEvent.KEYCODE_MEDIA_PLAY: if (event.getRepeatCount() != 0) return true; if (error) { retryFailed(); } else if (mp != null) { { userPaused = false; if (ready) mp.play(); showManualInfo(); }} return true;
+      case KeyEvent.KEYCODE_MEDIA_PAUSE: if (mp != null) { userPaused = true; mp.pause(); showManualInfo(); } return true;
       case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
-        if (!live && mp != null) mp.setTime(mp.getTime() + 10000); showInfo(); return true;
+        if (!live && mp != null) mp.setTime(mp.getTime() + 10000); showManualInfo(); return true;
       case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_MEDIA_REWIND:
-        if (!live && mp != null) mp.setTime(Math.max(0, mp.getTime() - 10000)); showInfo(); return true;
+        if (!live && mp != null) mp.setTime(Math.max(0, mp.getTime() - 10000)); showManualInfo(); return true;
       case KeyEvent.KEYCODE_CHANNEL_UP: case KeyEvent.KEYCODE_PAGE_UP: case KeyEvent.KEYCODE_MEDIA_NEXT: go(1); return true;
       case KeyEvent.KEYCODE_CHANNEL_DOWN: case KeyEvent.KEYCODE_PAGE_DOWN: case KeyEvent.KEYCODE_MEDIA_PREVIOUS: go(-1); return true;
       case KeyEvent.KEYCODE_DPAD_UP:
@@ -1020,7 +1054,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     }
   }
   @Override public void onBackPressed() { hardExit(); }
-  void hardExit() { unblank(); RemoteControl.clearOwned(this); if (PlayerKill.kill(PlayerKill.sys(this))) return; finish(); }
+  void hardExit() { resetBannerTiming(); unblank(); RemoteControl.clearOwned(this); if (PlayerKill.kill(PlayerKill.sys(this))) return; finish(); }
   @Override public void onConfigurationChanged(Configuration config) {
     super.onConfigurationChanged(config);
     if (root != null && banner != null) {
@@ -1049,7 +1083,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     unregisterControl(); unblank(); closeMenu();
     if (current == this && !isChangingConfigurations()) { hardExit(); return; }
     if (netMonitor != null) netMonitor.dispose();
-    active = false; h.removeCallbacksAndMessages(null); hideFormat.run(); digits = ""; backAt = 0;
+    resetBannerTiming(); active = false; h.removeCallbacksAndMessages(null); hideFormat.run(); digits = ""; backAt = 0;
     ready = false;
     if (!fixedTV && getRequestedOrientation() != initialOrientation) setRequestedOrientation(initialOrientation);
     super.onStop();
@@ -1058,7 +1092,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     unregisterControl(); unblank();
     if (current == this) { hardExit(); }
     if (cornerClock != null) cornerClock.detach();
-    destroyed = true; active = false; generation++; h.removeCallbacksAndMessages(null);
+    resetBannerTiming(); destroyed = true; active = false; generation++; h.removeCallbacksAndMessages(null);
     if (current == this) current = null;
     if (!fixedTV && getRequestedOrientation() != initialOrientation) setRequestedOrientation(initialOrientation);
     super.onDestroy();

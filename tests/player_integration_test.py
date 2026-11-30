@@ -7,11 +7,11 @@ def method(sig):
     for k in range(j,len(code)):
         d+= (code[k]=="{") - (code[k]=="}")
         if d==0: return code[i:k+1]
-names=["int initialCache()","void showCover(boolean on)","void resetBufferState()","long readStat(boolean demux)","float videoFps()","void viewTick(long now)","void flushView()","void forcePcm()","void muteForHold()","void restoreVolume()","boolean rawDisplayed()","boolean progressEvidence()","boolean movingProof()","int holdPercent(long now)","String holdDiag()","void startHold()","void endHold(long now)","void bufferTick()","void checkFrame()","void onNetwork(NetworkLossPolicy.Action a)"]
+names=["int initialCache()","void showCover(boolean on)","void resetBufferState()","long readStat(boolean demux)","float videoFps()","void viewTick(long now)","void flushView()","void forcePcm()","void muteForHold()","void restoreVolume()","boolean rawDisplayed()","boolean progressEvidence()","boolean movingProof()","int holdPercent(long now)","String holdDiag()","void startHold()","void endHold(long now)","void bufferTick()","void announceLiveStart(long now)","void resetBannerTiming()","void checkFrame()","void onNetwork(NetworkLossPolicy.Action a)"]
 body="\n".join(method(n) for n in names)
 harness='''package com.android.cts.kitsunebihome;
 import java.util.*;
-class SystemClock{static long t=100000; static long elapsedRealtime(){return t;}}
+class SystemClock{static long t=100000; static long elapsedRealtime(){return t;} static long uptimeMillis(){return t;}}
 class IMedia{ static class Stats{int readBytes,demuxReadBytes,displayedPictures;} static class Track{} static class VideoTrack extends Track{int frameRateNum=25,frameRateDen=1;}
  Stats s=new Stats(); Stats getStats(){return s;} int getTrackCount(){return 1;} Track getTrack(int i){return new VideoTrack();} void release(){} }
 class Sess{boolean enabled;}
@@ -26,7 +26,7 @@ class Fail{void reset(){} void played(){}}
 class Log{static void w(String a,String b,Throwable t){}} 
 class HandlerS{void removeCallbacks(Object o){} void postDelayed(Object o,long d){}}
 class Harness{
- MediaPlayer mp=new MediaPlayer(); Ov netOverlay=new Ov(); Ch[] channels={new Ch()}; int index; Store bufStore=new Store(); Fail failures=new Fail(); AcquisitionProgress acq=new AcquisitionProgress(); HandlerS h=new HandlerS();
+ MediaPlayer mp=new MediaPlayer(); Ov netOverlay=new Ov(); Ch[] channels={new Ch()}; int index; Store bufStore=new Store(); Fail failures=new Fail(); AcquisitionProgress acq=new AcquisitionProgress(); PlayerBannerTiming bannerTiming=new PlayerBannerTiming(); Object hide=new Object(); void scheduleLiveBannerHide(){showInfo();} HandlerS h=new HandlerS();
  LiveBufferPolicy liveBuffer=new LiveBufferPolicy(3000); LiveBufferBuildUp buildUp; TuneInHold hold; View cover=new View();
  Object watchdog=new Object(),frameCheck=new Object();
  String pcmNote=""; Sess normalizationSession=new Sess(); long viewAcc,lastViewTick; Object ctx=null; int savedVolume=-1,nativePct; boolean playingSeen,voutSeen,moving,evidence,bufferingSeen,nonzeroSeen,announced; long t0=-1; float p0=-1f; boolean volMuted; boolean holdActive,destroyed,pendingTune,error,netDown,hasDisplayedFrame,active=true,ready=true,userPaused,live=true,countdownStarted;
@@ -122,7 +122,7 @@ class Harness{
 class View{static final int VISIBLE=0,GONE=8; boolean v; void setVisibility(int i){v=(i==0);}}
 '''
 d=tempfile.mkdtemp(); Path(d,"Harness.java").write_text(harness)
-sub=["LiveBufferStore","LiveBufferPolicy","LiveBufferBuildUp","TuneInHold","NetworkLossPolicy","PlayerRetry","AcquisitionProgress"]
+sub=["LiveBufferStore","LiveBufferPolicy","LiveBufferBuildUp","TuneInHold","NetworkLossPolicy","PlayerRetry","AcquisitionProgress","PlayerBannerTiming"]
 r=subprocess.run(["javac","-nowarn","--release","8","-cp",str(repo/"sdk/android-36/android.jar"),"-d",d,d+"/Harness.java"]+[str(src/(s+".java")) for s in sub],capture_output=True,text=True)
 if r.returncode: print(r.stderr[:3000]); raise SystemExit(1)
 subprocess.run(["java","-cp",d+":"+str(repo/"sdk/android-36/android.jar"),"com.android.cts.kitsunebihome.Harness"],check=True)
