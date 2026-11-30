@@ -5,9 +5,13 @@ SDK=/home/kit/KitsunebiHome/sdk/android-36/android.jar
 BT=/usr/lib/android-sdk/build-tools/debian
 AAPT2=./tools/aapt2
 [ -x "$AAPT2" ] || sh tools/bootstrap-aapt2.sh
+sh tools/bootstrap-androidx-runtime.sh
 python3 tools/verify-audio-normalization.py
 rm -rf out; mkdir -p out/cls out/dex out/gen
 $AAPT2 compile --dir res -o out/res.zip
+# libVLC includes helper views whose bytecode references org.videolan.R.
+unzip -q libs/vlc.aar 'res/*' -d out/vlc
+$AAPT2 compile --dir out/vlc/res -o out/vlc-res.zip
 AX=libs/androidx
 AXPKGS=""; AXRES=""
 for d in $AX/x/*; do
@@ -17,8 +21,8 @@ for d in $AX/x/*; do
   fi
   AXPKGS="$AXPKGS:$(sed -n 's/.*package="\([^"]*\)".*/\1/p' $d/AndroidManifest.xml | head -1)"
 done
-AXPKGS=${AXPKGS#:}
-$AAPT2 link -o out/base.apk -I "$SDK" --manifest AndroidManifest.xml --min-sdk-version 21 --target-sdk-version 36 --extra-packages $AXPKGS -A assets out/res.zip $AXRES --java out/gen
+AXPKGS=${AXPKGS#:}:org.videolan
+$AAPT2 link -o out/base.apk -I "$SDK" --manifest AndroidManifest.xml --min-sdk-version 21 --target-sdk-version 36 --extra-packages $AXPKGS -A assets out/res.zip out/vlc-res.zip $AXRES --java out/gen
 python3 tools/fix-androidx-r.py out/gen
 NDK=${ANDROID_NDK_HOME:-/home/kit/android-ndk-r25c}
 LLVM=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin
@@ -33,4 +37,9 @@ mkdir -p out/lib/lib; rm -rf out/lib/lib/*; mkdir -p out/lib/lib/arm64-v8a out/l
 $BT/zipalign -p -f 4 out/u.apk out/a.apk
 [ -f debug.keystore ] || keytool -genkeypair -keystore debug.keystore -storepass:env KS_PASS -alias k -keypass:env KS_PASS -dname CN=Kitsunebi -keyalg RSA -keysize 2048 -validity 10000
 apksigner sign --ks debug.keystore --ks-pass env:KS_PASS --out out/KitsunebiHome.apk out/a.apk
-mkdir -p /files 2>/dev/null; cp out/KitsunebiHome.apk /files/KitsunebiHome.apk
+# Audit the actual signed DEX before any delivery path is updated.
+python3 tests/dex_reference_test.py
+python3 tests/vlc_resources_test.py
+if [ "${PUBLISH_APK:-1}" = 1 ]; then
+  mkdir -p /files 2>/dev/null; cp out/KitsunebiHome.apk /files/KitsunebiHome.apk
+fi
