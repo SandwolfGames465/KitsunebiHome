@@ -23,6 +23,7 @@ public class MainActivity extends Activity {
   SharedPreferences sp;
   LinearLayout root, tabRow, content, hint;
   String cur = "home";
+  GuidePager guidePager;
   List<String> tabs = new ArrayList<String>();
   List<ApplicationInfo> allApps = new ArrayList<ApplicationInfo>();
   Set<String> gameSet = new HashSet<String>();
@@ -904,6 +905,7 @@ public class MainActivity extends Activity {
   @Override public boolean dispatchKeyEvent(KeyEvent e) {
     LastInput.note(this, e);
     if (RemoteActions.dispatch(this,e)) return true;
+    if (GuidePager.dispatch(e)) return true;
     return super.dispatchKeyEvent(e);
   }
   @Override public boolean onKeyDown(int k, KeyEvent e) {

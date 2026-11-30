@@ -94,7 +94,7 @@ class LiveGuide {
     final List<LiveData.Channel> chs = visible(a); final Set<String> fav = LiveData.favs(a);
     final float ppm = a.dp(PPM_DP_X10) / 10f; final int rowH = a.dp(64), chW = a.dp(a.land ? 170 : 130);
     long now = System.currentTimeMillis(); final long t0 = now - (now % (30 * 60000L));
-    ScrollView vs = new ScrollView(a); LinearLayout both = new LinearLayout(a); vs.addView(both);
+    GuidePager vs = new GuidePager(a, rowH + 2); a.guidePager = vs; LinearLayout both = new LinearLayout(a); vs.addView(both);
     LinearLayout names = new LinearLayout(a); names.setOrientation(LinearLayout.VERTICAL); both.addView(names, new LinearLayout.LayoutParams(chW, -2));
     HorizontalScrollView hs = new HorizontalScrollView(a); both.addView(hs, new LinearLayout.LayoutParams(0, -2, 1));
     LinearLayout rows = new LinearLayout(a); rows.setOrientation(LinearLayout.VERTICAL); hs.addView(rows);
@@ -115,6 +115,7 @@ class LiveGuide {
         boolean on = LiveData.toggleFav(a, ch.id); Toast.makeText(a, on ? "Added to favorites" : "Removed from favorites", Toast.LENGTH_SHORT).show();
         new Thread(new Runnable() { public void run() { final long made = TvPublish.publish(a); if (made >= 0) a.runOnUiThread(new Runnable() { public void run() { TvPublish.requestBrowsable(a, made); }}); }}).start();
         redraw[0].run(); return true; }};
+      vs.channelCells.add(cc);
       cc.setOnClickListener(play); cc.setOnLongClickListener(favl); LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, rowH); clp.setMargins(0, 1, 0, 1); names.addView(cc, clp);
       LinearLayout row = new LinearLayout(a); long end = t0 + HOURS * 3600000L, cur = t0;
       List<LiveData.Prog> pl = LiveData.progs.get(ch.id);
@@ -123,6 +124,7 @@ class LiveGuide {
         if (p.start > cur) { row.addView(cell(a, "", (p.start - cur) / 60000f * ppm, rowH, null, null, false)); cur = p.start; }
         long e2 = Math.min(p.stop, end); row.addView(cell(a, p.title, (e2 - cur) / 60000f * ppm, rowH, play, favl, p.start <= System.currentTimeMillis() && p.stop > System.currentTimeMillis())); cur = e2; } }
       if (cur < end) row.addView(cell(a, pl == null ? "No guide data" : "", (end - cur) / 60000f * ppm, rowH, play, favl, false));
+      vs.programmeRows.add(row);
       row.setGravity(Gravity.CENTER_VERTICAL); rows.addView(row, new LinearLayout.LayoutParams(-2, rowH + 2));
     }
     return vs;

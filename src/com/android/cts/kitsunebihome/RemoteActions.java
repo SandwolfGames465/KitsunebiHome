@@ -20,6 +20,8 @@ final class RemoteActions {
     if (action == null || action.equals("system")) return false;
     if (action.equals("options")) return optionsActivity() != null;
     PlayerActivity p = player();
+    if ((action.equals("channel_up") || action.equals("channel_down") || action.equals("rewind") || action.equals("fast_forward"))
+        && p == null && GuidePager.current() != null) return true;
     if (action.equals("channel_up") || action.equals("channel_down")) return p != null && p.live;
     if (action.equals("info") || action.equals("play_pause") || action.equals("rewind") || action.equals("fast_forward")) return p != null;
     return action.equals("home") || action.equals("settings") || action.equals("guide") || action.equals("inputs");
@@ -44,6 +46,10 @@ final class RemoteActions {
         if (!p.live && p.mp != null) p.mp.setTime(Math.max(0, p.mp.getTime() + (action.equals("rewind") ? -10000 : 10000)));
         p.showInfo(); return;
       }
+    }
+    GuidePager guide = GuidePager.current();
+    if (guide != null && (action.equals("channel_up") || action.equals("channel_down") || action.equals("rewind") || action.equals("fast_forward"))) {
+      guide.page(action.equals("channel_up") || action.equals("rewind") ? -1 : 1); return;
     }
     if (!canHandle(action)) return;
     if (action.equals("home") || action.equals("guide")) PlayerActivity.stopCurrent();
