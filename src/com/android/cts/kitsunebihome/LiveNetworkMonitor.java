@@ -22,10 +22,12 @@ public final class LiveNetworkMonitor {
     private Object callback; // ConnectivityManager.NetworkCallback, held as Object for old-class safety
     private boolean closed = true, available = false;
 
+    private Network currentDefault; // API24+ default network tracked from callbacks
     private final Runnable poll = new Runnable() {
         @Override public void run() {
             if (closed) return;
-            report();
+            // API24+: callbacks carry the truth while online; poll only while waiting to cover missed callbacks
+            if (Build.VERSION.SDK_INT < 24 || policy.state() != NetworkLossPolicy.ONLINE) queryAndReport();
             main.postDelayed(this, POLL_MS);
         }
     };
@@ -48,21 +50,48 @@ public final class LiveNetworkMonitor {
         if (!available || !closed) return;
         closed = false;
         policy.reset();
+        currentDefault = null;
         try {
-            ConnectivityManager.NetworkCallback cb = new ConnectivityManager.NetworkCallback() {
-                @Override public void onAvailable(Network n) { post(); }
-                @Override public void onLost(Network n) { post(); }
-                @Override public void onCapabilitiesChanged(Network n, NetworkCapabilities nc) { post(); }
-            };
-            callback = cb;
+            ConnectivityManager.NetworkCallback cb;
             if (Build.VERSION.SDK_INT >= 24) {
+                cb = new ConnectivityManager.NetworkCallback() {
+                    @Override public void onAvailable(final Network n) {
+                        main.post(new Runnable() { @Override public void run() {
+                            if (closed) return;
+                            currentDefault = n; // newest default wins; late old callbacks are ignored below
+                            apply(true);
+                        } });
+                    }
+                    @Override public void onCapabilitiesChanged(final Network n, NetworkCapabilities nc) {
+                        final boolean on = nc != null && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+                        main.post(new Runnable() { @Override public void run() {
+                            if (closed || n == null || !n.equals(currentDefault)) return;
+                            apply(on);
+                        } });
+                    }
+                    @Override public void onLost(final Network n) {
+                        main.post(new Runnable() { @Override public void run() {
+                            if (closed || n == null || !n.equals(currentDefault)) return;
+                            currentDefault = null;
+                            apply(false);
+                        } });
+                    }
+                };
+                callback = cb;
                 cm.registerDefaultNetworkCallback(cb);
             } else {
+                // API 21-23: any-network callbacks never decide offline, they only wake the fallback poll
+                cb = new ConnectivityManager.NetworkCallback() {
+                    @Override public void onAvailable(Network n) { wake(); }
+                    @Override public void onLost(Network n) { wake(); }
+                    @Override public void onCapabilitiesChanged(Network n, NetworkCapabilities nc) { wake(); }
+                };
+                callback = cb;
                 cm.registerNetworkCallback(new NetworkRequest.Builder()
                     .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), cb);
             }
-        } catch (RuntimeException e) { callback = null; }
-        report(); // initial offline triggers check before first frame
+        } catch (RuntimeException ex) { callback = null; }
+        queryAndReport(); // initial offline triggers check before first frame
         main.postDelayed(poll, POLL_MS);
     }
 
@@ -74,6 +103,7 @@ public final class LiveNetworkMonitor {
     public void dispose() {
         closed = true;
         main.removeCallbacks(poll);
+        main.removeCallbacks(debounceTick);
         if (cm != null && callback != null) {
             try { cm.unregisterNetworkCallback((ConnectivityManager.NetworkCallback) callback); }
             catch (RuntimeException ignored) { }
@@ -81,14 +111,32 @@ public final class LiveNetworkMonitor {
         callback = null;
     }
 
-    private void post() {
-        main.post(new Runnable() { @Override public void run() { if (!closed) report(); } });
+    private void wake() {
+        main.post(new Runnable() { @Override public void run() {
+            if (closed) return;
+            main.removeCallbacks(poll);
+            main.post(poll);
+        } });
     }
 
-    private void report() {
+    private void queryAndReport() {
         boolean on;
-        try { on = connected(); } catch (RuntimeException e) { return; } // unknown: don't fabricate offline
+        try { on = connected(); } catch (RuntimeException ex) { return; } // unknown: don't fabricate offline
+        apply(on);
+    }
+
+    private final Runnable debounceTick = new Runnable() {
+        @Override public void run() {
+            if (!closed) emit(policy.tick(SystemClock.elapsedRealtime()));
+        }
+    };
+
+    private void apply(boolean on) {
         emit(policy.onOnline(on, SystemClock.elapsedRealtime()));
+        main.removeCallbacks(debounceTick);
+        if (on && !closed && policy.state() != NetworkLossPolicy.ONLINE) {
+            main.postDelayed(debounceTick, NetworkLossPolicy.DEBOUNCE_MS + 10);
+        }
     }
 
     private void emit(NetworkLossPolicy.Action a) {

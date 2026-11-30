@@ -30,6 +30,7 @@ public final class NetworkLossOverlay {
         LinearLayout panel = new LinearLayout(c);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setPadding((int) (24 * d), (int) (24 * d), (int) (24 * d), (int) (24 * d));
         panel.setBackgroundColor(Color.rgb(11, 42, 91));
         int p = (int) (24 * d);
         panel.setPadding(p, p, p, p);
@@ -42,7 +43,7 @@ public final class NetworkLossOverlay {
         panel.addView(title);
         bar = new ProgressBar(c, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);
-        panel.addView(bar, new LinearLayout.LayoutParams((int) (320 * d), ViewGroup.LayoutParams.WRAP_CONTENT));
+        panel.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         pct = new TextView(c);
         pct.setTextColor(Color.WHITE);
         pct.setTextSize(16);
@@ -53,7 +54,7 @@ public final class NetworkLossOverlay {
         msg.setTextSize(18);
         msg.setGravity(Gravity.CENTER);
         msg.setVisibility(View.GONE);
-        panel.addView(msg, new LinearLayout.LayoutParams((int) (420 * d), ViewGroup.LayoutParams.WRAP_CONTENT));
+        panel.addView(msg, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         retry = new Button(c);
         retry.setText("Play");
         retry.setFocusable(false);
@@ -62,8 +63,9 @@ public final class NetworkLossOverlay {
             @Override public void onClick(View v) { if (onRetry != null) onRetry.run(); }
         });
         panel.addView(retry);
+        int w = Math.max(0, Math.min(c.getResources().getDisplayMetrics().widthPixels - (int) (48 * d), (int) (480 * d)));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+            w, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
         root.addView(panel, lp);
         root.setContentDescription("Checking Switch");
     }
