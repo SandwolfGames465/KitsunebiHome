@@ -71,7 +71,7 @@ public final class PlayerTest {
     LiveData.channels.addAll(list); LiveData.saveCache(c); LiveData.channels.clear(); LiveData.loadCache(c);
     ok(LiveData.channels.size() == 2);
     LiveData.Channel saved = LiveData.channels.get(0);
-    ok(saved.number.equals("101")); ok(saved.userAgent.equals("Mozilla/5.0 (TV)"));
+    ok(saved.number.equals("1")); /* canonical Satellite position (tvg-chno ignored by design) */ ok(saved.userAgent.equals("Mozilla/5.0 (TV)"));
     ok(saved.referrer.equals("https://example.test/watch")); ok(saved.url.equals(list.get(0).url));
     ok(saved.id.equals(list.get(0).id)); ok(saved.slot == 1);
     // Seven-column pre-update caches remain readable.
@@ -80,7 +80,7 @@ public final class PlayerTest {
     }
     LiveData.channels.clear(); LiveData.loadCache(c);
     ok(LiveData.channels.size() == 1); ok(LiveData.channels.get(0).url.equals("http://example.test/old.m3u8"));
-    ok(LiveData.channels.get(0).number.isEmpty()); ok(LiveData.channels.get(0).userAgent.isEmpty());
+    ok(LiveData.channels.get(0).number.equals("1")); ok(LiveData.channels.get(0).userAgent.isEmpty());
 
     String rich = "#EXTM3U\n#EXTINF:-1 tvg-id=\"rich\",Rich\n"
       + "#EXTVLCOPT:http-user-agent=EXTVLC UA\n#EXTVLCOPT:http-referrer=https://one.test/\n"
@@ -158,6 +158,8 @@ with tempfile.TemporaryDirectory() as temp:
     for name in ("PlaybackRequest.java", "LiveData.java"):
         shutil.copy(repo / "src/com/android/cts/kitsunebihome" / name,
                     base / "com/android/cts/kitsunebihome" / name)
+    # LiveData sorts via ChannelOrder (assets/OSD); this test needs no ordering: pass-through double that fails like missing assets.
+    (base / "com/android/cts/kitsunebihome/ChannelOrder.java").write_text("package com.android.cts.kitsunebihome;\nimport java.util.*;\nfinal class ChannelOrder { static ChannelOrder bundled(android.content.Context c){throw new IllegalStateException(\"no assets\");} List<LiveData.Channel> sorted(List<LiveData.Channel> l,int m){return l;} }\n")
     out = base / "classes"
     out.mkdir()
     subprocess.run(["javac", "--release", "8", "-cp", "/usr/share/java/com.android.json.jar:" + str(sdk), "-d", str(out)]
