@@ -1,0 +1,136 @@
+package com.android.cts.kitsunebihome;
+
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+/** Gear-key OSD drawn over the current app. Only used when the user granted "Display over other apps". */
+final class GlobalOsd {
+  static final String EXTRA_SECTION = "openOsdSection";
+  /** Sections MainActivity may open from this overlay. Anything else is ignored. */
+  static final String[] SECTIONS = {"general", "inputs", "amlogic", "captions", "tabs", "live", "libraries", "softmod"};
+
+  private static GlobalOsd current;
+  private boolean softmod; private WindowManager.LayoutParams params;
+  static View panelForTest() { return current == null ? null : current.panel; }
+  static WindowManager.LayoutParams paramsForTest() { return current == null ? null : current.params; }
+  private final Context ctx; private final WindowManager wm; private Panel panel; private boolean closed;
+
+  static boolean visible() { return current != null && !current.closed; }
+  static boolean allowedSection(String s) { for (String a : SECTIONS) if (a.equals(s)) return true; return false; }
+
+  static boolean canDraw(Context c) {
+    try {
+      if (Build.VERSION.SDK_INT >= 23) return Settings.canDrawOverlays(c);
+      return c.checkPermission(android.Manifest.permission.SYSTEM_ALERT_WINDOW, android.os.Process.myPid(), android.os.Process.myUid()) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    } catch (RuntimeException t) { return false; }
+  }
+  static int overlayType() {
+    return Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
+  }
+
+  /** True if the overlay is now showing (or already showing). False means the caller falls back to the launcher OSD. */
+  static boolean open(Context c) {
+    if (visible()) return revalidate(c);
+    if (!canDraw(c) || locked(c)) return false;
+    GlobalOsd o = new GlobalOsd(c);
+    if (!o.show()) return false;
+    current = o; return true;
+  }
+  static boolean locked(Context c) {
+    try { android.app.KeyguardManager k = (android.app.KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE); return k != null && k.isKeyguardLocked(); }
+    catch (RuntimeException e) { return true; }
+  }
+  /** Called on every key event while visible: closes if permission was revoked, the keyguard is up, or the grant changed. */
+  static boolean revalidate(Context c) {
+    if (current == null) return false;
+    if (!canDraw(c) || locked(c) || (current.softmod != SoftmodSettings.granted(c))) { current.close(); return false; }
+    return true;
+  }
+  static void dismiss() { if (current != null) current.close(); }
+
+  private GlobalOsd(Context c) { ctx = c; wm = (WindowManager) c.getSystemService(Context.WINDOW_SERVICE); }
+
+  private boolean show() {
+    try {
+      float d = ctx.getResources().getDisplayMetrics().density;
+      android.util.DisplayMetrics m = ctx.getResources().getDisplayMetrics();
+      panel = new Panel(ctx);
+      panel.setOrientation(LinearLayout.VERTICAL);
+      int p = (int)(12 * d); panel.setPadding(p, p, p, p);
+      GradientDrawable bg = new GradientDrawable(); bg.setColor(0xe6172332); bg.setCornerRadius(18 * d); bg.setStroke((int)(2 * d), OsdDialog.ORANGE);
+      panel.setBackground(bg);
+      TextView title = new TextView(ctx); title.setText("KitsunebiHome"); title.setTextSize(22); title.setTextColor(OsdDialog.ORANGE);
+      title.setPadding((int)(16 * d), (int)(16 * d), (int)(16 * d), (int)(20 * d)); panel.addView(title);
+      ScrollView scroll = new ScrollView(ctx); LinearLayout body = new LinearLayout(ctx); body.setOrientation(LinearLayout.VERTICAL);
+      scroll.addView(body); panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+      softmod = SoftmodSettings.granted(ctx);
+      for (LauncherControls.MenuEntry e : LauncherControls.topLevelModel(ctx)) item(body, e.label, e.section, "system".equals(e.section) ? new Intent(Settings.ACTION_SETTINGS) : null);
+      TextView close = OsdDialog.styledRow(ctx, "Close menu");
+      close.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { close(); }});
+      panel.addView(close, new LinearLayout.LayoutParams(-1, -2));
+      int w = Math.min((int)(440 * d), (int)(m.widthPixels * 0.92f)), h = Math.min((int)(560 * d), (int)(m.heightPixels * 0.85f));
+      WindowManager.LayoutParams lp = new WindowManager.LayoutParams(w, h, overlayType(),
+        WindowManager.LayoutParams.FLAG_DIM_BEHIND, PixelFormat.TRANSLUCENT);
+      lp.dimAmount = 0.5f; lp.gravity = Gravity.CENTER;
+      params = lp; wm.addView(panel, lp);
+      panel.attached = true;
+      body.getChildAt(0).requestFocus();
+      return true;
+    } catch (SecurityException | WindowManager.BadTokenException | IllegalStateException | IllegalArgumentException t) {
+      close(); return false;
+    }
+  }
+
+  private void item(LinearLayout body, String label, final String section, final Intent system) {
+    TextView t = OsdDialog.styledRow(ctx, label);
+    t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+      close();
+      try {
+        Intent i;
+        if (system != null) i = new Intent(system);
+        else if (allowedSection(section)) { i = new Intent(ctx, MainActivity.class); i.putExtra(EXTRA_SECTION, section); i.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP); }
+        else return;
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        ctx.startActivity(i);
+      } catch (RuntimeException ex) {
+        try { android.widget.Toast.makeText(ctx, "Could not open that screen", android.widget.Toast.LENGTH_LONG).show(); } catch (RuntimeException ignored) {}
+      }
+    }});
+    body.addView(t, new LinearLayout.LayoutParams(-1, -2));
+  }
+
+  void close() {
+    if (closed) return;
+    closed = true;
+    if (current == this) current = null;
+    try { if (panel != null && panel.attached) wm.removeView(panel); } catch (RuntimeException ignored) {}
+    if (panel != null) panel.attached = false;
+    panel = null;
+  }
+
+  /** Root view: Back/B/Escape close it on key up, down is swallowed so no tail leaks to the app below. */
+  static final class Panel extends LinearLayout {
+    boolean attached;
+    Panel(Context c) { super(c); }
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+      int k = e.getKeyCode();
+      if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B || k == KeyEvent.KEYCODE_ESCAPE) {
+        if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled() && current != null) current.close();
+        return true;
+      }
+      return super.dispatchKeyEvent(e);
+    }
+    @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); attached = false; if (current != null && current.panel == this) { current.closed = true; current = null; } }
+  }
+}

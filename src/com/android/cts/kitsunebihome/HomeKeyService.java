@@ -23,10 +23,11 @@ public class HomeKeyService extends AccessibilityService {
   @Override protected void onServiceConnected() { super.onServiceConnected(); connected = true; }
   @Override public void onAccessibilityEvent(AccessibilityEvent e) {}
   @Override public void onInterrupt() {}
-  @Override public boolean onUnbind(Intent i) { connected = false; exitMouse(); return super.onUnbind(i); }
-  @Override public void onDestroy() { connected = false; exitMouse(); super.onDestroy(); }
+  @Override public boolean onUnbind(Intent i) { connected = false; GlobalOsd.dismiss(); exitMouse(); return super.onUnbind(i); }
+  @Override public void onDestroy() { connected = false; GlobalOsd.dismiss(); exitMouse(); super.onDestroy(); }
 
   void open(String tab) {
+    GlobalOsd.dismiss();
     try {
       Intent i = new Intent(this, MainActivity.class);
       if (tab != null) i.putExtra("openTab", tab); else i.putExtra("goHome", true);
@@ -47,6 +48,7 @@ public class HomeKeyService extends AccessibilityService {
     }
     if (RemoteLearning.active()) {
       if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+        GlobalOsd.dismiss();
         learnedTail.remember(e);
         RemoteLearning.capture(e);
       }
@@ -54,6 +56,13 @@ public class HomeKeyService extends AccessibilityService {
     }
     int k = e.getKeyCode(); boolean up = e.getAction() == KeyEvent.ACTION_UP;
     String a = RemoteMap.actionFor(this, e);
+    if (GlobalOsd.visible() && GlobalOsd.revalidate(this)) {
+      // Overlay owns navigation keys: pass them on to its focused window, never to mapping.
+      if (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT ||
+          k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER ||
+          k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B || k == KeyEvent.KEYCODE_ESCAPE || k == KeyEvent.KEYCODE_BUTTON_A) return false;
+      if ("settings".equals(a) || "options".equals(a)) return true; // no toggle, no reopen on the same key up
+    }
     if ("mouse".equals(a)) {
       if (Build.VERSION.SDK_INT < 24) return false;
       if (up && !e.isCanceled()) { if (mouse) exitMouse(); else enterMouse(); }
