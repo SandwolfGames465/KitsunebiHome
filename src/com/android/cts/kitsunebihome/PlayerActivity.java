@@ -55,6 +55,14 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (banner.view.getVisibility() == View.VISIBLE) updateBanner(); else updateFormatBadge();
     h.postDelayed(this, 1000);
   }};
+  static final long FORMAT_POLL_MS = 5000;
+  final Runnable formatPoll = new Runnable() { public void run() {
+    if (!active || destroyed) return;
+    if (mp != null && !pendingTune && !userPaused && !error && mp.isPlaying()) {
+      inspectVideoTrack(); inspectAudioTrack();
+    }
+    h.postDelayed(this, FORMAT_POLL_MS);
+  }};
   final Runnable watchdog = new Runnable() { public void run() {
     if (!active || destroyed || pendingTune || userPaused || error) return;
     if (!mp.isPlaying()) fail("Stream did not start within 30 seconds");
@@ -137,6 +145,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (cornerClock != null) cornerClock.refresh();
     if (mp == null) return;
     attachOutput(); inspectVideoTrack(); h.removeCallbacks(tick); h.post(tick);
+    h.removeCallbacks(formatPoll); h.postDelayed(formatPoll, FORMAT_POLL_MS);
   }
   void attachOutput() {
     if (!active || destroyed || mp == null) return;
@@ -271,10 +280,10 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       case MediaPlayer.Event.Playing:
         setStatus("Playing" + (software ? " (software decoder)" : ""), false); showInfo();
         h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck); h.postDelayed(frameCheck, 12000);
-        inspectVideoTrack(); updateFormatBadge(); break;
+        inspectVideoTrack(); inspectAudioTrack(); break;
       case MediaPlayer.Event.Paused: if (userPaused) setStatus("Paused", false); break;
       case MediaPlayer.Event.Vout: case MediaPlayer.Event.ESSelected: case MediaPlayer.Event.ESAdded:
-        inspectVideoTrack(); updateFormatBadge(); break;
+        inspectVideoTrack(); inspectAudioTrack(); break;
       case MediaPlayer.Event.EncounteredError: fail("VLC could not play this stream"); break;
       case MediaPlayer.Event.EndReached:
         if (live) { setStatus("Error: live stream ended. Press Play to retry.", true); showInfo(); }
@@ -287,7 +296,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   void inspectVideoTrack() {
     if (mp == null || destroyed) return;
     IMedia.VideoTrack track = mp.getCurrentVideoTrack();
-    if (track != null && track.width > 0 && track.height > 0) {
+    if (track != null && streamFormat.observeTrack(track.width, track.height)) {
       recordResolution(track.width, track.height);
       setAspect(track.width, track.height, track.sarNum, track.sarDen, track.orientation >= IMedia.VideoTrack.Orientation.LeftTop);
     }
@@ -296,15 +305,20 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (!active || destroyed || width <= 0 || height <= 0) return;
     // Layout dimensions are authoritative here; track metadata can lag an HLS switch.
     int w = visibleWidth > 0 ? visibleWidth : width, hh = visibleHeight > 0 ? visibleHeight : height;
-    recordResolution(w, hh);
     IMedia.VideoTrack track = mp == null ? null : mp.getCurrentVideoTrack();
+    if (track != null) streamFormat.layoutTrackBaseline(track.width, track.height);
+    recordResolution(w, hh);
+    inspectAudioTrack();
     setAspect(w, hh, sarNum, sarDen, track != null && track.orientation >= IMedia.VideoTrack.Orientation.LeftTop);
   }
   void recordResolution(int width, int height) {
     boolean changed = streamFormat.resolution(width, height);
     videoWidth = width; videoHeight = height;
     updateFormatBadge();
-    if (changed && live && active && !pendingTune && !destroyed) {
+    if (changed) showFormatChange();
+  }
+  void showFormatChange() {
+    if (live && active && !pendingTune && !destroyed && !error) {
       formatPopupUntil = SystemClock.uptimeMillis() + 2000;
       h.removeCallbacks(hideFormat); h.postDelayed(hideFormat, 2000);
       syncFormatPopup();
@@ -317,6 +331,9 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     banner.floatingFormat.setVisibility(visible ? View.VISIBLE : View.GONE);
   }
   void updateFormatBadge() {
+    if (banner != null) banner.setFormat(streamFormat.video(), streamFormat.audioLabel);
+  }
+  void inspectAudioTrack() {
     if (banner == null) return;
     String audio = "";
     IMedia media = null;
@@ -338,7 +355,9 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       }
     } catch (RuntimeException e) { Log.w(TAG, "Audio format metadata unavailable", e); }
     finally { if (media != null) media.release(); }
-    banner.setFormat(streamFormat.video(), audio);
+    boolean changed = streamFormat.audioChange(audio);
+    updateFormatBadge();
+    if (changed) showFormatChange();
   }
   static String audioLabel(IMedia.AudioTrack a) {
     String label = StreamFormat.audio(a.fourcc, a.codec, a.channels);

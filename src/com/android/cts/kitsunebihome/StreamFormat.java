@@ -4,14 +4,30 @@ import java.util.Locale;
 
 /** Source format metadata, not the audio output device's configuration. */
 final class StreamFormat {
-  int width, height;
+  int width, height, observedTrackWidth, observedTrackHeight;
+  String audioLabel = "";
+  // A layout callback is fresher than VLC's sometimes-cached HLS track metadata.
+  // Only accept the track again once its own dimensions actually change.
+  boolean observeTrack(int w, int h) {
+    if (w <= 0 || h <= 0 || (w == observedTrackWidth && h == observedTrackHeight)) return false;
+    observedTrackWidth = w; observedTrackHeight = h; return true;
+  }
+  void layoutTrackBaseline(int w, int h) {
+    if (w > 0 && h > 0) { observedTrackWidth = w; observedTrackHeight = h; }
+  }
+  boolean audioChange(String label) {
+    if (label == null || label.isEmpty()) return false;
+    boolean changed = !audioLabel.isEmpty() && !audioLabel.equals(label);
+    audioLabel = label; return changed;
+  }
   boolean resolution(int w, int h) {
     if (w <= 0 || h <= 0) return false;
-    boolean changed = width > 0 && height > 0 && (w != width || h != height);
+    boolean changed = height > 0 && tier(h) != tier(height);
     width = w; height = h;
     return changed;
   }
-  String video() { return height <= 0 ? "[...]" : height >= 800 ? "[HDTV]" : height >= 600 ? "[HQ]" : "[SD]"; }
+  static int tier(int height) { return height <= 0 ? 0 : height >= 800 ? 3 : height >= 600 ? 2 : 1; }
+  String video() { return new String[] {"[...]", "[SD]", "[HQ]", "[HDTV]"}[tier(height)]; }
   static String audio(int fourcc, String fallback, int channels) {
     // VLC FourCC packs its first ASCII character in the low byte.
     StringBuilder code = new StringBuilder(4);

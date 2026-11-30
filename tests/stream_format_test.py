@@ -20,14 +20,14 @@ public final class StreamFormatTest {
     ok(!f.resolution(640,480)); // Repeated Vout/ES events cannot keep the popup alive.
     ok(f.resolution(1280,720));
     ok(f.video().equals("[HQ]")); // 720 belongs to HQ, not HDTV.
-    ok(f.resolution(1920,1080)); // Any real size change can trigger the badge.
+    ok(f.resolution(1920,1080)); // A tier change triggers the badge.
     ok(f.video().equals("[HDTV]"));
     ok(!f.resolution(0,1080));
     ok(f.width == 1920 && f.height == 1080);
     ok(f.resolution(1280,719)); ok(f.video().equals("[HQ]"));
     ok(f.resolution(1024,599)); ok(f.video().equals("[SD]"));
     ok(f.resolution(1024,600)); ok(f.video().equals("[HQ]"));
-    ok(f.resolution(1280,799)); ok(f.video().equals("[HQ]"));
+    ok(!f.resolution(1280,799)); ok(f.video().equals("[HQ]"));
     ok(f.resolution(1280,800)); ok(f.video().equals("[HDTV]"));
     ok(StreamFormat.audio("mp4a",2).equals("AAC Stereo"));
     int aac = 'm' | ('p' << 8) | ('4' << 16) | ('a' << 24);
@@ -46,6 +46,20 @@ public final class StreamFormatTest {
     ok(StreamFormat.audio("undf",2).isEmpty());
     ok(StreamFormat.audio("flac",12).equals("FLAC 12 ch"));
     ok(!new StreamFormat().resolution(1920,1080)); // Channel/retry reset.
+    ok(!f.resolution(1440,1080)); // Same tier, no popup.
+    StreamFormat hls = new StreamFormat();
+    ok(hls.observeTrack(640,480)); ok(!hls.resolution(640,480));
+    hls.layoutTrackBaseline(640,480);
+    ok(hls.resolution(1920,1080)); // Layout switches first.
+    ok(!hls.observeTrack(640,480)); // Cached metadata cannot undo it.
+    ok(hls.video().equals("[HDTV]"));
+    ok(hls.observeTrack(1920,1080)); ok(!hls.resolution(1920,1080));
+    ok(hls.observeTrack(640,480)); ok(hls.resolution(640,480)); // Poll-only switch back.
+    ok(!hls.observeTrack(0,0)); ok(!hls.audioChange(""));
+    ok(!hls.audioChange("AAC Stereo")); // Initial metadata doesn't pop up.
+    ok(!hls.audioChange("AAC Stereo")); ok(hls.audioChange("AC3 5.1"));
+    ok(!hls.audioChange("")); ok(hls.audioLabel.equals("AC3 5.1"));
+    ok(hls.audioChange("AC3 Stereo")); ok(!hls.audioChange("AC3 Stereo"));
     System.out.println(checks + " stream-format JVM checks passed");
   }
 }
@@ -71,3 +85,17 @@ assert "row.addView(clock" not in banner
 assert "row.addView(format" in banner
 assert "root.addView(floatingFormat" in banner
 print("Badge placement, selected audio, popup-only path and two-second timeout checks passed")
+
+poll = player.split("final Runnable formatPoll",1)[1].split("final Runnable watchdog",1)[0]
+assert "FORMAT_POLL_MS = 5000" in player
+assert "mp.isPlaying()" in poll and "inspectVideoTrack(); inspectAudioTrack();" in poll
+assert "h.postDelayed(this, FORMAT_POLL_MS)" in poll
+tick=player.split("final Runnable tick",1)[1].split("static final long FORMAT_POLL_MS",1)[0]
+assert "inspectVideoTrack" not in tick and "inspectAudioTrack" not in tick
+render=player.split("void updateFormatBadge()",1)[1].split("void inspectAudioTrack()",1)[0]
+assert "getMedia" not in render and "getAudioTrack" not in render
+callback=player.split("void onNewVideoLayout(",1)[1].split("void recordResolution(",1)[0]
+assert "recordResolution(w, hh)" in callback and "postDelayed" not in callback
+assert "layoutTrackBaseline" in callback
+assert "removeCallbacksAndMessages(null)" in player.split("void onStop()",1)[1]
+print("Five-second playing-only metadata poll, immediate layout detection and stop cleanup verified")
