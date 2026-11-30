@@ -4,25 +4,29 @@ import android.app.Dialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** Shared orange framed OSD dialog. Drop-in replacement for AlertDialog.Builder. */
+/** Shared orange framed OSD dialog. Drop-in for the AlertDialog.Builder calls this app uses. */
 public class OsdDialog extends Dialog {
   static final int ORANGE = 0xffff8a1f;
   private final float density;
-  private LinearLayout body;
-  private ScrollView scroll;
+  LinearLayout body;
+  BoundedScroll scroll;
+  Panel panel;
   private LinearLayout buttons;
   private TextView btnPos, btnNeg, btnNeu;
-  private ListSel list;
-  private interface ListSel { }
+  View selectedRow;
+  View firstFocus;
 
   OsdDialog(Context c) {
     super(c);
@@ -32,23 +36,73 @@ public class OsdDialog extends Dialog {
 
   int dp(int v) { return (int) (v * density + 0.5f); }
 
+  /** Returns a TextView styled as a button (not a Button), or null when that button was not set. */
   public TextView getButton(int which) {
     return which == DialogInterface.BUTTON_POSITIVE ? btnPos : which == DialogInterface.BUTTON_NEGATIVE ? btnNeg : btnNeu;
   }
+  /** The row container (not a ListView). */
   public LinearLayout getListView() { return body; }
+
+  /** ScrollView whose height never exceeds maxHeight, enforced during measure. */
+  static class BoundedScroll extends ScrollView {
+    int maxHeight = Integer.MAX_VALUE;
+    BoundedScroll(Context c) { super(c); }
+    @Override protected void onMeasure(int w, int h) {
+      int mode = View.MeasureSpec.getMode(h), size = View.MeasureSpec.getSize(h);
+      int cap = mode == View.MeasureSpec.UNSPECIFIED ? maxHeight : Math.min(maxHeight, size);
+      super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(Math.max(0, cap), View.MeasureSpec.AT_MOST));
+    }
+  }
+
+  /** Vertical panel capped at maxHeight; the scroll takes whatever the header and buttons leave. */
+  static class Panel extends LinearLayout {
+    int maxHeight;
+    Panel(Context c, int maxHeight) { super(c); setOrientation(VERTICAL); this.maxHeight = maxHeight; }
+    @Override protected void onMeasure(int w, int h) {
+      int used = getPaddingTop() + getPaddingBottom();
+      BoundedScroll bs = null;
+      int width = View.MeasureSpec.getSize(w);
+      for (int i = 0; i < getChildCount(); i++) {
+        View c = getChildAt(i);
+        if (c instanceof BoundedScroll) { bs = (BoundedScroll) c; continue; }
+        if (c.getVisibility() == GONE) continue;
+        c.measure(View.MeasureSpec.makeMeasureSpec(Math.max(0, width - getPaddingLeft() - getPaddingRight()), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        used += c.getMeasuredHeight();
+      }
+      if (bs != null) bs.maxHeight = Math.max(0, maxHeight - used);
+      int mode = View.MeasureSpec.getMode(h), size = View.MeasureSpec.getSize(h);
+      int cap = mode == View.MeasureSpec.UNSPECIFIED ? maxHeight : Math.min(maxHeight, size);
+      super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(cap, View.MeasureSpec.AT_MOST));
+    }
+  }
+
+  static int maxPanelHeight(Context c) {
+    DisplayMetrics m = c.getResources().getDisplayMetrics();
+    return Math.min((int) (560 * m.density + 0.5f), (int) (m.heightPixels * 0.85f));
+  }
+  static int panelWidth(Context c, int maxDp) {
+    DisplayMetrics m = c.getResources().getDisplayMetrics();
+    return Math.min((int) (maxDp * m.density + 0.5f), (int) (m.widthPixels * 0.92f));
+  }
 
   static TextView styledRow(Context c, CharSequence label) {
     float d = c.getResources().getDisplayMetrics().density;
     TextView t = new TextView(c); t.setText(label); t.setTextColor(0xffffffff); t.setTextSize(16);
     t.setGravity(Gravity.CENTER_VERTICAL);
-    t.setPadding((int)(16*d), (int)(12*d), (int)(16*d), (int)(12*d));
-    t.setMinHeight((int)(52*d)); t.setFocusable(true); t.setClickable(true);
-    android.graphics.drawable.StateListDrawable s = new android.graphics.drawable.StateListDrawable();
-    GradientDrawable f = new GradientDrawable(); f.setColor(0x33ff8a1f); f.setStroke((int)(2*d), ORANGE); f.setCornerRadius(8*d);
+    t.setPadding((int) (16 * d), (int) (12 * d), (int) (16 * d), (int) (12 * d));
+    t.setMinHeight((int) (52 * d)); t.setFocusable(true); t.setClickable(true);
+    StateListDrawable s = new StateListDrawable();
+    GradientDrawable f = new GradientDrawable(); f.setColor(0x33ff8a1f); f.setStroke((int) (2 * d), ORANGE); f.setCornerRadius(8 * d);
     s.addState(new int[]{android.R.attr.state_focused}, f);
     s.addState(new int[]{android.R.attr.state_pressed}, f);
     t.setBackground(s);
     return t;
+  }
+
+  static boolean containsEdit(View v) {
+    if (v instanceof EditText) return true;
+    if (v instanceof ViewGroup) { ViewGroup g = (ViewGroup) v; for (int i = 0; i < g.getChildCount(); i++) if (containsEdit(g.getChildAt(i))) return true; }
+    return false;
   }
 
   public static class Builder {
@@ -69,9 +123,9 @@ public class OsdDialog extends Dialog {
     public Builder setTitle(int r) { title = ctx.getString(r); return this; }
     public Builder setMessage(CharSequence m) { message = m; return this; }
     public Builder setView(View v) { view = v; return this; }
-    public Builder setItems(CharSequence[] i, DialogInterface.OnClickListener l) { items = i; itemL = l; return this; }
-    public Builder setSingleChoiceItems(CharSequence[] i, int sel, DialogInterface.OnClickListener l) { items = i; single = sel; itemL = l; return this; }
-    public Builder setMultiChoiceItems(CharSequence[] i, boolean[] c, DialogInterface.OnMultiChoiceClickListener l) { items = i; checked = c; multiL = l; return this; }
+    public Builder setItems(CharSequence[] i, DialogInterface.OnClickListener l) { items = i; itemL = l; single = -2; checked = null; multiL = null; return this; }
+    public Builder setSingleChoiceItems(CharSequence[] i, int sel, DialogInterface.OnClickListener l) { items = i; single = sel; itemL = l; checked = null; multiL = null; return this; }
+    public Builder setMultiChoiceItems(CharSequence[] i, boolean[] c, DialogInterface.OnMultiChoiceClickListener l) { items = i; checked = c; multiL = l; single = -2; itemL = null; return this; }
     public Builder setPositiveButton(CharSequence t, DialogInterface.OnClickListener l) { posT = t; posL = l; return this; }
     public Builder setNegativeButton(CharSequence t, DialogInterface.OnClickListener l) { negT = t; negL = l; return this; }
     public Builder setNeutralButton(CharSequence t, DialogInterface.OnClickListener l) { neuT = t; neuL = l; return this; }
@@ -81,7 +135,7 @@ public class OsdDialog extends Dialog {
 
     public OsdDialog create() {
       final OsdDialog d = new OsdDialog(ctx);
-      LinearLayout panel = new LinearLayout(ctx); panel.setOrientation(LinearLayout.VERTICAL);
+      Panel panel = new Panel(ctx, maxPanelHeight(ctx)); d.panel = panel;
       panel.setPadding(d.dp(12), d.dp(12), d.dp(12), d.dp(12));
       GradientDrawable pg = new GradientDrawable(); pg.setColor(0xe6172332); pg.setCornerRadius(d.dp(18)); pg.setStroke(d.dp(2), ORANGE);
       panel.setBackground(pg);
@@ -89,17 +143,18 @@ public class OsdDialog extends Dialog {
         TextView t = new TextView(ctx); t.setText(title); t.setTextSize(22); t.setTextColor(ORANGE);
         t.setPadding(d.dp(16), d.dp(16), d.dp(16), d.dp(16)); panel.addView(t);
       }
-      d.scroll = new ScrollView(ctx); d.scroll.setFillViewport(false);
+      d.scroll = new BoundedScroll(ctx); d.scroll.setFillViewport(false);
       d.body = new LinearLayout(ctx); d.body.setOrientation(LinearLayout.VERTICAL);
       d.scroll.addView(d.body);
-      panel.addView(d.scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+      panel.addView(d.scroll, new LinearLayout.LayoutParams(-1, -2));
       if (message != null) {
         TextView m = new TextView(ctx); m.setText(message); m.setTextSize(16); m.setTextColor(0xffffffff);
-        m.setPadding(d.dp(16), d.dp(8), d.dp(16), d.dp(8)); m.setFocusable(true);
+        m.setPadding(d.dp(16), d.dp(8), d.dp(16), d.dp(8));
+        if (items == null && view == null) { m.setFocusable(true); d.firstFocus = m; }
         d.body.addView(m);
       }
       if (view != null) {
-        if (view.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) view.getParent()).removeView(view);
+        if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).removeView(view);
         d.body.addView(view, new LinearLayout.LayoutParams(-1, -2));
       }
       if (items != null) addItems(d);
@@ -121,28 +176,36 @@ public class OsdDialog extends Dialog {
       TextView t = styledRow(ctx, text); t.setTextColor(ORANGE);
       t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
         if (l != null) l.onClick(d, which);
-        d.dismiss();
+        if (d.isShowing()) d.dismiss();
       }});
       d.buttons.addView(t, new LinearLayout.LayoutParams(-1, -2));
+      if (d.firstFocus == null) d.firstFocus = t;
       return t;
     }
 
+    private static String mark(boolean on, boolean multi) { return multi ? (on ? "\u2611 " : "\u2610 ") : (on ? "\u25c9 " : "\u25cb "); }
+
     private void addItems(final OsdDialog d) {
+      final boolean[] state = (checked != null && checked.length >= items.length) ? checked : (multiL != null ? new boolean[items.length] : null);
+      final TextView[] rows = new TextView[items.length];
+      final CharSequence[] labels = items;
       for (int i = 0; i < items.length; i++) {
         final int idx = i;
-        final TextView t = styledRow(ctx, items[i]);
+        final TextView t = styledRow(ctx, items[i]); rows[i] = t;
         if (multiL != null) {
-          t.setText((checked[i] ? "\u2611 " : "\u2610 ") + items[i]);
+          t.setText(mark(state[i], true) + labels[i]);
           t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
-            checked[idx] = !checked[idx];
-            t.setText((checked[idx] ? "\u2611 " : "\u2610 ") + items[idx]);
-            multiL.onClick(d, idx, checked[idx]);
+            state[idx] = !state[idx];
+            t.setText(mark(state[idx], true) + labels[idx]);
+            multiL.onClick(d, idx, state[idx]);
           }});
         } else if (single != -2) {
-          t.setText((i == single ? "\u25c9 " : "\u25cb ") + items[i]);
+          t.setText(mark(i == single, false) + labels[i]);
+          if (i == single) d.selectedRow = t;
           t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+            for (int j = 0; j < rows.length; j++) rows[j].setText(mark(j == idx, false) + labels[j]);
+            d.selectedRow = t;
             if (itemL != null) itemL.onClick(d, idx);
-            d.dismiss();
           }});
         } else {
           t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
@@ -152,6 +215,8 @@ public class OsdDialog extends Dialog {
         }
         d.body.addView(t, new LinearLayout.LayoutParams(-1, -2));
       }
+      if (d.selectedRow != null) d.firstFocus = d.selectedRow;
+      else if (items.length > 0) d.firstFocus = rows[0];
     }
 
     public OsdDialog show() { OsdDialog d = create(); d.show(); return d; }
@@ -163,18 +228,14 @@ public class OsdDialog extends Dialog {
     w.setBackgroundDrawableResource(android.R.color.transparent);
     w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); w.setDimAmount(0.5f);
     w.setGravity(Gravity.CENTER);
-    DisplayMetrics m = getContext().getResources().getDisplayMetrics();
-    w.setLayout(Math.min(dp(440), (int)(m.widthPixels * 0.92f)), WindowManager.LayoutParams.WRAP_CONTENT);
-    // bound height: cap the panel via max height on the scroll container
-    final int maxH = Math.min(dp(560), (int)(m.heightPixels * 0.85f));
-    final View content = findViewById(android.R.id.content);
-    if (content != null) content.post(new Runnable() { public void run() {
-      if (content.getHeight() > maxH) getWindow().setLayout(getWindow().getAttributes().width, maxH);
-    }});
-    if (body != null && body.getChildCount() > 0) {
-      View f = null;
-      for (int i = 0; i < body.getChildCount() && f == null; i++) if (body.getChildAt(i).isFocusable()) f = body.getChildAt(i);
-      if (f != null && !(f instanceof android.widget.EditText)) f.requestFocus();
+    w.setLayout(panelWidth(getContext(), 440), WindowManager.LayoutParams.WRAP_CONTENT);
+    View f = firstFocus;
+    if (f != null && body != null && !containsEdit(body)) {
+      f.requestFocus();
+      final View sel = selectedRow;
+      if (sel != null && scroll != null) scroll.post(new Runnable() { public void run() {
+        scroll.scrollTo(0, Math.max(0, sel.getTop() - scroll.getHeight() / 2 + sel.getHeight() / 2));
+      }});
     }
   }
 }
