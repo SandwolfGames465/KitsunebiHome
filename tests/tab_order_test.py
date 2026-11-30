@@ -15,6 +15,12 @@ eq(TabOrder.resolve(TabOrder.LEGACY_NO_WIDGETS,false,false,false).toString(),"[h
 eq(TabOrder.resolve(TabOrder.LEGACY,true,false,true).toString(),"[home, books, video, games, apps, music, audiobooks, livetv, widgets]");
 eq(TabOrder.resolve("home,music,w:3,widgets",false,false,true).toString(),"[home, music, w:3, widgets]");
 eq(TabOrder.resolve("home,music,w:3,widgets",false,false,false).toString(),"[home, music]");
+for(int m=0;m<4;m++){boolean w=(m&1)!=0,r=(m&2)!=0;String sv="home,recommendations,music,w:7,apps,widgets";List<String> o=TabOrder.resolve(sv,true,true,w,r);
+eq(o.contains("recommendations"),r);eq(o.contains("widgets"),w);eq(o.contains("w:7"),w);eq(o.contains("music")&&o.contains("apps"),true);
+List<String> av=TabOrder.available(new ArrayList<String>(Arrays.asList("home")),w,r);eq(av.contains("recommendations"),r);eq(av.contains("widgets"),w);
+List<String> full=TabOrder.resolve(sv,true,true,true,true);List<String> vis=new ArrayList<String>(o);Collections.reverse(vis);vis.remove("home");vis.add(0,"home");
+List<String> mg=TabOrder.merge(full,vis,w,r);eq(mg.contains("recommendations"),true);eq(mg.contains("w:7"),true);eq(mg.contains("widgets"),true);eq(mg.size(),6);
+eq(TabOrder.merge(full,o,w,r).toString(),full.toString());}
 int L=FocusPolicy.LEFT,R=FocusPolicy.RIGHT,U=FocusPolicy.UP,D=FocusPolicy.DOWN;
 // 7 items, 3 cols: rows [0 1 2][3 4 5][6]
 eq(FocusPolicy.move(0,7,3,L),FocusPolicy.STAY);eq(FocusPolicy.move(2,7,3,R),3);eq(FocusPolicy.move(6,7,3,R),FocusPolicy.STAY);

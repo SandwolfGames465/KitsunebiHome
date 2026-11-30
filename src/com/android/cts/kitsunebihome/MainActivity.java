@@ -32,7 +32,7 @@ public class MainActivity extends Activity {
   List<String> tabs = new ArrayList<String>();
   List<ApplicationInfo> allApps = new ArrayList<ApplicationInfo>();
   Set<String> gameSet = new HashSet<String>();
-  AppWidgetHost host; AppWidgetManager awm; boolean widgetsOk = true;
+  AppWidgetHost host; AppWidgetManager awm; boolean widgetsOk = true, recoOk = true; List<String> fullTabs = new ArrayList<String>();
   Handler h = new Handler(Looper.getMainLooper());
   Runnable dataTick; long lastBytes, lastT; int interval = 3000;
   boolean land;
@@ -46,7 +46,10 @@ public class MainActivity extends Activity {
     awm = AppWidgetManager.getInstance(this);
     host = new AppWidgetHost(this, 1024);
     widgetsOk = detectWidgets();
-    tabs.addAll(TabOrder.resolve(sp.getString("tabs", null), sp.getBoolean("tabsCustomized", false), sp.getBoolean("recoEnabled", false), widgetsOk));
+    recoOk = detectReco();
+    String savedTabs = sp.getString("tabs", null); boolean custom = sp.getBoolean("tabsCustomized", false), recoOn = sp.getBoolean("recoEnabled", false);
+    fullTabs.addAll(TabOrder.resolve(savedTabs, custom, recoOn, true, true));
+    tabs.addAll(TabOrder.resolve(savedTabs, custom, recoOn, widgetsOk, recoOk));
     loadGameList();
     build();
     Intent launch = getIntent();
@@ -64,9 +67,16 @@ public class MainActivity extends Activity {
     } catch (Throwable t) { return false; }
   }
 
+  /** TV provider present via PackageManager authority lookup (not a permission or leanback test). Fails closed. */
+  boolean detectReco() {
+    try { return Build.VERSION.SDK_INT >= 21 && getPackageManager().resolveContentProvider("android.media.tv", 0) != null; }
+    catch (Throwable t) { return false; }
+  }
+
   void saveTabs() {
     StringBuilder sb = new StringBuilder();
-    for (String s : tabs) { if (sb.length() > 0) sb.append(','); sb.append(s); }
+    fullTabs = TabOrder.merge(fullTabs, tabs, widgetsOk, recoOk);
+    for (String s : fullTabs) { if (sb.length() > 0) sb.append(','); sb.append(s); }
     sp.edit().putString("tabs", sb.toString()).putBoolean("tabsCustomized", true).apply();
   }
 
@@ -320,7 +330,7 @@ public class MainActivity extends Activity {
   }
 
   void addTab() {
-    final List<String> avail = TabOrder.available(tabs, widgetsOk);
+    final List<String> avail = TabOrder.available(tabs, widgetsOk, recoOk);
     if (widgetsOk) avail.add("(fullscreen widget page)");
     if (avail.isEmpty()) { Toast.makeText(this, "All tabs are already shown", Toast.LENGTH_SHORT).show(); return; }
     new OsdDialog.Builder(this).setTitle("Add tab").setItems(avail.toArray(new String[0]), new DialogInterface.OnClickListener() {
@@ -333,6 +343,7 @@ public class MainActivity extends Activity {
   }
 
   public void select(String id) {
+    if (TabOrder.unavailable(id, widgetsOk, recoOk)) id = "home";
     // Tab-triggered switch: keep focus on the selected tab button (never fall to Search).
     final boolean fromTab = tabRow != null && tabRow.hasFocus();
     int oldFocus = root.getDescendantFocusability();
@@ -1129,7 +1140,7 @@ public class MainActivity extends Activity {
     if (openFolder != null) { openFolder = null; select(cur); return; }
     if (!cur.equals("home")) select("home");
   }
-  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); openFolder = null; final String osdSection = i.getStringExtra(GlobalOsd.EXTRA_SECTION); if (osdSection != null) { i.removeExtra(GlobalOsd.EXTRA_SECTION); setIntent(i); if (GlobalOsd.allowedSection(osdSection)) h.post(new Runnable() { public void run() { LauncherControls.open(MainActivity.this, shopButton != null ? shopButton : root, osdSection); }}); return; } if (i.getBooleanExtra("showInputs", false)) { i.removeExtra("showInputs"); h.post(new Runnable() { public void run() { HostInputs.show(MainActivity.this); }}); return; } if (i.getBooleanExtra("showOsd", false)) { i.removeExtra("showOsd"); h.post(new Runnable() { public void run() { LauncherControls.showOsd(MainActivity.this); }}); return; } String ot = i.getStringExtra("openTab"); if (ot != null) { if (!tabs.contains(ot)) { tabs.add(ot); saveTabs(); } select(ot); } else select("home"); }
+  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); openFolder = null; final String osdSection = i.getStringExtra(GlobalOsd.EXTRA_SECTION); if (osdSection != null) { i.removeExtra(GlobalOsd.EXTRA_SECTION); setIntent(i); if (GlobalOsd.allowedSection(osdSection)) h.post(new Runnable() { public void run() { LauncherControls.open(MainActivity.this, shopButton != null ? shopButton : root, osdSection); }}); return; } if (i.getBooleanExtra("showInputs", false)) { i.removeExtra("showInputs"); h.post(new Runnable() { public void run() { HostInputs.show(MainActivity.this); }}); return; } if (i.getBooleanExtra("showOsd", false)) { i.removeExtra("showOsd"); h.post(new Runnable() { public void run() { LauncherControls.showOsd(MainActivity.this); }}); return; } String ot = i.getStringExtra("openTab"); if (ot != null) { if (TabOrder.unavailable(ot, widgetsOk, recoOk)) ot = "home"; if (!tabs.contains(ot)) { tabs.add(ot); saveTabs(); } select(ot); } else select("home"); }
   @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); build(); }
   @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) { if (rq == 10) { askedPhone = false; return; }
     if (rq == 9) { ensureDirs(); select(cur); return; }
