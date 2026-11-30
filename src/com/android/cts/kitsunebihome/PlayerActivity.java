@@ -282,6 +282,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   final Runnable commitDigits = new Runnable() { public void run() {
     String entered = digits; digits = "";
     int found = PlaybackRequest.findNumber(numbers, entered);
+    if (found >= 0 && navHidden(found)) found = -1; // Hide Off-Air: confirmed OFF channels are not reachable by digits
     if (found >= 0) tune(found); else { setStatus("No channel " + entered, false); showManualInfo(); }
   }};
   final Runnable leave = new Runnable() { public void run() { backAt = 0; finish(); }};
@@ -554,9 +555,18 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     setStatus("Tuning...", false); showInfo();
     if (ready) startMedia(); else attachOutput();
   }
+  /** Navigation-only filter, read fresh from the health store at each step. Never applies to the current channel (no auto-tune, no playback kill); the source list stays unfiltered so recovered channels reappear. */
+  boolean navHidden(int i) {
+    if (!live || i == index || channels == null || i < 0 || i >= channels.length || channels[i] == null) return false;
+    return LiveGuide.hideOffAir(this) && OnAirPolicy.hidden(ChannelHealth.onAir(this, channels[i]));
+  }
   void go(int delta) {
-    int target = PlaybackRequest.next(index, delta, uris.length, live);
-    if (target >= 0) tune(target);
+    int target = index;
+    for (int n = 0; n < uris.length; n++) {
+      target = PlaybackRequest.next(target, delta, uris.length, live);
+      if (target < 0 || target == index) return;
+      if (!navHidden(target)) { tune(target); return; }
+    }
   }
   void changeLiveCache(int value) {
     if (!live || destroyed) return;

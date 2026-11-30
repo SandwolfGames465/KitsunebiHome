@@ -125,7 +125,8 @@ class LiveGuide {
           // Do not reveal even cached/unsorted rows before the full load and sort.
           if (LiveData.loading || !LiveData.ready) { showLoading.run(); return; }
           captureFocus(a, rec, body);
-          body.removeAllViews(); body.addView(grid(a, rec, redraw, channels));
+          body.removeAllViews(); body.addView(grid(a, rec, redraw, channels, sorted.channels));
+          watchHealth(a, rec, redraw, sorted.channels, generation, renderGeneration, hideSig(app, sorted.channels));
           final List<LiveData.Channel> rendered = channels;
           rec.guideReturn = new Runnable() { public void run() {
             restoreFocus(a, rec, root, body, bar, generation, renderGeneration, rendered);
@@ -258,6 +259,23 @@ class LiveGuide {
   }
 
   /** Default ON. Only confirmed off-air channels are hidden; they come back when probes or tunes see them live. */
+  /** Re-evaluate the filter when health/expiry/toggle changes while the guide is open (checked off the UI thread). */
+  static void watchHealth(final MainActivity a, final PageRecord rec, final Runnable[] redraw, final List<LiveData.Channel> all, final int generation, final int[] renderGeneration, final String sig) {
+    final Context app = a.getApplicationContext();
+    new Handler(Looper.getMainLooper()).postDelayed(new Runnable() { public void run() {
+      if (!rec.alive() || a.isFinishing() || a.isDestroyed() || generation != renderGeneration[0]) return;
+      final Runnable self = this;
+      new Thread(new Runnable() { public void run() {
+        final boolean changed = !sig.equals(hideSig(app, all));
+        a.runOnUiThread(new Runnable() { public void run() {
+          if (!rec.alive() || a.isFinishing() || a.isDestroyed() || generation != renderGeneration[0]) return;
+          if (changed) redraw[0].run(); else new Handler(Looper.getMainLooper()).postDelayed(self, HEALTH_POLL_MS);
+        }});
+      }}, "KitsunebiGuideHealthWatch").start();
+    }}, HEALTH_POLL_MS);
+  }
+  static final long HEALTH_POLL_MS = 60 * 1000L;
+
   static boolean hideOffAir(Context c) { return c.getSharedPreferences("k", 0).getBoolean("hideOffAir", true); }
 
   static List<LiveData.Channel> visible(Context c) {
@@ -269,9 +287,19 @@ class LiveGuide {
     return o;
   }
 
-  static View grid(final MainActivity a, final PageRecord rec, final Runnable[] redraw, final List<LiveData.Channel> chs) {
+  static View grid(final MainActivity a, final PageRecord rec, final Runnable[] redraw, final List<LiveData.Channel> chs) { return grid(a, rec, redraw, chs, chs); }
+
+  /** Signature of which channels Hide Off-Air currently hides; read fresh from the health store (any process). */
+  static String hideSig(Context app, List<LiveData.Channel> all) {
+    if (!hideOffAir(app)) return "";
+    StringBuilder sb = new StringBuilder();
+    for (int i = 0; i < all.size(); i++) if (OnAirPolicy.hidden(ChannelHealth.onAir(app, all.get(i)))) sb.append(i).append(',');
+    return sb.toString();
+  }
+
+  static View grid(final MainActivity a, final PageRecord rec, final Runnable[] redraw, final List<LiveData.Channel> chs, final List<LiveData.Channel> full) {
     GuidePager vs = new GuidePager(a, a.dp(64) + 2); vs.owner = rec; setPager(a, rec, vs);
-    GuideRows model = new GuideRows(a, rec, vs, chs, redraw); vs.content = model; vs.setAdapter(model);
+    GuideRows model = new GuideRows(a, rec, vs, chs, full, redraw); vs.content = model; vs.setAdapter(model);
     return model.root;
   }
 

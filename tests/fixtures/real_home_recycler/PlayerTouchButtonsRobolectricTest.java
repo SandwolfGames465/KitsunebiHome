@@ -108,6 +108,43 @@ public class PlayerTouchButtonsRobolectricTest {
     PlayerActivity.current = null; LiveData.channels.clear(); LiveData.progs.clear();
     java.io.File f = new java.io.File(app.getFilesDir(), "live_cache.tsv"); f.delete();
   }
+  void offAir(LiveData.Channel c, int fails) { for (int k = 0; k < fails; k++) ChannelHealthProvider.local.applyOnAir(app, ChannelHealthProvider.M_ONAIR_FAIL, ChannelHealth.identity(c), System.currentTimeMillis()); }
+  void onAir(LiveData.Channel c) { ChannelHealthProvider.local.applyOnAir(app, ChannelHealthProvider.M_ONAIR_ON, ChannelHealth.identity(c), System.currentTimeMillis()); }
+  /** Production routing: up/down and digits in the real PlayerActivity read the health store fresh at each step; the source list stays unfiltered. */
+  @Test public void hideOffAirFiltersNavigationFreshAndRecoveredChannelsReappear() {
+    app = RuntimeEnvironment.getApplication();
+    new ChannelHealthProvider().onCreate();
+    app.getSharedPreferences(ChannelHealthProvider.ONAIR_PREFS, 0).edit().clear().commit();
+    app.getSharedPreferences("k", 0).edit().remove("hideOffAir").commit();
+    LiveData.Channel c1 = chan("a", "http://example.invalid/a", "3", 0), c2 = chan("b", "http://example.invalid/b", "42", 0), c3 = chan("c", "http://example.invalid/c", "117", 0), c4 = chan("d", "http://example.invalid/d", "200", 0);
+    LiveData.channels.clear(); LiveData.channels.add(c1); LiveData.channels.add(c2); LiveData.channels.add(c3); LiveData.channels.add(c4);
+    RemoteControl.proc = new RemoteControl.Proc() { public String cmdline(int pid) { return app.getPackageName() + ":player"; } public int uid(int pid) { return 10001; } public int myUid() { return 10001; } public int myPid() { return 4242; } };
+    Intent i = new Intent(app, TestPlayer.class).putExtra("live", true).putExtra("uris", new String[] {c1.url, c2.url, c3.url, c4.url}).putExtra("titles", new String[] {"a", "b", "c", "d"}).putExtra("channel_ids", new String[] {"a", "b", "c", "d"}).putExtra("index", 0);
+    ctl = Robolectric.buildActivity(TestPlayer.class, i).create().start().resume().visible(); a = ctl.get();
+    assertEquals("source list stays unfiltered", 4, a.uris.length);
+    offAir(c2, 1); a.go(1); assertEquals("one failure is not confirmed OFF", 1, a.index); a.tune(0);
+    offAir(c2, 1); // second consecutive failure confirms OFF
+    a.go(1); assertEquals("up skips confirmed OFF", 2, a.index);
+    a.go(-1); assertEquals("down skips confirmed OFF", 0, a.index);
+    a.digits = "42"; a.commitDigits.run(); assertEquals("digits cannot reach OFF channel", 0, a.index);
+    a.digits = "117"; a.commitDigits.run(); assertEquals("canonical number tunes", 2, a.index);
+    assertEquals("117", a.numbers[2]);
+    // recovery: a displayed frame marks ON, channel reappears with its canonical number, no relaunch
+    onAir(c2); a.tune(0); a.go(1); assertEquals("recovered channel reappears in up", 1, a.index);
+    a.digits = "42"; a.commitDigits.run(); assertEquals("recovered reachable by digits", 1, a.index);
+    // current channel going OFF never retunes or kills playback
+    offAir(c2, 2); int before = a.index; a.updateBanner(); assertEquals("current OFF keeps playing", before, a.index);
+    a.go(1); assertEquals(2, a.index); a.go(-1); assertEquals("leaving a hidden channel is allowed, returning is not", 0, a.index);
+    // expiry returns UNKNOWN: reappears
+    app.getSharedPreferences(ChannelHealthProvider.ONAIR_PREFS, 0).edit().putString(ChannelHealth.identity(c2), (OnAirPolicy.OFF + "|2|" + (System.currentTimeMillis() - OnAirPolicy.OFF_EXPIRY_MS - 1000))).commit();
+    a.go(1); assertEquals("expired OFF is UNKNOWN and visible", 1, a.index);
+    // toggle OFF restores everything
+    offAir(c3, 2); a.tune(0); a.go(1); assertEquals(1, a.index); a.go(1); assertEquals("c3 hidden skipped to d", 3, a.index);
+    app.getSharedPreferences("k", 0).edit().putBoolean("hideOffAir", false).commit();
+    a.tune(1); a.go(1); assertEquals("toggle OFF restores all", 2, a.index);
+    a.digits = "117"; a.commitDigits.run(); assertEquals(2, a.index);
+    PlayerActivity.current = null; LiveData.channels.clear();
+  }
   @After public void after() { PlayerActivity.current = null; if (ctl == null) return; app.getSharedPreferences("last_input", 0).edit().clear().commit(); ctl.pause().stop().destroy(); }
   void kind(String k) { app.getSharedPreferences("last_input", 0).edit().putString(LastInput.PREF, k).commit(); a.syncTouchButtons(); }
   void touch() { MotionEvent t = MotionEvent.obtain(10, 10, MotionEvent.ACTION_DOWN, 5, 5, 0); t.setSource(InputDevice.SOURCE_TOUCHSCREEN); a.dispatchTouchEvent(t); t.recycle(); }

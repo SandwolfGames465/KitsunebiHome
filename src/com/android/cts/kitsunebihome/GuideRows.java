@@ -51,7 +51,11 @@ final class GuideRows extends RecyclerView.Adapter<GuideRows.Holder> {
     }
   }
 
-  GuideRows(final MainActivity a, final PageRecord owner, final GuidePager pager, List<LiveData.Channel> source, final Runnable[] redraw) {
+  GuideRows(final MainActivity a, final PageRecord owner, final GuidePager pager, List<LiveData.Channel> source, final Runnable[] redraw) { this(a,owner,pager,source,source,redraw); }
+  /** full = unfiltered playlist handed to the player so it can filter at navigation time and let recovered channels reappear. */
+  final List<LiveData.Channel> full;
+  GuideRows(final MainActivity a, final PageRecord owner, final GuidePager pager, List<LiveData.Channel> source, List<LiveData.Channel> fullList, final Runnable[] redraw) {
+    this.full=Collections.unmodifiableList(new ArrayList<LiveData.Channel>(fullList));
     this.a=a;this.owner=owner;this.pager=pager;this.redraw=redraw;
     channels=Collections.unmodifiableList(new ArrayList<LiveData.Channel>(source));
     rowHeight=a.dp(64);channelWidth=a.dp(a.land?170:130);ppm=a.dp(LiveGuide.PPM_DP_X10)/10f;
@@ -151,7 +155,8 @@ final class GuideRows extends RecyclerView.Adapter<GuideRows.Holder> {
     h.number.setText(ch.number.isEmpty()?"":ch.number);h.name.setText((favorites.contains(ch.id)?"\u2605 ":"")+ch.name);
     final View.OnClickListener play=new View.OnClickListener(){public void onClick(View v){
       if(h.position!=ix||!owner.active||!owner.alive())return;
-      Intent in=new Intent(a,PlayerActivity.class);in.putExtra("uris",uris);in.putExtra("channel_ids",ids);in.putExtra("titles",titles);in.putExtra("subs",subs);in.putExtra("index",ix);in.putExtra("live",true);a.startActivity(in);
+      int n=full.size(),at=0;String[] fu=new String[n],fi=new String[n],ft=new String[n],fs=new String[n];for(int k=0;k<n;k++){LiveData.Channel c=full.get(k);fu[k]=c.url;fi[k]=c.id;ft[k]=c.name;fs[k]=LiveData.nowNextText(a,c.id);if(c==ch)at=k;}
+      Intent in=new Intent(a,PlayerActivity.class);in.putExtra("uris",fu);in.putExtra("channel_ids",fi);in.putExtra("titles",ft);in.putExtra("subs",fs);in.putExtra("index",at);in.putExtra("live",true);a.startActivity(in);
     }};
     final View.OnLongClickListener fav=new View.OnLongClickListener(){public boolean onLongClick(View v){
       if(h.position!=ix||!owner.active||!owner.alive())return true;
