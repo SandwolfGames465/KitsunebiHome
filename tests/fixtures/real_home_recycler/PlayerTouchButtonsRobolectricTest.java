@@ -25,7 +25,41 @@ public class PlayerTouchButtonsRobolectricTest {
     Intent i = new Intent(app, TestPlayer.class).putExtra("live", live).putExtra("uris", new String[] {"http://example.invalid/a"}).putExtra("titles", new String[] {"A very long channel title that must wrap inside the scaled banner without breaking layout"}).putExtra("index", 0);
     ctl = Robolectric.buildActivity(TestPlayer.class, i).create().start().resume().visible(); a = ctl.get();
   }
-  @After public void after() { PlayerActivity.current = null; app.getSharedPreferences("last_input", 0).edit().clear().commit(); ctl.pause().stop().destroy(); }
+  static final String[] SIZES = {"w1920dp-h1080dp-land-mdpi", "w1280dp-h720dp-land-mdpi", "w854dp-h480dp-land-mdpi", "w360dp-h640dp-port-xhdpi", "w600dp-h960dp-port-mdpi"};
+  /** Lays the real PlayerBanner out at a real screen size with worst-case text and checks controls neither overlap nor clip. */
+  void geometry(String q, boolean touch, boolean live) {
+    RuntimeEnvironment.setQualifiers("+" + q);
+    start(live); if (touch) kind("touch"); else kind("gamepad");
+    PlayerBanner b = a.banner; android.util.DisplayMetrics m = a.getResources().getDisplayMetrics();
+    b.number.setText("1234"); b.name.setText("An extraordinarily long national broadcasting network call sign that must wrap"); b.programme.setText("A very long programme title that has to wrap across the middle column without touching the controls beside it");
+    b.range.setText("12:00 AM - 11:59 PM"); b.next.setText("Next: another very long programme title that also wraps over two lines of text");
+    b.view.measure(View.MeasureSpec.makeMeasureSpec(m.widthPixels, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(m.heightPixels, View.MeasureSpec.AT_MOST));
+    b.view.layout(0, 0, b.view.getMeasuredWidth(), b.view.getMeasuredHeight());
+    assertEquals("qualifier applied " + q, q.contains("land"), m.widthPixels > m.heightPixels);
+    String where = q + " touch=" + touch + " live=" + live;
+    View row = (View) b.stationBox.getParent(); View middle = (View) b.programme.getParent();
+    assertTrue(where + " station box inside row", b.stationBox.getRight() <= row.getWidth() && b.stationBox.getLeft() >= 0);
+    assertTrue(where + " middle column has width", middle.getWidth() > 0);
+    assertTrue(where + " station before middle", b.stationBox.getRight() <= middle.getLeft());
+    if (b.infoBtn.getVisibility() == View.VISIBLE) {
+      assertTrue(where + " info between station and middle", b.infoBtn.getLeft() >= b.stationBox.getRight() && b.infoBtn.getRight() <= middle.getLeft());
+      assertTrue(where + " info fully inside row", b.infoBtn.getRight() <= row.getWidth() && b.infoBtn.getWidth() > 0);
+    }
+    ViewGroup top = (ViewGroup) b.number.getParent();
+    int used = 0;
+    for (int i = 0; i < top.getChildCount(); i++) { View c = top.getChildAt(i); if (c.getVisibility() == View.VISIBLE) used += c.getMeasuredWidth(); }
+    assertTrue(where + " top line (back, number, logo) fits station box " + used + " vs " + b.stationBox.getWidth(), used <= b.stationBox.getWidth());
+    assertTrue(where + " number not truncated", b.number.getLayout() != null && b.number.getLayout().getEllipsisCount(0) == 0 && b.number.getLineCount() == 1);
+    assertTrue(where + " programme within max lines", b.programme.getLineCount() <= 2);
+    assertTrue(where + " name within max lines", b.name.getLineCount() <= 2);
+    assertTrue(where + " banner within screen width", b.view.getMeasuredWidth() <= m.widthPixels);
+    if (touch && live) assertEquals(where, View.VISIBLE, b.backBtn.getVisibility()); else assertEquals(where, View.GONE, b.backBtn.getVisibility());
+    PlayerActivity.current = null; ctl.pause().stop().destroy(); ctl = null;
+  }
+  @Test public void longTitlesAndControlsNeverOverlapOrClipAtAllSizes() {
+    for (String q : SIZES) { geometry(q, true, true); geometry(q, false, true); geometry(q, true, false); }
+  }
+  @After public void after() { PlayerActivity.current = null; if (ctl == null) return; app.getSharedPreferences("last_input", 0).edit().clear().commit(); ctl.pause().stop().destroy(); }
   void kind(String k) { app.getSharedPreferences("last_input", 0).edit().putString(LastInput.PREF, k).commit(); a.syncTouchButtons(); }
   void touch() { MotionEvent t = MotionEvent.obtain(10, 10, MotionEvent.ACTION_DOWN, 5, 5, 0); t.setSource(InputDevice.SOURCE_TOUCHSCREEN); a.dispatchTouchEvent(t); t.recycle(); }
   @Test public void controllerLayoutUnchangedAndButtonsGone() {
