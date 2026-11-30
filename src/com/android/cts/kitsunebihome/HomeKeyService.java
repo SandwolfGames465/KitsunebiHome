@@ -13,11 +13,18 @@ import android.view.*;
 import android.view.accessibility.AccessibilityEvent;
 import android.widget.Toast;
 
-/** Optional key service: remappable remote buttons (Home, Mouse mode, Settings, Guide). Watches key events only, reads no screen content. */
+/** Mouse cursor design after austinauyeung/C9 (Apache License 2.0, Copyright 2025 Austin Au-Yeung); only the ideas (accessibility overlay, dispatchGesture, edge scroll) are used, no source copied.
+ * Optional key service: remappable remote buttons (Home, Mouse mode, Settings, Guide). Watches key events only, reads no screen content. */
 public class HomeKeyService extends AccessibilityService {
   final RemoteLearning.KeyTail learnedTail = new RemoteLearning.KeyTail();
   WindowManager wm; View cursor; WindowManager.LayoutParams clp;
-  boolean mouse; float cx, cy; int sw, sh; long holdStart; int holdKey;
+  boolean mouse; float cx, cy; int sw, sh, rot = -1;
+  final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+  /** One physical key stream we consumed the DOWN of, matched by key/scan/device/downTime. */
+  static final class Owned { int kind, key, scan, dev; long down, since; boolean live = true; }
+  static final int TOGGLE = 0, DIR = 1, OK = 2;
+  final java.util.ArrayList<Owned> owned = new java.util.ArrayList<Owned>();
+  boolean ticking, scrolling; long lastTick, moveStart, edgeSince, scrollBackoff; int scrollGen;
 
   static volatile boolean connected;
   @Override protected void onServiceConnected() { super.onServiceConnected(); connected = true; }
@@ -35,6 +42,26 @@ public class HomeKeyService extends AccessibilityService {
       startActivity(i);
       PlayerActivity.stopCurrent(this);
     } catch (Throwable t) {}
+  }
+
+  Owned findOwned(KeyEvent e) {
+    for (int i = 0; i < owned.size(); i++) {
+      Owned o = owned.get(i);
+      if (o.key == e.getKeyCode() && o.scan == e.getScanCode() && o.dev == e.getDeviceId() && o.down == e.getDownTime()) return o;
+    }
+    return null;
+  }
+  void own(KeyEvent e, int kind) {
+    Owned o = new Owned(); o.kind = kind; o.key = e.getKeyCode(); o.scan = e.getScanCode(); o.dev = e.getDeviceId();
+    o.down = e.getDownTime(); o.since = SystemClock.uptimeMillis(); owned.add(o);
+  }
+  boolean ownedEvent(KeyEvent e, Owned o) {
+    if (e.getAction() != KeyEvent.ACTION_UP) return true; // repeats and extra downs never act
+    owned.remove(o);
+    boolean ok = !e.isCanceled();
+    if (o.kind == TOGGLE) { if (ok) { if (mouse) exitMouse(); else enterMouse(); } }
+    else if (o.kind == OK) { if (ok && o.live && mouse) tap(cx, cy); }
+    return true;
   }
 
   @Override protected boolean onKeyEvent(KeyEvent e) {
@@ -55,6 +82,8 @@ public class HomeKeyService extends AccessibilityService {
       return true;
     }
     int k = e.getKeyCode(); boolean up = e.getAction() == KeyEvent.ACTION_UP;
+    Owned own = findOwned(e);
+    if (own != null) return ownedEvent(e, own);
     String a = RemoteMap.actionFor(this, e);
     if (GlobalOsd.visible() && GlobalOsd.revalidate(this)) {
       // Overlay owns navigation keys: pass them on to its focused window, never to mapping.
@@ -65,43 +94,94 @@ public class HomeKeyService extends AccessibilityService {
     }
     if ("mouse".equals(a)) {
       if (Build.VERSION.SDK_INT < 24) return false;
-      if (up && !e.isCanceled()) { if (mouse) exitMouse(); else enterMouse(); }
-      return true;
+      if (!up && e.getRepeatCount() == 0) own(e, TOGGLE);
+      return true; // the whole press is ours; only its owned release toggles
     }
     // Cursor navigation wins over learned navigation mappings while in mouse mode.
-    boolean cursorKey = k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN ||
-      k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT ||
-      k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER;
-    if (!(mouse && cursorKey) && RemoteActions.canHandle(this, a)) {
-      if (up && !e.isCanceled()) try { RemoteActions.run(this, a); } catch (RuntimeException t) {}
+    boolean dirKey = k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN ||
+      k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT;
+    boolean okKey = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_NUMPAD_ENTER;
+    if (mouse && (dirKey || okKey)) {
+      if (!up && e.getRepeatCount() == 0) {
+        own(e, dirKey ? DIR : OK);
+        if (dirKey) startTick();
+      }
       return true;
     }
-    if (!mouse) return false;
-    switch (k) {
-      case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_DPAD_DOWN: case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_DPAD_RIGHT:
-        if (up) { holdKey = 0; return true; }
-        long now = SystemClock.uptimeMillis();
-        if (holdKey != k) { holdKey = k; holdStart = now; }
-        float held = Math.min(now - holdStart, 1500) / 1500f;
-        float step = dpx(6) + held * dpx(36);
-        if (k == KeyEvent.KEYCODE_DPAD_UP) cy -= step; else if (k == KeyEvent.KEYCODE_DPAD_DOWN) cy += step;
-        else if (k == KeyEvent.KEYCODE_DPAD_LEFT) cx -= step; else cx += step;
-        cx = Math.max(0, Math.min(sw - 1, cx)); cy = Math.max(0, Math.min(sh - 1, cy));
-        moveCursor(); return true;
-      case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER:
-        if (up) tap(cx, cy);
-        return true;
+    if (RemoteActions.canHandle(this, a)) {
+      if (up && !e.isCanceled()) try { RemoteActions.run(this, a); } catch (RuntimeException t) {}
+      return true;
     }
     return false;
   }
 
+  /** Test seam only: null in production. */
+  interface GestureHook { boolean send(GestureDescription g, GestureResultCallback cb); }
+  static GestureHook gestureHook;
+  boolean sendGesture(GestureDescription g, GestureResultCallback cb) {
+    GestureHook k = gestureHook;
+    return k != null ? k.send(g, cb) : dispatchGesture(g, cb, null);
+  }
+
   float dpx(int v) { return v * getResources().getDisplayMetrics().density; }
 
-  void enterMouse() {
-    if (Build.VERSION.SDK_INT < 24 || mouse) return;
+  void startTick() {
+    if (ticking || !mouse) return;
+    ticking = true; lastTick = SystemClock.uptimeMillis();
+    h.post(tickR);
+  }
+  final Runnable tickR = new Runnable() { public void run() { tick(); } };
+
+  void tick() {
+    if (!mouse) { ticking = false; return; }
+    long now = SystemClock.uptimeMillis();
+    int dx = 0, dy = 0; long first = now;
+    for (int i = 0; i < owned.size(); i++) {
+      Owned o = owned.get(i);
+      if (o.kind != DIR || !o.live) continue;
+      first = Math.min(first, o.since);
+      if (o.key == KeyEvent.KEYCODE_DPAD_UP) dy--; else if (o.key == KeyEvent.KEYCODE_DPAD_DOWN) dy++;
+      else if (o.key == KeyEvent.KEYCODE_DPAD_LEFT) dx--; else if (o.key == KeyEvent.KEYCODE_DPAD_RIGHT) dx++;
+    }
+    boolean anyDir = false;
+    for (int i = 0; i < owned.size(); i++) if (owned.get(i).kind == DIR && owned.get(i).live) anyDir = true;
+    if (!anyDir) { ticking = false; edgeSince = 0; return; }
+    refreshBounds();
+    long dt = Math.min(Math.max(now - lastTick, 0), 50); lastTick = now;
+    float[] d = CursorMotion.step(dx, dy, now - first, dt, getResources().getDisplayMetrics().density);
+    cx = Math.max(0, Math.min(sw - 1, cx + d[0])); cy = Math.max(0, Math.min(sh - 1, cy + d[1]));
+    if (!moveCursor()) { ticking = false; return; }
+    // Edge scroll: holding outward at a screen edge scrolls, one gesture in flight at a time.
+    int dir = CursorMotion.edge(cx, cy, sw, sh, dx, dy);
+    if (dir == 0) edgeSince = 0;
+    else {
+      if (edgeSince == 0) edgeSince = now;
+      if (now - edgeSince >= 350 && !scrolling && now >= scrollBackoff) edgeScroll(dir);
+    }
+    h.postDelayed(tickR, 16);
+  }
+
+  void refreshBounds() {
+    try {
+      int r = wm.getDefaultDisplay().getRotation();
+      if (r == rot && sw > 0) return;
+      rot = r;
+      int w, hh;
+      if (Build.VERSION.SDK_INT >= 30) { Rect b = wm.getMaximumWindowMetrics().getBounds(); w = b.width(); hh = b.height(); }
+      else { android.util.DisplayMetrics dm = new android.util.DisplayMetrics(); wm.getDefaultDisplay().getRealMetrics(dm); w = dm.widthPixels; hh = dm.heightPixels; }
+      if (w > 0 && hh > 0) {
+        if (sw > 0 && sh > 0) { cx = cx * w / sw; cy = cy * hh / sh; }
+        sw = w; sh = hh; cx = Math.max(0, Math.min(sw - 1, cx)); cy = Math.max(0, Math.min(sh - 1, cy));
+      }
+    } catch (Throwable t) {}
+  }
+
+  boolean enterMouse() {
+    if (Build.VERSION.SDK_INT < 24 || mouse) return false;
     try {
       wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
-      android.util.DisplayMetrics dm = getResources().getDisplayMetrics(); sw = dm.widthPixels; sh = dm.heightPixels;
+      sw = 0; sh = 0; rot = -1; refreshBounds();
+      if (sw <= 0) { android.util.DisplayMetrics dm = getResources().getDisplayMetrics(); sw = dm.widthPixels; sh = dm.heightPixels; }
       cx = sw / 2f; cy = sh / 2f;
       cursor = new View(this) {
         Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG); Path p = new Path();
@@ -113,20 +193,32 @@ public class HomeKeyService extends AccessibilityService {
       };
       int sz = Math.round(dpx(32));
       clp = new WindowManager.LayoutParams(sz, sz, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT);
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT);
       clp.gravity = Gravity.TOP | Gravity.LEFT; clp.x = Math.round(cx); clp.y = Math.round(cy);
       wm.addView(cursor, clp); mouse = true;
-    } catch (Throwable t) { mouse = false; cursor = null; }
+      try { Toast.makeText(this, "Mouse mode on", Toast.LENGTH_SHORT).show(); } catch (Throwable t) {}
+      return true;
+    } catch (Throwable t) {
+      mouse = false; cursor = null;
+      try { Toast.makeText(this, "Mouse mode unavailable", Toast.LENGTH_SHORT).show(); } catch (Throwable t2) {}
+      return false;
+    }
   }
 
   void exitMouse() {
-    mouse = false; holdKey = 0;
+    boolean was = mouse;
+    mouse = false; ticking = false; scrolling = false; scrollGen++; edgeSince = 0;
+    h.removeCallbacks(tickR);
+    for (int i = 0; i < owned.size(); i++) owned.get(i).live = false; // releases still get consumed, but never act
     try { if (cursor != null && wm != null) wm.removeView(cursor); } catch (Throwable t) {}
     cursor = null;
+    if (was) try { Toast.makeText(this, "Mouse mode off", Toast.LENGTH_SHORT).show(); } catch (Throwable t) {}
   }
 
-  void moveCursor() {
-    try { clp.x = Math.round(cx); clp.y = Math.round(cy); wm.updateViewLayout(cursor, clp); } catch (Throwable t) {}
+  /** Fail-open: if the overlay cannot be updated, mouse mode turns itself off and keys return to normal. */
+  boolean moveCursor() {
+    try { clp.x = Math.round(cx); clp.y = Math.round(cy); wm.updateViewLayout(cursor, clp); return true; }
+    catch (Throwable t) { exitMouse(); return false; }
   }
 
   void tap(float x, float y) {
@@ -135,8 +227,29 @@ public class HomeKeyService extends AccessibilityService {
       Path p = new Path(); p.moveTo(x, y);
       GestureDescription.Builder g = new GestureDescription.Builder();
       g.addStroke(new GestureDescription.StrokeDescription(p, 0, 60));
-      dispatchGesture(g.build(), null, null);
+      sendGesture(g.build(), null);
     } catch (Throwable t) {}
+  }
+
+  void edgeScroll(int dir) {
+    final int gen = ++scrollGen; scrolling = true;
+    try {
+      float x = cx, y = cy, x2 = cx, y2 = cy, mx = sw / 2f, my = sh / 2f;
+      // dir 1 up, 2 down, 3 left, 4 right: the finger moves the opposite way.
+      if (dir == 1) { x = x2 = cx; y = my; y2 = my + sh * 0.25f; }
+      else if (dir == 2) { x = x2 = cx; y = my; y2 = my - sh * 0.25f; }
+      else if (dir == 3) { y = y2 = cy; x = mx; x2 = mx + sw * 0.25f; }
+      else { y = y2 = cy; x = mx; x2 = mx - sw * 0.25f; }
+      Path p = new Path(); p.moveTo(x, y); p.lineTo(x2, y2);
+      GestureDescription.Builder g = new GestureDescription.Builder();
+      g.addStroke(new GestureDescription.StrokeDescription(p, 0, 350));
+      boolean ok = sendGesture(g.build(), new GestureResultCallback() {
+        @Override public void onCompleted(GestureDescription d) { if (gen == scrollGen) scrolling = false; }
+        @Override public void onCancelled(GestureDescription d) { if (gen == scrollGen) { scrolling = false; scrollBackoff = SystemClock.uptimeMillis() + 500; } }
+      });
+      if (!ok) { scrolling = false; scrollBackoff = SystemClock.uptimeMillis() + 500; return; }
+      h.postDelayed(new Runnable() { public void run() { if (gen == scrollGen && scrolling) { scrolling = false; scrollBackoff = SystemClock.uptimeMillis() + 500; } } }, 1500);
+    } catch (Throwable t) { scrolling = false; scrollBackoff = SystemClock.uptimeMillis() + 500; }
   }
 
   /** Parses each colon-separated entry as a component, so short and long forms compare equal. */
