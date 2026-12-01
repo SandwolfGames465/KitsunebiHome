@@ -109,6 +109,10 @@ class LiveGuide {
         }
         final ChannelOrder.Result sorted = result;
         if (Thread.currentThread().isInterrupted()) return;
+        // Read/parse channel health once on the existing sort worker, not twice
+        // on the UI thread just as the incoming page starts animating.
+        final HealthView health = healthView(app, sorted.channels);
+        if (Thread.currentThread().isInterrupted()) return;
         a.runOnUiThread(new Runnable() { public void run() {
           if (!rec.alive() || a.isFinishing() || a.isDestroyed() || generation != renderGeneration[0]) return;
           if (!sorted.failure.isEmpty()) {
@@ -119,14 +123,13 @@ class LiveGuide {
               Toast.makeText(a, "Channel order unavailable. Using default channel order.", Toast.LENGTH_LONG).show();
             }});
           }
-          List<LiveData.Channel> channels = sorted.channels;
-          if (hideOffAir(a)) { int[] kinds = new int[channels.size()]; for (int i = 0; i < kinds.length; i++) kinds[i] = ChannelHealth.onAir(app, channels.get(i)); channels = OnAirPolicy.shown(channels, kinds, true); }
+          List<LiveData.Channel> channels = health.shown;
 
           // Do not reveal even cached/unsorted rows before the full load and sort.
           if (LiveData.loading || !LiveData.ready) { showLoading.run(); return; }
           captureFocus(a, rec, body);
           body.removeAllViews(); body.addView(grid(a, rec, redraw, channels, sorted.channels));
-          watchHealth(a, rec, redraw, sorted.channels, generation, renderGeneration, hideSig(app, sorted.channels));
+          watchHealth(a, rec, redraw, sorted.channels, generation, renderGeneration, health.signature);
           final List<LiveData.Channel> rendered = channels;
           rec.guideReturn = new Runnable() { public void run() {
             restoreFocus(a, rec, root, body, bar, generation, renderGeneration, rendered);
@@ -289,6 +292,25 @@ class LiveGuide {
   }
 
   static View grid(final MainActivity a, final PageRecord rec, final Runnable[] redraw, final List<LiveData.Channel> chs) { return grid(a, rec, redraw, chs, chs); }
+
+  /** One consistent worker-owned snapshot for filtering and the initial health watch. */
+  static final class HealthView {
+    final List<LiveData.Channel> shown;
+    final String signature;
+    HealthView(List<LiveData.Channel> shown, String signature) { this.shown = shown; this.signature = signature; }
+  }
+  static HealthView healthView(Context app, List<LiveData.Channel> all) {
+    if (!hideOffAir(app)) return new HealthView(all, "");
+    List<LiveData.Channel> shown = new ArrayList<LiveData.Channel>(all.size());
+    StringBuilder signature = new StringBuilder();
+    for (int i = 0; i < all.size(); i++) {
+      if (Thread.currentThread().isInterrupted()) return new HealthView(Collections.<LiveData.Channel>emptyList(), "");
+      LiveData.Channel channel = all.get(i);
+      if (OnAirPolicy.hidden(ChannelHealth.onAir(app, channel))) signature.append(i).append(',');
+      else shown.add(channel);
+    }
+    return new HealthView(shown, signature.toString());
+  }
 
   /** Signature of which channels Hide Off-Air currently hides; read fresh from the health store (any process). */
   static String hideSig(Context app, List<LiveData.Channel> all) {
