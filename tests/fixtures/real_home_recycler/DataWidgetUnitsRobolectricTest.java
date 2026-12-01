@@ -68,12 +68,12 @@ public class DataWidgetUnitsRobolectricTest {
     DataUnits.put(a.sp,y,"refresh",2);assertEquals(5,DataUnits.refreshChoice(a.sp,x));assertEquals(DataUnits.UNIT_DEFAULT,DataUnits.unit(a.sp,id()));
   }
   @Test public void tvStripMenuUsesSamePerWidgetBackend(){
-    start();LauncherControls.open((android.content.Context)a,"general");drain();click("Data usage widget");click("Units...");click("GB / GiB");
+    start();LauncherControls.open((android.content.Context)a,"general");drain();click("Data usage widget settings");click("Units...");click("GB / GiB");
     assertEquals(DataUnits.G,a.sp.getInt(DataUnits.key(id(),"unit"),-9));
-    LauncherControls.open((android.content.Context)a,"general");drain();click("Data usage widget");click("Refresh rate...");click("60 seconds");
+    LauncherControls.open((android.content.Context)a,"general");drain();click("Data usage widget settings");click("Refresh rate...");click("60 seconds");
     assertEquals(5,a.sp.getInt(DataUnits.key(id(),"refresh"),-9));
-    LauncherControls.open((android.content.Context)a,"general");drain();click("Data usage widget");click("Bandwidth bytes or bits...");click("Bits per second");assertTrue(a.sp.getBoolean(DataUnits.key(id(),"bits"),false));
-    LauncherControls.open((android.content.Context)a,"general");drain();click("Data usage widget");click("Decimal or binary...");click("Decimal (KB");assertFalse(a.sp.getBoolean(DataUnits.key(id(),"binary"),true));
+    LauncherControls.open((android.content.Context)a,"general");drain();click("Data usage widget settings");click("Bandwidth bytes or bits...");click("Bits per second");assertTrue(a.sp.getBoolean(DataUnits.key(id(),"bits"),false));
+    LauncherControls.open((android.content.Context)a,"general");drain();click("Data usage widget settings");click("Decimal or binary...");click("Decimal (KB");assertFalse(a.sp.getBoolean(DataUnits.key(id(),"binary"),true));
   }
   @Test public void persistsAcrossRecreationAndAppliesToLiveWidget(){
     start();DataUnits.put(a.sp,id(),"unit",DataUnits.AUTO);DataUnits.put(a.sp,id(),"bits",true);

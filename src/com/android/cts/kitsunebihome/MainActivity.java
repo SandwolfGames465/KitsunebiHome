@@ -50,6 +50,7 @@ public class MainActivity extends Activity {
     UpdaterController.get(this);
     Accent.refresh(this); Accent.watch(this, new Accent.Changed() { public void run() { if (!isFinishing() && !isDestroyed()) accentChanged(); }});
     sp = getSharedPreferences("k", 0);
+    DataWidgetVisibility.ensure(sp);
     DocumentLibraries.ensure(sp);
     SearchIndex.get(this).start();
     awm = AppWidgetManager.getInstance(this);

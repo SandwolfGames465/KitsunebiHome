@@ -174,7 +174,12 @@ final class LauncherControls {
     if (ts.widgetsOk) for (java.util.Map.Entry<String, String> location : WidgetButtons.locations(ts.tabs).entrySet())
       toggleRow(a, labels, acts, "Hide + Add widget on " + location.getValue(), WidgetButtons.key(location.getKey()), false, null);
     if (ts.widgetsOk || !HostInputs.detected(a).isEmpty()) { labels.add("Widgets"); acts.add(new Runnable() { public void run() { widgets(a); }}); }
-    labels.add("Data usage widget"); acts.add(new Runnable() { public void run() { data(a); }});
+    final boolean dataShown = !DataWidgetVisibility.hidden(sp(a));
+    labels.add("Data usage widget: " + (dataShown ? "ON" : "OFF") + " (tap to change)");
+    acts.add(new Runnable() { public void run() {
+      DataWidgetVisibility.setShown(sp(a), !dataShown); LauncherSync.changed(a);
+    }});
+    labels.add("Data usage widget settings"); acts.add(new Runnable() { public void run() { data(a); }});
     labels.add("About / version"); acts.add(new Runnable() { public void run() { about(a); }});
     new OsdDialog.Builder(a).setTitle("General Settings").setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) { acts.get(w).run(); }
@@ -182,7 +187,7 @@ final class LauncherControls {
   }
 
   private static void data(final Context a) {
-    final boolean hidden = sp(a).getBoolean("dataHidden", false);
+    final boolean hidden = DataWidgetVisibility.hidden(sp(a));
     final boolean ip = DataWidgetIp.offered(a); final String id = DataUnits.DEFAULT_ID;
     final java.util.List<String> o = new java.util.ArrayList<String>(java.util.Arrays.asList(hidden ? "Restore data widget" : "Hide data widget", "Period", "Billing cycle day"));
     if (ip) o.add("Show IP");
