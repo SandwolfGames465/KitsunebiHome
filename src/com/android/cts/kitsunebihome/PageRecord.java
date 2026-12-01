@@ -17,6 +17,7 @@ final class PageRecord {
   final String id;
   final int generation;
   View view;
+  String preferenceSignature = "";
   volatile boolean active, destroyed;
   // owned page state
   HomeFavoritesGrid favGrid;

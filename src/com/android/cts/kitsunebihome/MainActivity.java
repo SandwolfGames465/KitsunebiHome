@@ -32,7 +32,7 @@ public class MainActivity extends Activity {
   TabPager pager; PageRecord incoming; HorizontalScrollView tabScroll;
   String cur = "home";
   GuidePager guidePager;
-  PageRecord page, building; int pageGen;
+  PageRecord page, building, retainedHome; int pageGen;
   FilesPage filesPage;
   List<String> tabs = new ArrayList<String>();
   AppCatalog appCatalog;
@@ -107,7 +107,7 @@ public class MainActivity extends Activity {
     refreshTabs(); select(cur); if (wallpaper != null) wallpaper.refresh(false); if (statusIp != null) statusIp.refresh();
   }
   private String lastPrefSig = "";
-  private boolean prefsDirty() {
+  private String preferenceSignature() {
     // All menu preferences matter, including data-widget period/IP, media paths
     // and new settings. A short allowlist silently dropped those updates.
     java.util.TreeMap<String,Object> snapshot = new java.util.TreeMap<String,Object>(sp.getAll());
@@ -125,7 +125,10 @@ public class MainActivity extends Activity {
     snapshot.remove("chanNumbers");
     snapshot.remove("chanNumVer");
     snapshot.remove("previewChannelId");
-    String n = snapshot.toString(); boolean d = !n.equals(lastPrefSig); lastPrefSig = n; return d;
+    return snapshot.toString();
+  }
+  private boolean prefsDirty() {
+    String n = preferenceSignature(); boolean d = !n.equals(lastPrefSig); lastPrefSig = n; return d;
   }
 
   /** Explicit external launches from overlay menus that need an Activity (pickers, wallpaper). Only run on user selection. */
@@ -212,7 +215,32 @@ public class MainActivity extends Activity {
     else v = stub(id);
     } finally { building = prev; }
     rec.view = v;
+    rec.preferenceSignature = preferenceSignature();
     return rec;
+  }
+  /** One detached Home may survive navigation, never configuration/settings/app changes. */
+  PageRecord obtainRecord(String id) {
+    if ("home".equals(id) && retainedHome != null) {
+      PageRecord r = retainedHome; retainedHome = null;
+      if (!r.destroyed && r.preferenceSignature.equals(preferenceSignature())) return r;
+      r.destroy(this);
+    }
+    return buildRecord(id);
+  }
+  void discardRetainedHome() {
+    PageRecord r = retainedHome; retainedHome = null;
+    if (r != null) r.destroy(this);
+  }
+  /** Caller has detached the view. Retention never leaves callbacks running offscreen. */
+  void releaseRecord(PageRecord r, boolean retainHome) {
+    if (r == null) return;
+    unbind(r); r.deactivate(this);
+    if (retainHome && "home".equals(r.id) && !r.destroyed
+        && r.preferenceSignature.equals(preferenceSignature())) {
+      if (r.dockAnimator != null) r.dockAnimator.end();
+      for (IconSurface surface : r.iconSurfaces) { surface.refresh++; surface.springs.clear(); }
+      discardRetainedHome(); retainedHome = r;
+    } else r.destroy(this);
   }
   /** Rebinds the activity aliases to the ACTIVE record (read-only mirrors for existing input code). */
   void bind(PageRecord r) {
@@ -246,6 +274,8 @@ public class MainActivity extends Activity {
     PageRecord r = owner();
     if (page != null && page != r && page.alive() && page.widgetIds.contains(id)) return true;
     if (incoming != null && incoming != r && incoming.alive() && incoming.widgetIds.contains(id)) return true;
+    // A newly requested host view takes precedence over a detached cached Home.
+    if (retainedHome != null && retainedHome.widgetIds.contains(id)) discardRetainedHome();
     if (r == null) return false;
     if (r.widgetIds.contains(id)) return true;
     r.widgetIds.add(id); return false;
@@ -260,6 +290,7 @@ public class MainActivity extends Activity {
     boolean restartStatusIp = statusIp != null && statusIp.started;
     if (statusIp != null) statusIp.stop();
     if (pager != null) pager.abort();
+    discardRetainedHome();
     land = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
     root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
     root.setBackgroundColor(0);
@@ -429,9 +460,9 @@ public class MainActivity extends Activity {
     if (page != null && !cur.equals(id)) PerformanceReport.get(this).pulse(PerformanceReport.PAGING, pager, 220);
     pager.abort();
     PageRecord old = page;
-    if (old != null) { old.destroy(this); unbind(old); }
+    if (old != null) { pager.removeView(old.view); releaseRecord(old, !old.id.equals(id)); }
     cur = id; refreshTabs();
-    PageRecord rec = buildRecord(id); page = rec; View v = rec.view;
+    PageRecord rec = obtainRecord(id); page = rec; View v = rec.view;
     pager.setPage(v);
     bind(rec); rec.activate(this); prefsDirty();
     } finally { if (fromTab) root.setDescendantFocusability(oldFocus); }
@@ -707,6 +738,7 @@ public class MainActivity extends Activity {
     if (!appsDirty) return;
     appsDirty = false; loadApps();
     if (pager != null) pager.abort();
+    discardRetainedHome();
     if (iconDrag != null) iconDrag.cancel();
     if ("home".equals(cur) && page != null) {
       rebindAppCells(page.view);
@@ -1368,7 +1400,7 @@ public class MainActivity extends Activity {
   @Override protected void onPause() { PerformanceReport.get(this).stopLauncher(); if(updaterSetup!=null)updaterSetup.pause(); if (iconDrag != null) iconDrag.cancel(); if(statusIp!=null)statusIp.stop(); if (foreground == this) foreground = null; super.onPause(); }
   @Override protected void onDestroy() { if (iconDrag != null) { iconDrag.cancel(); iconDrag.close(); } if (appCatalog != null) appCatalog.close(); CarrierReapply.detach(this); Accent.stop(this);
     if (statusIp != null) statusIp.stop();
-    if (pager != null) pager.abort(); if (page != null) page.destroy(this); unregisterRemoved(); super.onDestroy(); }
+    if (pager != null) pager.abort(); if (page != null) page.destroy(this); discardRetainedHome(); unregisterRemoved(); super.onDestroy(); }
   @Override protected void onResume() { super.onResume(); if(updaterSetup==null)updaterSetup=new UpdaterSetup(this); updaterSetup.resume(); CarrierReapply.attach(this, this); if (Accent.refresh(this)) accentChanged(); if(statusIp!=null)statusIp.start(); reloadFromPrefs(); SecureSettingsAccess.ensure(this); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); ChannelHealthJob.kick(this); ChannelHealthJob.watchNetwork(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); AeroDockBackground.refreshOn(this); ensureDirs(); updateHint(); if (page != null) {
       if (page.wantsTick && page.dataTick == null) startTick(page);
     } }

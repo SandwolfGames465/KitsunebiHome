@@ -10,7 +10,7 @@ import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
-/** Touch-only ViewPager-style paging between real page records. Holds at most the active page and one incoming neighbor. */
+/** Touch-only ViewPager-style paging between real page records. Attaches at most the active page and one incoming neighbor. */
 final class TabPager extends FrameLayout {
   final MainActivity a;
   private final int slop, fling;
@@ -99,7 +99,7 @@ final class TabPager extends FrameLayout {
     if (inc == null && x != 0) {
       String id = a.neighbor(want);
       if (id != null) {
-        dir = want; PageRecord r = a.buildRecord(id); inc = r; a.incoming = r; r.view.setTranslationX(dir * w); addView(r.view, new FrameLayout.LayoutParams(-1, -1));
+        dir = want; PageRecord r = a.obtainRecord(id); inc = r; a.incoming = r; r.view.setTranslationX(dir * w); addView(r.view, new FrameLayout.LayoutParams(-1, -1));
         hide(r.view, true);
       }
     }
@@ -110,7 +110,7 @@ final class TabPager extends FrameLayout {
 
   private void dropIncoming() {
     PageRecord r = inc; inc = null; a.incoming = null; dir = 0;
-    if (r != null) { removeView(r.view); r.destroy(a); a.unbind(r); }
+    if (r != null) { removeView(r.view); r.view.setTranslationX(0); a.releaseRecord(r, true); }
     View av = activeView(); if (av != null) av.setTranslationX(0);
   }
 
@@ -163,7 +163,7 @@ final class TabPager extends FrameLayout {
     target.view.setTranslationX(0); hide(target.view, false);
     a.promote(target);
     if (av != null) { removeView(av); av.setTranslationX(0); }
-    if (old != null) { old.destroy(a); a.unbind(old); }
+    if (old != null) a.releaseRecord(old, true);
     a.incoming = null;
     a.tabProgress(0, 0f);
     Runnable done = iconFlipDone; iconFlipDone = null; if (done != null) done.run();
@@ -191,6 +191,6 @@ final class TabPager extends FrameLayout {
   }
   /** Used by MainActivity.select to show a freshly built page. */
   void setPage(View v) {
-    abort(); removeAllViews(); v.setTranslationX(0); addView(v, new FrameLayout.LayoutParams(-1, -1));
+    abort(); removeAllViews(); hide(v, false); v.setTranslationX(0); addView(v, new FrameLayout.LayoutParams(-1, -1));
   }
 }
