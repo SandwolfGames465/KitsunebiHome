@@ -113,6 +113,18 @@ public class MainActivity extends Activity {
     java.util.TreeMap<String,Object> snapshot = new java.util.TreeMap<String,Object>(sp.getAll());
     // Mounted clocks update their text in place. Rebuilding here steals guide focus.
     snapshot.remove(ClockFormat.KEY);
+    // Runtime bookkeeping is not a menu/layout change. Health jobs and playlist
+    // loads write these after select() took its snapshot, so the first HOME
+    // resume used to destroy an otherwise unchanged page (the second did not).
+    snapshot.remove("permOnboarded");
+    snapshot.remove("health_probe_cursor");
+    snapshot.remove(ChannelHealthJob.SWEEP_ACTIVE);
+    snapshot.remove(ChannelHealthJob.SWEEP_CURSOR);
+    snapshot.remove(ChannelHealthJob.SWEEP_TOTAL);
+    snapshot.remove(ChannelHealthJob.SWEEP_DONE_AT);
+    snapshot.remove("chanNumbers");
+    snapshot.remove("chanNumVer");
+    snapshot.remove("previewChannelId");
     String n = snapshot.toString(); boolean d = !n.equals(lastPrefSig); lastPrefSig = n; return d;
   }
 
@@ -1345,7 +1357,7 @@ public class MainActivity extends Activity {
     if (openFolder != null) { openFolder = null; select(cur); return; }
     if (!cur.equals("home")) select("home");
   }
-  @Override protected void onNewIntent(Intent i) { if (iconDrag != null) iconDrag.cancel(); super.onNewIntent(i); final boolean hadFolder = openFolder != null; openFolder = null; if (i.hasExtra("launcherAction")) { final String la = i.getStringExtra("launcherAction"); i.removeExtra("launcherAction"); setIntent(i); h.post(new Runnable() { public void run() { runLauncherAction(la); }}); } if (i.hasExtra("addMedia")) { final String am = i.getStringExtra("addMedia"); i.removeExtra("addMedia"); setIntent(i); h.post(new Runnable() { public void run() { addMedia(am); }}); } if (i.hasExtra("pickWidgetFull")) { final boolean pf = i.getBooleanExtra("pickWidgetFull", true); i.removeExtra("pickWidgetFull"); setIntent(i); h.post(new Runnable() { public void run() { pickWidget(pf); }}); } final String osdSection = i.getStringExtra(GlobalOsd.EXTRA_SECTION); if (osdSection != null) { i.removeExtra(GlobalOsd.EXTRA_SECTION); setIntent(i); if (GlobalOsd.allowedSection(osdSection)) h.post(new Runnable() { public void run() { LauncherControls.open(MainActivity.this, shopButton != null ? shopButton : root, osdSection); }}); return; } if (i.getBooleanExtra("showInputs", false)) { i.removeExtra("showInputs"); h.post(new Runnable() { public void run() { HostInputs.show(MainActivity.this); }}); return; } if (i.getBooleanExtra("showOsd", false)) { i.removeExtra("showOsd"); h.post(new Runnable() { public void run() { LauncherControls.showOsd(MainActivity.this); }}); return; } String ot = i.getStringExtra("openTab"); if (ot != null) { if ("livetv".equals(ot)) reloadFromPrefs(); if (TabOrder.unavailable(ot, widgetsOk, recoOk, TabState.detectLiveTv(this))) ot = "home"; if (!tabs.contains(ot)) { tabs.add(ot); saveTabs(); } select(ot); } else if (!"home".equals(cur) || hadFolder || page == null) select("home"); }
+  @Override protected void onNewIntent(Intent i) { if (iconDrag != null) iconDrag.cancel(); super.onNewIntent(i); final boolean hadFolder = openFolder != null; openFolder = null; if (i.hasExtra("launcherAction")) { final String la = i.getStringExtra("launcherAction"); i.removeExtra("launcherAction"); setIntent(i); h.post(new Runnable() { public void run() { runLauncherAction(la); }}); } if (i.hasExtra("addMedia")) { final String am = i.getStringExtra("addMedia"); i.removeExtra("addMedia"); setIntent(i); h.post(new Runnable() { public void run() { addMedia(am); }}); } if (i.hasExtra("pickWidgetFull")) { final boolean pf = i.getBooleanExtra("pickWidgetFull", true); i.removeExtra("pickWidgetFull"); setIntent(i); h.post(new Runnable() { public void run() { pickWidget(pf); }}); } final String osdSection = i.getStringExtra(GlobalOsd.EXTRA_SECTION); if (osdSection != null) { i.removeExtra(GlobalOsd.EXTRA_SECTION); setIntent(i); if (GlobalOsd.allowedSection(osdSection)) h.post(new Runnable() { public void run() { LauncherControls.open(MainActivity.this, shopButton != null ? shopButton : root, osdSection); }}); return; } if (i.getBooleanExtra("showInputs", false)) { i.removeExtra("showInputs"); h.post(new Runnable() { public void run() { HostInputs.show(MainActivity.this); }}); return; } if (i.getBooleanExtra("showOsd", false)) { i.removeExtra("showOsd"); h.post(new Runnable() { public void run() { LauncherControls.showOsd(MainActivity.this); }}); return; } String ot = i.getStringExtra("openTab"); if (ot != null) { if ("livetv".equals(ot)) reloadFromPrefs(); if (TabOrder.unavailable(ot, widgetsOk, recoOk, TabState.detectLiveTv(this))) ot = "home"; if (!tabs.contains(ot)) { tabs.add(ot); saveTabs(); } if (!"home".equals(ot) || !"home".equals(cur) || hadFolder || page == null) select(ot); } else if (!"home".equals(cur) || hadFolder || page == null) select("home"); }
   @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); if (appCatalog != null) appCatalog.configurationChanged(); build(); }
   @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) { if (rq == 10) { askedPhone = false; return; }
     if (rq == 9) { ensureDirs(); select(cur); return; }

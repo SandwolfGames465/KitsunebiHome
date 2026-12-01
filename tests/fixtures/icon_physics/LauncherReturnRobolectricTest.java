@@ -48,4 +48,97 @@ public class LauncherReturnRobolectricTest {
     assertEquals("home",a.cur);assertNotSame(apps,a.page);assertTrue(apps.destroyed);
     PageRecord home=a.page;controller.newIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME));assertSame(home,a.page);
   }
+
+  private Intent homeIntent() { return new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME); }
+  private void pressHome() {
+    Runnable tick=a.dataTick;
+    final android.widget.TextView widget=a.dataTv;
+    final int[] updates={0};
+    android.text.TextWatcher watch=new android.text.TextWatcher() {
+      public void beforeTextChanged(CharSequence s,int start,int count,int after) { }
+      public void onTextChanged(CharSequence s,int start,int before,int count) { updates[0]++; }
+      public void afterTextChanged(android.text.Editable s) { }
+    };
+    widget.addTextChangedListener(watch);
+    controller.pause().newIntent(homeIntent()).resume();
+    widget.removeTextChangedListener(watch);
+    assertSame("Already-Home must keep the running data callback",tick,a.dataTick);
+    assertEquals("Home must not reset/update the widget text",0,updates[0]);
+  }
+
+  private void assertRetained(PageRecord old, Object widget, int generation) {
+    assertSame("Home page must survive an already-Home return", old,a.page);
+    assertSame("Data widget must not restart at starting...", widget,a.dataTv);
+    assertEquals("No new Home generation",generation,a.pageGen);
+    assertFalse(old.destroyed);
+  }
+
+  @Test public void lateChannelRegistryWriteDoesNotRebuildOnFirstHome() {
+    PageRecord old=a.page;Object widget=a.dataTv;int generation=a.pageGen;
+    assertEquals(0,a.sp.getInt("chanNumVer",0));
+    // Real asynchronous playlist-load bookkeeping, after the Home view snapshot.
+    LiveData.assignNumbers(a,java.util.Collections.<LiveData.Channel>emptyList());
+    assertEquals(ChannelNumbers.VERSION,a.sp.getInt("chanNumVer",0));
+    pressHome();assertRetained(old,widget,generation);
+    pressHome();assertRetained(old,widget,generation);
+  }
+
+  @Test public void healthProgressBetweenPressesDoesNotRebuildHome() {
+    PageRecord old=a.page;Object widget=a.dataTv;int generation=a.pageGen;
+    a.sp.edit().putInt("health_probe_cursor",3).putInt(ChannelHealthJob.SWEEP_ACTIVE,1)
+      .putInt(ChannelHealthJob.SWEEP_CURSOR,1).putInt(ChannelHealthJob.SWEEP_TOTAL,4).commit();
+    pressHome();assertRetained(old,widget,generation);
+    a.sp.edit().putInt(ChannelHealthJob.SWEEP_ACTIVE,0).putInt(ChannelHealthJob.SWEEP_CURSOR,0)
+      .putLong(ChannelHealthJob.SWEEP_DONE_AT,123L).commit();
+    pressHome();assertRetained(old,widget,generation);
+  }
+
+  @Test public void housekeepingAfterColdCreateSurvivesStopStartAndHome() {
+    controller.pause().stop().destroy();
+    android.content.SharedPreferences sp=RuntimeEnvironment.getApplication().getSharedPreferences("k",0);
+    sp.edit().clear().putBoolean("dataHidden",false).commit();
+    controller=Robolectric.buildActivity(MainActivity.class).create();a=controller.get();
+    assertTrue(a.sp.getBoolean("permOnboarded",false));
+    PageRecord old=a.page;Object widget=a.dataTv;int generation=a.pageGen;
+    controller.start().resume().visible();assertRetained(old,widget,generation);
+    controller.pause().stop().newIntent(homeIntent()).restart().start().resume();
+    assertRetained(old,widget,generation);
+    pressHome();assertRetained(old,widget,generation);
+  }
+
+  @Test public void explicitHomeTargetIsAlsoIdempotent() {
+    PageRecord old=a.page;Object widget=a.dataTv;int generation=a.pageGen;
+    controller.pause().newIntent(homeIntent().putExtra("openTab","home")).resume();
+    assertRetained(old,widget,generation);
+    pressHome();assertRetained(old,widget,generation);
+  }
+
+  @Test public void closingUnchangedControlPanelThenHomeKeepsWidgets() {
+    PageRecord old=a.page;Object widget=a.dataTv;int generation=a.pageGen;
+    LauncherControls.open((android.content.Context)a,"general");
+    android.app.Dialog dialog=org.robolectric.shadows.ShadowDialog.getLatestDialog();
+    assertNotNull(dialog);assertTrue(dialog.isShowing());dialog.dismiss();
+    a.sp.edit().putInt("health_probe_cursor",7).commit();
+    pressHome();assertRetained(old,widget,generation);
+    pressHome();assertRetained(old,widget,generation);
+  }
+
+  @Test public void realWidgetPreferencesStillRefreshOnce() {
+    PageRecord old=a.page;
+    DataUnits.put(a.sp,DataUnits.DEFAULT_ID,"unit",DataUnits.G);
+    a.sp.edit().putInt("health_probe_cursor",9).commit();
+    controller.pause().newIntent(homeIntent()).resume();
+    assertNotSame(old,a.page);assertTrue(old.destroyed);
+    assertEquals(DataUnits.G,DataUnits.unit(a.sp,DataUnits.DEFAULT_ID));
+    PageRecord updated=a.page;Object widget=a.dataTv;int generation=a.pageGen;
+    pressHome();assertRetained(updated,widget,generation);
+  }
+
+  @Test public void tvPublicationBookkeepingDoesNotResetHome() {
+    PageRecord old=a.page;Object widget=a.dataTv;int generation=a.pageGen;
+    a.sp.edit().putLong("previewChannelId",77L).commit();
+    pressHome();assertRetained(old,widget,generation);
+    pressHome();assertRetained(old,widget,generation);
+  }
+
 }
