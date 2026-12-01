@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <dimen name="tablet_icon">72dp</dimen>
+  <dimen name="tablet_row">140dp</dimen>
+  <dimen name="tablet_label">16sp</dimen>
+  <dimen name="tablet_search">48dp</dimen>
+  <dimen name="tablet_tab_text">16sp</dimen>
+  <dimen name="tablet_tab_horizontal">18dp</dimen>
+  <dimen name="tablet_tab_vertical">10dp</dimen>
+  <dimen name="tablet_low_icon">72dp</dimen>
+  <dimen name="tablet_low_row">140dp</dimen>
+  <dimen name="tablet_low_label">16sp</dimen>
+  <dimen name="tablet_low_search">48dp</dimen>
+  <dimen name="tablet_low_tab_text">16sp</dimen>
+  <integer name="tablet_columns">5</integer>
+</resources>

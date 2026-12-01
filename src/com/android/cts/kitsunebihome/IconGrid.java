@@ -46,6 +46,7 @@ final class IconGrid extends IconSurface {
           if(!IconLayout.folder(item.key))try{child=a.bindCell(old,a.catalog().info(item.key),0,IconLayout.HOME.equals(container));}catch(Exception gone){}
           if(child==null)child=create(item,model().indexOf(item));
           if(child!=old){box.removeAllViews();box.addView(child,new FrameLayout.LayoutParams(-1,-2));}
+          a.styleTabletCell(child, true);
           bind(child,item,model().indexOf(item));
           h.id=item.id;h.catalogGeneration=a.catalog().generation;
         }

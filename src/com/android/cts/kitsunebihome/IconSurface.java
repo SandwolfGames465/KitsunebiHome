@@ -54,6 +54,7 @@ abstract class IconSurface {
       try{ApplicationInfo ai=a.catalog().info(item.key);v=a.cell(ai,0,IconLayout.HOME.equals(container));}
       catch(Exception e){v=new View(a);}
     }
+    a.styleTabletCell(v, false);
     bind(v,item,index);return v;
   }
   void bind(final View v,final IconLayout.Item item,int index){

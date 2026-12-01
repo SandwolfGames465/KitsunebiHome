@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <dimen name="tablet_icon">72dp</dimen>
+  <dimen name="tablet_row">128dp</dimen>
+  <dimen name="tablet_label">15sp</dimen>
+  <dimen name="tablet_search">40dp</dimen>
+  <dimen name="tablet_tab_text">18sp</dimen>
+</resources>

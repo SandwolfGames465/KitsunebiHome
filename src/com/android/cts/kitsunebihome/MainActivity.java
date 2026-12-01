@@ -50,6 +50,8 @@ public class MainActivity extends Activity {
   Handler h = new Handler(Looper.getMainLooper());
   Runnable dataTick; long lastBytes, lastT; int interval = 3000;
   boolean land;
+  TabletLayout tablet;
+  TabletLayout tabletDimensions() { return TabletLayout.from(this); }
   // reopen media tabs after permission result
 
   public int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
@@ -292,6 +294,7 @@ public class MainActivity extends Activity {
     if (pager != null) pager.abort();
     discardRetainedHome();
     land = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+    tablet = tabletDimensions();
     root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
     root.setBackgroundColor(0);
     root.setFitsSystemWindows(true);
@@ -309,7 +312,7 @@ public class MainActivity extends Activity {
     LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, dp(land ? 56 : 44));
     sl.setMargins(dp(16), dp(10), dp(16), dp(6));
     LinearLayout sr = new LinearLayout(this); sr.setGravity(Gravity.CENTER_VERTICAL);
-    sl = new LinearLayout.LayoutParams(0, dp(48), 1); sl.gravity = Gravity.CENTER_VERTICAL; sl.setMargins(0, 0, dp(4), 0); sr.addView(searchSlot(search), sl);
+    sl = new LinearLayout.LayoutParams(0, tablet == null || land ? dp(48) : tablet.search, 1); sl.gravity = Gravity.CENTER_VERTICAL; sl.setMargins(0, 0, dp(4), 0); sr.addView(searchSlot(search), sl);
     shopButton = LauncherControls.shopButton(this); sr.addView(shopButton);
     sr.addView(LauncherControls.menuButton(this));
     LinearLayout.LayoutParams srl = new LinearLayout.LayoutParams(-1, -2); srl.setMargins(dp(12), dp(10), dp(8), dp(6)); root.addView(sr, srl);
@@ -399,6 +402,10 @@ public class MainActivity extends Activity {
       boolean on = id.equals(cur);
       t.setTextColor(on ? ORANGE : 0xffffffff); shadow(t); t.setTypeface(null, on ? Typeface.BOLD : Typeface.NORMAL);
       t.setPadding(dp(14), dp(10), dp(14), dp(8));
+      if (tablet != null && !land) {
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, tablet.tabText);
+        t.setPadding(tablet.tabHorizontal, tablet.tabVertical, tablet.tabHorizontal, tablet.tabVertical);
+      }
       t.setBackground(focusBg(0));
       t.setFocusable(true); t.setClickable(true); t.setTag(id);
       t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
@@ -497,6 +504,7 @@ public class MainActivity extends Activity {
 
   /** Home and Apps use the portrait-width class, not the current wide window width. */
   int homeAppsCols() {
+    if (tablet != null) return tablet.columns;
     int sw = getResources().getConfiguration().smallestScreenWidthDp;
     if (sw < 320) return cols();
     return land ? (sw < 384 ? 7 : 8) : (sw < 384 ? 4 : 5);
@@ -677,10 +685,30 @@ public class MainActivity extends Activity {
     TextView t = new TextView(this); t.setText(catalog().label(a)); t.setTextSize(land ? 14 : 12); t.setMaxLines(1); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
     t.setGravity(Gravity.CENTER); t.setTextColor(0xffffffff); shadow(t); c.addView(t, new LinearLayout.LayoutParams(-1, -2));
     }
+    styleTabletCell(c, false);
     if (w > 0) c.setLayoutParams(new LinearLayout.LayoutParams(w, -2));
     c.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { launch(a.packageName); }});
     c.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { if (home) favMenu(a); else itemMenu(a); return true; }});
     return c;
+  }
+
+  /** Grid rows grow with font scaling; dock/recents share icon sizing, not grid spacing. */
+  void styleTabletCell(View view, boolean grid) {
+    if (tablet == null || !(view instanceof LinearLayout)) return;
+    LinearLayout cell = (LinearLayout) view;
+    if (cell.getChildCount() != 2 || !(cell.getChildAt(1) instanceof TextView)) return;
+    View icon = cell.getChildAt(0);
+    android.view.ViewGroup.LayoutParams iconParams = icon.getLayoutParams();
+    if (iconParams.width != tablet.icon || iconParams.height != tablet.icon) {
+      iconParams.width = tablet.icon; iconParams.height = tablet.icon; icon.setLayoutParams(iconParams);
+    }
+    TextView label = (TextView) cell.getChildAt(1);
+    label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    if (label.getTextSize() != tablet.label) label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, tablet.label);
+    if (grid) {
+      cell.setMinimumHeight(tablet.row);
+      cell.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.CENTER_VERTICAL);
+    }
   }
 
   void launch(String pkg) {

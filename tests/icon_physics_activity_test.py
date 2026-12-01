@@ -18,6 +18,23 @@ with tempfile.TemporaryDirectory(prefix='icon-physics-') as tmp:
             target = dst/path.relative_to(source)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(path, target)
+    # Compile the real qualified tablet dimensions for resource and native drawing tests.
+    # This is a resource-only test archive, not a built/signed application APK.
+    aapt = Path(os.environ.get('AAPT2', str(repo/'tools/aapt2')))
+    if not aapt.is_file():
+        subprocess.check_call(['sh', str(repo/'tools/bootstrap-aapt2.sh')])
+    sdk = os.environ.get('ANDROID_JAR', str(repo/'sdk/android-36/android.jar'))
+    archive = work/'tablet-res.ap_'
+    subprocess.check_call([str(aapt), 'compile', '--dir', str(repo/'res'), '-o', str(work/'tablet-res.zip')])
+    subprocess.check_call([str(aapt), 'link', '-o', str(archive), '-I', sdk,
+        '--manifest', str(repo/'AndroidManifest.xml'), '--min-sdk-version', '21', '--target-sdk-version', '36',
+        '--java', str(dst), str(work/'tablet-res.zip')])
+    test_env = dict(os.environ)
+    previews = test_env.get('TABLET_PREVIEW_DIR', str(work/'tablet-previews'))
+    test_env['JAVA_TOOL_OPTIONS'] = test_env.get('JAVA_TOOL_OPTIONS', '') + ' -Dtablet.resourceArchive=' + str(archive) + ' -Dtablet.previewDir=' + previews
+    test_resources = work/'src/test/resources'
+    test_resources.mkdir(parents=True, exist_ok=True)
+    (test_resources/'robolectric.properties').write_text('application=com.android.cts.kitsunebihome.TabletTestApplication\n')
     package = dst/'com/android/cts/kitsunebihome'
     for path in physics.glob('*.java'):
         shutil.copy(path, package/path.name)
@@ -44,7 +61,7 @@ with tempfile.TemporaryDirectory(prefix='icon-physics-') as tmp:
                 jars.append(extracted)
     write_pom()
     try:
-        subprocess.check_call([mvn, '-q', 'test'], cwd=work)
+        subprocess.check_call([mvn, '-q', 'test'], cwd=work, env=test_env)
     finally:
         for report in sorted((work/'target/surefire-reports').glob('*.txt')):
             print(report.read_text())

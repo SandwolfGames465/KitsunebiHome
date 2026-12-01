@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Fire OS 7 Home reference has eight columns; Library shelves are not app grids. -->
+  <integer name="tablet_columns">8</integer>
+</resources>
