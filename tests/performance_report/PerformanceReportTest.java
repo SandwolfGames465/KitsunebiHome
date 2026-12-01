@@ -40,6 +40,23 @@ public class PerformanceReportTest {
     drain();
     ((ExecutorService)field(p,"worker")).shutdownNow();
   }
+  @Test public void reportedDisplayRateSetsBudgetAndRefreshChangesResetAnchors() throws Exception {
+    Activity a=Robolectric.buildActivity(Activity.class).setup().visible().get();
+    View v=new View(a);a.setContentView(v);v.layout(0,0,100,100);
+    Shadows.shadowOf(v.getDisplay()).setRefreshRate(120);
+    p.start();p.pulse(PerformanceReport.OSD,v,220);
+    PerformanceIntervals x=((PerformanceIntervals[])field(p,"stats"))[PerformanceReport.OSD];
+    long period=Math.round(1000000000.0/120);x.sample(1000000000L);x.sample(1000000000L+period);
+    assertTrue(x.report("rate"),x.report("rate").contains("refresh)=0"));
+    x.sample(1000000000L+3*period);assertTrue(x.report("rate").contains("refresh)=1"));
+    Shadows.shadowOf(v.getDisplay()).setRefreshRate(60);
+    ((android.hardware.display.DisplayManager.DisplayListener)field(p,"displayEvents")).onDisplayChanged(v.getDisplay().getDisplayId());
+    x.sample(2000000000L);assertTrue(x.report("rate").contains("N=2"));
+    x.sample(2016639000L);assertTrue(x.report("rate").contains("N=3"));
+    assertTrue(x.report("rate").contains("refresh)=1"));
+    assertTrue(x.report("rate").contains("nominal refresh period=8.333..16.667"));
+    p.stopLauncher();a.finish();
+  }
   @Test public void playerRecorderIsInertBeforeConstructingAnyAndroidWork() throws Exception {
     Constructor<PerformanceReport> ctor=PerformanceReport.class.getDeclaredConstructor(Context.class,boolean.class);
     ctor.setAccessible(true);PerformanceReport player=ctor.newInstance(app,false);

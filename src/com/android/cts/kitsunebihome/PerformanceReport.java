@@ -7,6 +7,8 @@ import android.os.*;
 import android.util.AtomicFile;
 import android.view.Choreographer;
 import android.view.View;
+import android.view.Display;
+import android.hardware.display.DisplayManager;
 import android.widget.Toast;
 import androidx.recyclerview.widget.RecyclerView;
 import java.io.*;
@@ -45,6 +47,16 @@ final class PerformanceReport implements Choreographer.FrameCallback {
   private boolean posted, busy;
   private volatile boolean finalizing;
   private final android.os.PowerManager power;
+  private final DisplayManager displays;
+  private final DisplayManager.DisplayListener displayEvents = new DisplayManager.DisplayListener() {
+    public void onDisplayAdded(int id) {}
+    public void onDisplayRemoved(int id) { if (surface != null) stop(null); }
+    public void onDisplayChanged(int id) { if (surface != null && scenario >= 0) displayRate(); }
+  };
+  private void displayRate() {
+    Display display = surface.getDisplay();
+    samples()[scenario].refreshRate(display == null ? 0 : display.getRefreshRate());
+  }
   private long started;
   private final PerformanceProcess process;
   private boolean observing, screenInteractive;
@@ -69,24 +81,28 @@ final class PerformanceReport implements Choreographer.FrameCallback {
     IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_ON); f.addAction(Intent.ACTION_SCREEN_OFF);
     if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(screenEvents, f, Context.RECEIVER_NOT_EXPORTED);
     else app.registerReceiver(screenEvents, f);
+    if (displays != null) displays.registerDisplayListener(displayEvents, ui);
     observing = true;
   }
   private void unobserve() {
     if (!observing) return;
-    app.unregisterReceiver(screenEvents); observing = false;
+    app.unregisterReceiver(screenEvents);
+    if (displays != null) displays.unregisterDisplayListener(displayEvents);
+    observing = false;
   }
   private final Runnable expiry = () -> finish(false, null);
   private PerformanceReport(Context c, boolean launcher) {
     app = c;
     if (!launcher) {
       ui = null; worker = null; state = null; file = null; endpoint = "";
-      power = null; process = null;
+      power = null; displays = null; process = null;
       return;
     }
     ui = new Handler(Looper.getMainLooper());
     worker = Executors.newSingleThreadExecutor();
     process = new PerformanceProcess();
     power = (android.os.PowerManager)c.getSystemService(Context.POWER_SERVICE);
+    displays = (DisplayManager)c.getSystemService(Context.DISPLAY_SERVICE);
     state = c.getSharedPreferences("performance_report", 0);
     file = new AtomicFile(new File(c.getFilesDir(), "performance-report.txt"));
     int r = c.getResources().getIdentifier("performance_report_test_endpoint", "string", c.getPackageName());
@@ -174,7 +190,7 @@ final class PerformanceReport implements Choreographer.FrameCallback {
     if (kind != OSD && (GlobalOsd.visible() || !OsdDialog.OPEN.isEmpty())) return;
     if (surface != owner || scenario != kind || SystemClock.uptimeMillis() > activeUntil) {
       stop(null); samples()[kind].resetAnchor();
-      surface = owner; scenario = kind;
+      surface = owner; scenario = kind; displayRate();
     }
     activeUntil = SystemClock.uptimeMillis() + window;
     post();
@@ -279,7 +295,7 @@ final class PerformanceReport implements Choreographer.FrameCallback {
             .append("\nMaximum collection window 72 hours. Collection deadline (UTC epoch ms)=").append(sessionEnds)
             .append("\nSession start (UTC epoch ms)=").append(sessionStarted)
             .append("\nStatistics cover this recorder process lifetime only. CPU/app counters include background time. Frame intervals require a visible interactive surface and bounded interaction windows (scroll 140 ms, overlay input 220 ms); idle gaps reset anchors.\n")
-            .append("N counts intervals between main-thread Choreographer frame timestamps during active interactions, not displayed frames, GPU time, or presentation FPS. Percentiles are rounded up to 0.25 ms bins (over 2000 ms grouped).\n")
+            .append("N counts intervals between main-thread Choreographer frame timestamps during active interactions, not displayed frames, GPU time, or presentation FPS. Long intervals exceed 1.5x the reported display refresh interval (60 Hz fallback if unavailable); refresh changes reset anchors. Percentiles are rounded up to 0.25 ms bins (over 2000 ms grouped).\n")
             .append("Model=").append(field(Build.MODEL)).append("\nBuild=").append(field(Build.ID))
             .append("\nFingerprint=").append(field(Build.FINGERPRINT)).append("\nSDK=").append(Build.VERSION.SDK_INT).append('\n');
         android.os.IBinder player=diagnosticOwner;
