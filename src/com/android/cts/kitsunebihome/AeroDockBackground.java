@@ -18,13 +18,15 @@ final class AeroDockBackground extends Drawable {
   private final Runnable sysChanged = new Runnable() { public void run() {
     if (a.isFinishing() || a.isDestroyed() || !enabled(a.sp)) return;
     if (a.dockRow1 == null || a.dockRow1.getParent() != host || host.getBackground() != AeroDockBackground.this) return; // stale: toggled off, Hide Dock, or dock rebuilt
-    ensure(); invalidateSelf();
+    ensure(); redraw();
   }};
   /** Strong ref held here (the cache holds it weakly), so the cache never retains the Activity and the callback lives as long as this drawable. */
-  private final AeroWallpaperCache.Listener ready = new AeroWallpaperCache.Listener() { public void ready() { invalidateSelf(); }};
+  private final AeroWallpaperCache.Listener ready = new AeroWallpaperCache.Listener() { public void ready() { redraw(); }};
   /** Last source rect blitted (cached-bitmap pixels), for tests. Null while the flat fallback was drawn. */
-  int[] lastSource; int blits;
-  AeroDockBackground(MainActivity activity, View hostView) { a = activity; host = hostView; line.setColor(EDGE_LIGHT); }
+  int[] lastSource, lastInsetSource; int blits;
+  final AeroDockInsets insets;
+  AeroDockBackground(MainActivity activity, View hostView) { a = activity; host = hostView; line.setColor(EDGE_LIGHT); insets = new AeroDockInsets(a, host, this); }
+  private void redraw() { invalidateSelf(); insets.invalidateSelf(); }
   String key() { return key; }
   /** Called from MainActivity.onResume. No dock or Aero off => no-op. */
   static void refreshOn(MainActivity a) {
@@ -50,16 +52,20 @@ final class AeroDockBackground extends Drawable {
   }
   @Override public void draw(Canvas c) {
     Rect b = getBounds(); if (b.isEmpty()) return;
+    host.getLocationOnScreen(loc);
+    drawGlass(c, b, loc[0], loc[1], true);
+  }
+  /** Same cached wallpaper and tint for the dock and its inset-only continuation. */
+  void drawGlass(Canvas c, Rect b, int screenLeft, int screenTop, boolean highlight) {
     String k = key; Bitmap bm = k == null ? null : AeroWallpaperCache.get().snapshot(k); // never recycled, safe even if a newer build publishes mid-draw
-    if (bm == null) { fill.setColor(FALLBACK); c.drawRect(b, fill); lastSource = null; }
+    if (bm == null) { fill.setColor(FALLBACK); c.drawRect(b, fill); if (highlight) lastSource = null; else lastInsetSource = null; }
     else {
-      host.getLocationOnScreen(loc);
       android.util.DisplayMetrics m = a.getResources().getDisplayMetrics();
-      int[] q = AeroMath.source(loc[0], loc[1], loc[0] + b.width(), loc[1] + b.height(), m.widthPixels, m.heightPixels);
-      lastSource = q; c.drawBitmap(bm, new Rect(q[0], q[1], q[2], q[3]), b, paint); blits++;
+      int[] q = AeroMath.source(screenLeft, screenTop, screenLeft + b.width(), screenTop + b.height(), m.widthPixels, m.heightPixels);
+      if (highlight) lastSource = q; else lastInsetSource = q; c.drawBitmap(bm, new Rect(q[0], q[1], q[2], q[3]), b, paint); if (highlight) blits++;
     }
     fill.setColor(TINT); c.drawRect(b, fill);
-    c.drawRect(b.left, b.top, b.right, b.top + Math.max(1, a.dp(1)), line);
+    if (highlight) c.drawRect(b.left, b.top, b.right, b.top + Math.max(1, a.dp(1)), line);
   }
   @Override public void setAlpha(int x) {} @Override public void setColorFilter(ColorFilter f) {}
   @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
