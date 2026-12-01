@@ -21,14 +21,15 @@ final class DataWidgetIp {
   DataWidgetIp(MainActivity a,PageRecord owner,TextView line) { this.a=a;this.owner=owner;this.line=line;this.lookup=a.widgetIpLookup; }
   static boolean offered(Context c){return !StatusIp.offered(c);}
   int mode(){int value=a.sp.getInt(KEY,0);return offered(a) && value>=0 && value<CHOICES.length ? value : 0;}
-  void start(){if(!a.windowStarted || !owner.active || owner.destroyed)return;started=true;refresh();}
+  void start(){if(!a.windowStarted || !owner.active || owner.destroyed || !VisibleWork.interactive(a))return;started=true;refresh();}
   void cancelFlight(){generation++;a.h.removeCallbacks(retry);if(flight!=null)flight.cancel();flight=null;}
   void stop(){started=false;cancelFlight();unregister();show("");}
   void unregister(){if(manager!=null && callback!=null)try{manager.unregisterNetworkCallback(callback);}catch(RuntimeException ignored){}callback=null;}
   void refresh(){
+    PerformanceReport.note(PerformanceProcess.WIDGET_IP);
     a.h.removeCallbacks(retry);
     final int mode=mode();
-    if(!started || !a.windowStarted || !owner.active || owner.destroyed || mode==0){cancelFlight();unregister();show("");return;}
+    if(!started || !a.windowStarted || !owner.active || owner.destroyed || !VisibleWork.interactive(a) || mode==0){cancelFlight();unregister();show("");return;}
     if(manager==null)manager=(ConnectivityManager)a.getSystemService(Context.CONNECTIVITY_SERVICE);
     if(manager==null){show(mode==2 ? "\u2014" : "");return;}
     if(callback==null){

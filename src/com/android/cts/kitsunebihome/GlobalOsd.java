@@ -48,7 +48,9 @@ final class GlobalOsd {
     if (locked(c)) return false;
     GlobalOsd o = new GlobalOsd(c);
     if (!o.show()) return false;
-    current = o; return true;
+    current = o;
+    PerformanceReport.get(o.ctx).pulse(PerformanceReport.OSD, o.panel, 230);
+    return true;
   }
   static boolean locked(Context c) {
     try { android.app.KeyguardManager k = (android.app.KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE); return k != null && k.isKeyguardLocked(); }
@@ -134,7 +136,12 @@ final class GlobalOsd {
   static final class Panel extends LinearLayout {
     boolean attached, backDown;
     Panel(Context c) { super(c); }
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+      PerformanceReport.get(getContext()).overlayInput(this, e.getActionMasked());
+      return super.dispatchTouchEvent(e);
+    }
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
+      PerformanceReport.get(getContext()).pulse(PerformanceReport.OSD, this, 220);
       int k = e.getKeyCode();
       if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B || k == KeyEvent.KEYCODE_ESCAPE) {
         if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) backDown = true;
@@ -146,6 +153,6 @@ final class GlobalOsd {
       }
       return super.dispatchKeyEvent(e);
     }
-    @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); attached = false; if (current != null && current.panel == this) { current.closed = true; current = null; } }
+    @Override protected void onDetachedFromWindow() { PerformanceReport.get(getContext()).stop(this); super.onDetachedFromWindow(); attached = false; if (current != null && current.panel == this) { current.closed = true; current = null; } }
   }
 }

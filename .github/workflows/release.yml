@@ -2,7 +2,7 @@ name: Build and release
 
 on:
   push:
-    branches: [main]
+    branches: [main, perf-report-temp]
   workflow_dispatch:
     inputs:
       tag:
@@ -22,11 +22,15 @@ jobs:
     env:
       NDK_VERSION: 25.2.9519653
       BUILD_TOOLS_VERSION: 36.0.0
+      PERFORMANCE_REPORT_TEST: ${{ github.ref == 'refs/heads/perf-report-temp' && '1' || '0' }}
     steps:
       - name: Validate tag input
         env:
           TAG: ${{ inputs.tag }}
         run: |
+          if [ "$GITHUB_REF" = refs/heads/perf-report-temp ] && [ -n "$TAG" ]; then
+            echo "Temporary report branch cannot create releases or tags" >&2; exit 1
+          fi
           if [ -n "$TAG" ] && ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.]+)?$'; then
             echo "tag must look like v1.2.3" >&2; exit 1
           fi
@@ -50,7 +54,7 @@ jobs:
           echo "$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION" >> "$GITHUB_PATH"
 
       - name: Fetch pinned build tools
-        run: sh tools/bootstrap-r8.sh && sh tools/bootstrap-dexlib.sh
+        run: sh tools/bootstrap-r8.sh && sh tools/bootstrap-dexlib.sh && python3 tools/bootstrap-androidx-base.py
 
       - name: Write signing keystore
         env:
@@ -67,7 +71,10 @@ jobs:
           KEY_PASS: ${{ secrets.KEY_PASSWORD }}
           PUBLISH_APK: "0"
         run: |
+          sh tests/performance_report/run.sh
           sh build.sh
+          python3 tests/performance_report/artifact_privacy.py out/KitsunebiHome.apk "$PERFORMANCE_REPORT_TEST"
+          python3 tests/performance_report/robolectric.py
           apksigner verify --print-certs out/KitsunebiHome.apk | grep 'SHA-256'
 
       - name: Remove keystore
@@ -81,7 +88,7 @@ jobs:
           if-no-files-found: error
 
       - name: Create release
-        if: github.event_name == 'workflow_dispatch' && inputs.tag != ''
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && env.PERFORMANCE_REPORT_TEST != '1' && inputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}

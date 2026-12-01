@@ -85,11 +85,13 @@ final class TabPager extends FrameLayout {
   private void recycle() { if (vt != null) { vt.recycle(); vt = null; } }
   private void begin() {
     dragging = true;
+    PerformanceReport.get(a).pulse(PerformanceReport.PAGING, this, 220);
     if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
   }
   private View activeView() { return a.page == null ? null : a.page.view; }
 
   private void update(float x) {
+    PerformanceReport.get(a).pulse(PerformanceReport.PAGING, this, 220);
     int w = getWidth(); View av = activeView(); if (av == null || w <= 0) return;
     x = Math.max(-w, Math.min(w, x)); dx = x;
     int want = x < 0 ? 1 : -1;
@@ -121,6 +123,7 @@ final class TabPager extends FrameLayout {
   }
 
   private void settle(final boolean commit) {
+    PerformanceReport.get(a).pulse(PerformanceReport.PAGING, this, 190);
     dragging = false;
     final int w = getWidth(); final View av = activeView();
     if (inc == null && av != null && w > 0 && av.getTranslationX() != 0) {

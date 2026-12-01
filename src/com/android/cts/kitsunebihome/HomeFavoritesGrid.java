@@ -42,6 +42,7 @@ final class HomeFavoritesGrid {
   PageRecord owner;
   private HomeFavoritesGrid(MainActivity a, int cols, View header) {
     act = a; this.cols = cols; this.header = header; rv = new RecyclerView(a);
+    PerformanceReport.get(a).watchScroll(rv, PerformanceReport.HOME);
     final HomeFavoritesGrid self = this;
     lm = new GridLayoutManager(a, cols) {
       @Override public View onInterceptFocusSearch(View focused, int dir) {

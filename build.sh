@@ -17,6 +17,15 @@ sh tools/bootstrap-re2j.sh
 python3 tools/verify-audio-normalization.py
 rm -rf out; mkdir -p out/cls out/dex out/gen
 $AAPT2 compile --dir res -o out/res.zip
+PERF_RES=
+if [ "${PERFORMANCE_REPORT_TEST:-0}" = 1 ]; then
+  mkdir -p out/performance-test-res/values
+  cat > out/performance-test-res/values/performance_report_test.xml <<'EOF'
+<resources><string name="performance_report_test_endpoint" translatable="false">https://punctually-lastly-preeminent-armadillo.kitten.space/</string></resources>
+EOF
+  $AAPT2 compile --dir out/performance-test-res -o out/performance-test-res.zip
+  PERF_RES=out/performance-test-res.zip
+fi
 # libVLC includes helper views whose bytecode references org.videolan.R.
 unzip -q libs/vlc.aar 'res/*' -d out/vlc
 $AAPT2 compile --dir out/vlc/res -o out/vlc-res.zip
@@ -30,7 +39,7 @@ for d in $AX/x/*; do
   AXPKGS="$AXPKGS:$(sed -n 's/.*package="\([^"]*\)".*/\1/p' $d/AndroidManifest.xml | head -1)"
 done
 AXPKGS=${AXPKGS#:}:org.videolan
-$AAPT2 link -o out/base.apk -I "$SDK" --manifest AndroidManifest.xml --min-sdk-version 21 --target-sdk-version 36 --extra-packages $AXPKGS -A assets out/res.zip out/vlc-res.zip $AXRES --java out/gen
+$AAPT2 link -o out/base.apk -I "$SDK" --manifest AndroidManifest.xml --min-sdk-version 21 --target-sdk-version 36 --extra-packages $AXPKGS -A assets out/res.zip out/vlc-res.zip $AXRES $PERF_RES --java out/gen
 python3 tools/fix-androidx-r.py out/gen
 NDK=${ANDROID_NDK_HOME:-/home/kit/android-ndk-r25c}
 LLVM=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin

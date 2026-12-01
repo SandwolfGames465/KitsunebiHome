@@ -2,6 +2,9 @@ package com.android.cts.kitsunebihome;
 
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.Context;
+import android.content.BroadcastReceiver;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.hardware.input.InputManager;
@@ -47,23 +50,43 @@ final class CursorJoystick {
     for (int i=0;i<Math.min(ids.length,64);i++) if(microsoft(InputDevice.getDevice(ids[i]))) return true;
     return false;
   }
+  final SharedPreferences.OnSharedPreferenceChangeListener settings = (sp, key) -> rearm();
+  final BroadcastReceiver screenEvents = new BroadcastReceiver() {
+    @Override public void onReceive(Context c, Intent i) { rearm(); }
+  };
+  void rearm() {
+    s.h.removeCallbacks(watch);
+    if (!running) return;
+    refresh();
+    // Keep the existing input watchdog only when it can serve an enabled, awake controller.
+    if (enabled() && awake && hasController()) s.h.postDelayed(watch,250);
+  }
   void attach() {
+    if (running) return;
     running=true;
+    prefs.registerOnSharedPreferenceChangeListener(settings);
+    IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_ON);
+    f.addAction(Intent.ACTION_SCREEN_OFF); f.addAction(Intent.ACTION_USER_PRESENT);
+    if (Build.VERSION.SDK_INT >= 33) s.registerReceiver(screenEvents,f,Context.RECEIVER_NOT_EXPORTED);
+    else s.registerReceiver(screenEvents,f);
     try { input=(InputManager)s.getSystemService(Context.INPUT_SERVICE); input.registerInputDeviceListener(listener,s.h); }
     catch (RuntimeException ignored) {}
-    s.h.post(watch);
+    rearm();
   }
   final InputManager.InputDeviceListener listener=new InputManager.InputDeviceListener() {
-    public void onInputDeviceAdded(int id) { refresh(); }
-    public void onInputDeviceChanged(int id) { clear(); refresh(); }
-    public void onInputDeviceRemoved(int id) { clear(); refresh(); }
+    public void onInputDeviceAdded(int id) { rearm(); }
+    public void onInputDeviceChanged(int id) { clear(); rearm(); }
+    public void onInputDeviceRemoved(int id) { clear(); rearm(); }
   };
   final Runnable watch=new Runnable() { public void run() {
     if (!running) return;
-    refresh();
-    s.h.postDelayed(this,250);
+    PerformanceReport.note(PerformanceProcess.JOYSTICK_WATCH);
+    rearm();
   }};
   void detach() {
+    if (!running) return;
+    prefs.unregisterOnSharedPreferenceChangeListener(settings);
+    try { s.unregisterReceiver(screenEvents); } catch (RuntimeException ignored) {}
     running=false; s.h.removeCallbacks(watch); clear(); capture(false);
     try { if(input!=null)input.unregisterInputDeviceListener(listener); } catch (RuntimeException ignored) {}
   }

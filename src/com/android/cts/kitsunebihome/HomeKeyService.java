@@ -32,7 +32,7 @@ public class HomeKeyService extends AccessibilityService {
   static volatile boolean connected;
   static volatile HomeKeyService instance;
   @Override protected void onServiceConnected() { super.onServiceConnected(); connected = true; instance = this; CarrierReapply.attach(this, this); owned.clear(); joystick = new CursorJoystick(this); joystick.attach(); OsdWindow.register(this); AdbLoopback.automatic(this); }
-  @Override public void onAccessibilityEvent(AccessibilityEvent e) { if (joystick != null) joystick.event(e); }
+  @Override public void onAccessibilityEvent(AccessibilityEvent e) { PerformanceReport.note(PerformanceProcess.ACCESSIBILITY); if (joystick != null) joystick.event(e); }
   @Override public void onMotionEvent(MotionEvent e) { if (Build.VERSION.SDK_INT >= 34 && joystick != null) joystick.motion(e, false); }
   static boolean localJoystick(MotionEvent e) {
     HomeKeyService s = instance;

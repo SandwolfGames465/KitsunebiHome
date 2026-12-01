@@ -55,6 +55,8 @@ final class StatusIp {
     update();
   }
   void update() {
+    PerformanceReport.note(PerformanceProcess.STATUS_IP);
+    if (!VisibleWork.interactive(a)) { a.h.removeCallbacks(tick); unregister(); return; }
     String ip="";
     if (started && enabled() && manager!=null) {
       ArrayList<StatusIpPolicy.Address> addresses=new ArrayList<StatusIpPolicy.Address>();
