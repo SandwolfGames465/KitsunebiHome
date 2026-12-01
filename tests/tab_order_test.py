@@ -7,14 +7,27 @@ t=tempfile.mkdtemp()
 (Path(t)/"T.java").write_text('''package com.android.cts.kitsunebihome;import java.util.*;
 public class T{static int n;static void eq(Object a,Object b){n++;if(!a.equals(b))throw new AssertionError(a+" != "+b);}
 public static void main(String[] x){
-eq(TabOrder.resolve(null,false,false,true).toString(),"[home, apps, livetv, games, books, music, video, audiobooks, widgets]");
-eq(TabOrder.resolve(null,false,false,false).toString(),"[home, apps, livetv, games, books, music, video, audiobooks]");
-eq(TabOrder.resolve(null,false,true,true).toString(),"[home, apps, livetv, games, books, music, video, audiobooks, recommendations, widgets]");
-eq(TabOrder.resolve(TabOrder.LEGACY,false,false,true).toString(),"[home, apps, livetv, games, books, music, video, audiobooks, widgets]");
-eq(TabOrder.resolve(TabOrder.LEGACY_NO_WIDGETS,false,false,false).toString(),"[home, apps, livetv, games, books, music, video, audiobooks]");
+eq(TabOrder.resolve(null,false,false,true).toString(),"[home, apps, games, livetv, files, books, music, video, audiobooks, widgets]");
+eq(TabOrder.resolve(null,false,false,false).toString(),"[home, apps, games, livetv, files, books, music, video, audiobooks]");
+eq(TabOrder.resolve(null,false,true,true).toString(),"[home, apps, games, livetv, files, books, music, video, audiobooks, recommendations, widgets]");
+eq(TabOrder.resolve(TabOrder.LEGACY,false,false,true).toString(),"[home, apps, games, livetv, files, books, music, video, audiobooks, widgets]");
+eq(TabOrder.resolve(TabOrder.LEGACY_NO_WIDGETS,false,false,false).toString(),"[home, apps, games, livetv, files, books, music, video, audiobooks]");
 eq(TabOrder.resolve(TabOrder.LEGACY,true,false,true).toString(),"[home, books, video, games, apps, music, audiobooks, livetv, widgets]");
 eq(TabOrder.resolve("home,music,w:3,widgets",false,false,true).toString(),"[home, music, w:3, widgets]");
 eq(TabOrder.resolve("home,music,w:3,widgets",false,false,false).toString(),"[home, music]");
+// Every previously emitted default migrates, including persisted defaults lacking the marker.
+for(String tail:new String[]{"",",widgets",",recommendations",",recommendations,widgets"}){
+ String old=TabOrder.PREVIOUS_DEFAULT+tail;
+ eq(TabOrder.resolve(old,false,false,true,true).toString(),Arrays.asList((TabOrder.DEFAULT+tail).split(",")).toString());
+ eq(TabOrder.resolve(old,true,false,true,true).toString(),Arrays.asList(old.split(",")).toString());
+}
+// Neither an absent marker nor an old-looking subset permits overwriting a custom layout.
+for(String custom:new String[]{"home,apps,games,livetv,books,music,video,audiobooks","home,apps,livetv,games",TabOrder.PREVIOUS_DEFAULT+",photos", "home,notifications,documents,photos,apps", "home,files,apps"})
+ for(boolean marker:new boolean[]{false,true})
+  eq(TabOrder.resolve(custom,marker,false,true,true).toString(),Arrays.asList(custom.split(",")).toString());
+eq(TabOrder.resolve(null,false,false,true,true,false).subList(0,4).toString(),"[home, apps, games, files]");
+eq(TabOrder.resolve(null,false,false,true,true,true).subList(0,5).toString(),"[home, apps, games, livetv, files]");
+eq(TabOrder.resolve(TabOrder.DEFAULT+",widgets",false,false,true).toString(),"[home, apps, games, livetv, files, books, music, video, audiobooks, widgets]");
 for(int m=0;m<4;m++){boolean w=(m&1)!=0,r=(m&2)!=0;String sv="home,recommendations,music,w:7,apps,widgets";List<String> o=TabOrder.resolve(sv,true,true,w,r);
 eq(o.contains("recommendations"),r);eq(o.contains("widgets"),w);eq(o.contains("w:7"),w);eq(o.contains("music")&&o.contains("apps"),true);
 List<String> av=TabOrder.available(new ArrayList<String>(Arrays.asList("home")),w,r);eq(av.contains("recommendations"),r);eq(av.contains("widgets"),w);

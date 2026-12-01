@@ -210,7 +210,30 @@ public class LiveTabGateRobolectricTest {
     slot(0,false);reload();assertTrue(live.destroyed);assertNull(a.pager.incoming());assertNull(a.incoming);assertFalse(a.pager.busy());assertEquals("music",a.cur);visible(false);
   }
   @Test public void freshDefaultKeepsFullLivePositionWhileFiltered() {
-    sp.edit().remove("tabs").putBoolean("tabsCustomized",false).commit();boot();visible(false);assertNull(saved());a.saveTabs();assertTrue(saved().contains("apps,livetv,games"));slot(0,true);reload();visible(true);assertEquals(a.tabs.indexOf("apps")+1,a.tabs.indexOf("livetv"));
+    sp.edit().remove("tabs").putBoolean("tabsCustomized",false).commit();boot();visible(false);assertNull(saved());a.saveTabs();assertTrue(saved().contains("apps,games,livetv,files"));slot(0,true);reload();visible(true);assertEquals(a.tabs.indexOf("games")+1,a.tabs.indexOf("livetv"));
+  }
+  @Test public void persistedNeverCustomizedDefaultMigratesInActivityAndOverlayWithoutSaving() {
+    String old=TabOrder.PREVIOUS_DEFAULT+",widgets";
+    sp.edit().putString("tabs",old).remove("tabsCustomized").commit();boot();
+    assertEquals(Arrays.asList("home","apps","games","files"),a.tabs.subList(0,4));
+    assertEquals(Arrays.asList("home","apps","games","livetv","files"),a.fullTabs.subList(0,5));
+    assertEquals(a.tabs,TabState.load(app).tabs);assertEquals(old,saved());
+    assertFalse(sp.contains("searchWidget"));
+    slot(0,true);reload();visible(true);
+    assertEquals(Arrays.asList("home","apps","games","livetv","files"),a.tabs.subList(0,5));
+    assertEquals(old,saved());assertFalse(sp.getBoolean("tabsCustomized",false));
+  }
+  @Test public void explicitCustomizationEvenAtPreviousDefaultKeepsOrderAndFilesDisabled() {
+    sp.edit().putString("tabs",TabOrder.PREVIOUS_DEFAULT).putBoolean("tabsCustomized",true).commit();
+    slot(0,true);boot();assertEquals(Arrays.asList(TabOrder.PREVIOUS_DEFAULT.split(",")),a.tabs);
+    assertEquals(a.tabs,TabState.load(app).tabs);assertFalse(a.tabs.contains("files"));
+    assertEquals(TabOrder.PREVIOUS_DEFAULT,saved());
+  }
+  @Test public void unmarkedNonDefaultOrderIsNeverMistakenForPersistedDefault() {
+    String custom="home,notifications,documents,photos,apps";
+    sp.edit().putString("tabs",custom).remove("tabsCustomized").commit();boot();
+    assertEquals(Arrays.asList(custom.split(",")),a.tabs);assertEquals(a.tabs,TabState.load(app).tabs);
+    assertEquals(custom,saved());
   }
   @Test public void diskLastChannelAndActualGuideRestorationSurviveHideReadd() throws Exception {
     slot(0,true);boot();LiveData.rememberTuned(a,"ch-2");File file=new File(a.getFilesDir(),"live_last_channel");byte[] original=Files.readAllBytes(file.toPath());
