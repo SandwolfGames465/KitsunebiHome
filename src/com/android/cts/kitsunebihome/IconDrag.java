@@ -24,7 +24,7 @@ final class IconDrag {
   float downX,downY,x,y,offsetX,offsetY;
   int pointer,edgeDir,serial;
   long downTime,edgeSince,hoverSince;
-  boolean active,remote,transfer,settling,eatStream;
+  boolean active,remote,transfer,settling,eatStream,eject;
   VelocityTracker velocity;
   final Set<Integer> eatenKeys=new HashSet<Integer>();
   final IconSprings ghostSprings=new IconSprings();
@@ -126,7 +126,15 @@ final class IconDrag {
           return true;
         }
       }
-      if(action==MotionEvent.ACTION_UP){drop();return true;}
+      if(action==MotionEvent.ACTION_UP){
+        if(IconLayout.folder(container)){
+          // Judge the release point itself, so a stale hover from an earlier move can't decide the drop.
+          IconSurface out=ejectSurface();
+          if(out!=null){eject=true;target=out;clearHover();}
+          else if(eject){eject=false;clearHover();hover();}
+        }
+        drop();return true;
+      }
       if(action==MotionEvent.ACTION_MOVE){follow();hover();return true;}
       return true;
     }
@@ -190,16 +198,26 @@ final class IconDrag {
   void hover(){
     if(!active||transfer)return;
     long now=SystemClock.uptimeMillis();
+    if(IconLayout.folder(container)){
+      // The header/margin drop region wins over the page-edge flip, so holding near '< Folder' never pages away.
+      IconSurface out=ejectSurface();
+      if(out!=null){edgeDir=0;eject=true;target=out;clearHover();return;}
+    }
     RectF pb=IconSurface.visual(a.pager);int direction=x<pb.left+a.dp(28)?-1:x>pb.right-a.dp(28)?1:0;
     if(direction!=0&&a.neighbor(direction)!=null){
       if(direction!=edgeDir){edgeDir=direction;edgeSince=now;}
       else if(now-edgeSince>=600){edgeDir=0;edgeSince=now;flip(direction);}
       return;
     }
-    edgeDir=0;
+    edgeDir=0;eject=false;
     IconSurface found=null;
     for(IconSurface s:surfaces())if(s.active()&&IconSurface.visual(s.root()).contains(x,y)){found=s;break;}
-    if(found==null){target=null;clearHover();return;}
+    if(found==null){
+      // Folder header or other page area outside the grid: a drop here pulls the app out of the folder.
+      IconSurface home=ejectSurface();
+      if(home!=null){eject=true;target=home;clearHover();return;}
+      target=null;clearHover();return;
+    }
     if(IconLayout.APPS.equals(found.container)&&!draft.custom){target=null;clearHover();return;}
     target=found;
     // A header is scrollable content, never an icon slot or grouping target.
@@ -228,6 +246,13 @@ final class IconDrag {
       raw=found.model().size();
     }else if(!(found instanceof IconDock)&&hv!=null&&x>IconSurface.bounds(hv).centerX())raw++;
     moveTo(found,raw);
+  }
+  /** The open folder's surface when the pointer is on the page but outside its grid (header or margin). */
+  IconSurface ejectSurface(){
+    if(!active||remote||container==null||!IconLayout.folder(container)||a.page==null||a.page.view==null||a.pager==null)return null;
+    if(!IconSurface.visual(a.page.view).contains(x,y)||!IconSurface.visual(a.pager).contains(x,y))return null;
+    for(IconSurface s:surfaces())if(container.equals(s.container)&&s.active()&&!IconSurface.visual(s.root()).contains(x,y))return s;
+    return null;
   }
   void moveTo(IconSurface surface,int raw){
     if(!active)return;
@@ -346,8 +371,14 @@ final class IconDrag {
       if(IconLayout.folder(groupTarget.key))groupedKey=groupTarget.key;
       else for(String n:draft.names)if(!oldNames.contains(n))groupedKey=IconLayout.folderKey(n);
     }
+    if(eject&&!IconLayout.eject(draft,container,itemId)){cancel();return;}
     IconLayout.State result=draft;
     if(!IconLayout.commit(a.sp,expected,result)){cancel();return;}
+    if(eject){
+      // The committed app now lives in the Apps root: close the folder only after the drag state is released.
+      serial++;a.h.removeCallbacks(tick);itemId=null;cached=null;draft=null;cleanup();
+      a.openFolder=null;a.select(a.cur);return;
+    }
     float vx=0,vy=0;
     if(velocity!=null){velocity.computeCurrentVelocity(1000,a.dp(2500));vx=velocity.getXVelocity(pointer);vy=velocity.getYVelocity(pointer);}
     active=false;settling=true;serial++;a.h.removeCallbacks(tick);clearCandidate();recycleVelocity();
@@ -387,7 +418,7 @@ final class IconDrag {
   void cancel(){if(active&&!remote)eatStream=true;serial++;active=false;settling=false;draft=null;cached=null;cleanup();refresh();}
   void recycleVelocity(){if(velocity!=null){velocity.recycle();velocity=null;}}
   void cleanup(){
-    active=false;settling=false;transfer=false;remote=false;held=null;heldView=null;clearCandidate();clearHover();
+    active=false;settling=false;transfer=false;remote=false;eject=false;held=null;heldView=null;clearCandidate();clearHover();
     a.h.removeCallbacks(tick);a.h.removeCallbacks(settleTimeout);recycleVelocity();
     View oldGhost=ghost;ghost=null;
     if(oldGhost!=null){ghostSprings.reset(oldGhost);((ViewGroup)a.getWindow().getDecorView()).getOverlay().remove(oldGhost);if(oldGhost instanceof ImageView)((ImageView)oldGhost).setImageDrawable(null);}

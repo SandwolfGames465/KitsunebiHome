@@ -94,7 +94,7 @@ final class IconLayout {
       if(source.equals(target)){Item displaced=dest.get(index);dest.set(index,item);dest.set(src,displaced);return true;}
       if(dest.get(index)!=null)return false;
     }
-    if(folder(target)){
+    if(folder(target)&&!source.equals(target)){
       for(Item i:dest)if(i!=null&&i.key.equals(item.key))return false;
     }
     if(APPS.equals(target)&&!source.equals(target)){
@@ -114,6 +114,21 @@ final class IconLayout {
     else {
       if(source.equals(target)&&src<index)index--;
       dest.add(Math.max(0,Math.min(index,dest.size())),placed);
+    }
+    return true;
+  }
+  /** Pulls a member out of an open folder. Membership ends, other members and the raw Apps order are kept,
+   * and an emptied folder is retained exactly as other removal paths retain it. */
+  static boolean eject(State s,String container,String id){
+    if(!folder(container)||!validSource(s,container,id))return false;
+    Item item=s.row(container).get(s.index(container,id));
+    if(folder(item.key))return false;
+    remove(s,container,id);
+    if(s.custom&&!s.local.contains(name(container))){
+      // An app already listed in the raw custom order keeps its position; only a missing one is appended.
+      List<Item> apps=s.row(APPS);boolean listed=false;
+      for(Item i:apps)if(i!=null&&i.key.equals(item.key)){listed=true;break;}
+      if(!listed)apps.add(s.make(item.key));
     }
     return true;
   }
