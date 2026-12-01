@@ -17,14 +17,14 @@ final class IconDrag {
   int cachedAppsVersion=-1;
   final SharedPreferences.OnSharedPreferenceChangeListener layoutChanged=(prefs,key)->cached=null;
   final List<String> catalog=new ArrayList<String>();
-  IconSurface.Binding candidate;
-  View candidateView,ghost;
+  IconSurface.Binding candidate, held;
+  View candidateView,heldView,ghost;
   IconSurface target;
   String groupId,groupContainer,hoverId,remoteNeighbor,remoteNeighborContainer;
   float downX,downY,x,y,offsetX,offsetY;
   int pointer,edgeDir,serial;
   long downTime,edgeSince,hoverSince;
-  boolean armed,active,remote,transfer,settling,eatStream;
+  boolean active,remote,transfer,settling,eatStream;
   VelocityTracker velocity;
   final Set<Integer> eatenKeys=new HashSet<Integer>();
   final IconSprings ghostSprings=new IconSprings();
@@ -63,8 +63,32 @@ final class IconDrag {
     if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int n=g.getChildCount()-1;n>=0;n--){View found=findTouch(g.getChildAt(n),sx,sy);if(found!=null)return found;}}
     Object tag=v.getTag();return tag instanceof IconSurface.Binding?v:null;
   }
-  void clearCandidate(){candidate=null;candidateView=null;armed=false;a.h.removeCallbacks(arm);}
-  final Runnable arm=()->{if(candidate!=null&&!active)armed=true;};
+  void clearCandidate(){candidate=null;candidateView=null;a.h.removeCallbacks(arm);}
+  final Runnable arm=()->liftCandidate();
+  boolean liftCandidate(){
+    IconSurface.Binding b=candidate;View v=candidateView;
+    if(b==null||v==null||active||!v.isAttachedToWindow()||!v.isShown())return false;
+    if(!begin(b,v,false)){clearCandidate();return false;}
+    held=b;heldView=v;
+    // Take the stream from the child now, not on the first movement. Its own
+    // long-click/click must not open the menu or launch underneath the lift.
+    MotionEvent stop=MotionEvent.obtain(downTime,SystemClock.uptimeMillis(),MotionEvent.ACTION_CANCEL,0,0,0);
+    a.cancelIconTouch(stop);stop.recycle();
+    a.root.requestDisallowInterceptTouchEvent(true);
+    velocity=VelocityTracker.obtain();return true;
+  }
+  boolean holdMenu(){
+    if(held!=null)return true;
+    if(candidate==null)return false; // keyboard/accessibility long-click keeps its menu
+    liftCandidate();return true;
+  }
+  boolean moved(){return Math.hypot(x-downX,y-downY)>ViewConfiguration.get(a).getScaledTouchSlop();}
+  void releaseMenu(){
+    IconSurface.Binding b=held;View v=heldView;
+    boolean show=b!=null&&valid()&&b.surface.active();
+    cancel();eatStream=false;
+    if(show){View current=b.surface.view(b.item.id);a.iconMenu(b.item,b.surface.container,current==null?v:current);}
+  }
   boolean touch(MotionEvent e){
     int action=e.getActionMasked();
     if(action==MotionEvent.ACTION_DOWN){
@@ -76,7 +100,7 @@ final class IconDrag {
       if(IconLayout.APPS.equals(b.surface.container)&&!layout().custom)return false;
       candidate=b;candidateView=v;pointer=e.getPointerId(0);downTime=e.getDownTime();
       downX=x=e.getRawX();downY=y=e.getRawY();
-      a.h.postDelayed(arm,Math.min(180,Math.max(80,ViewConfiguration.getLongPressTimeout()/3)));
+      a.h.postDelayed(arm,ViewConfiguration.getLongPressTimeout());
       return false;
     }
     if(eatStream){if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)eatStream=false;return true;}
@@ -88,19 +112,20 @@ final class IconDrag {
     int p=e.findPointerIndex(pointer);
     if(p<0){boolean was=active;cancel();eatStream=was;return was;}
     x=e.getRawX()+e.getX(p)-e.getX();y=e.getRawY()+e.getY(p)-e.getY();
-    if(!active&&action==MotionEvent.ACTION_MOVE){
-      float distance=(float)Math.hypot(x-downX,y-downY);
-      if(distance>ViewConfiguration.get(a).getScaledTouchSlop()){
-        if(!armed){clearCandidate();return false;}
-        IconSurface.Binding b=candidate;View v=candidateView;
-        if(!begin(b,v,false)){clearCandidate();return false;}
-        MotionEvent stop=MotionEvent.obtain(e);stop.setAction(MotionEvent.ACTION_CANCEL);a.cancelIconTouch(stop);stop.recycle();
-        velocity=VelocityTracker.obtain();velocity.addMovement(e);
-      }
-    }
+    // A swipe before the long press remains scrolling/paging, even if held
+    // for a fraction of the timeout. Only a completed hold lifts an icon.
+    if(!active&&action==MotionEvent.ACTION_MOVE&&moved()){clearCandidate();return false;}
     if(active){
       if(velocity!=null)velocity.addMovement(e);
       if(action==MotionEvent.ACTION_CANCEL){cancel();return true;}
+      if(held!=null){
+        if(moved()){
+          held=null;heldView=null;a.h.removeCallbacks(tick);a.h.post(tick);
+        }else{
+          if(action==MotionEvent.ACTION_UP)releaseMenu();
+          return true;
+        }
+      }
       if(action==MotionEvent.ACTION_UP){drop();return true;}
       if(action==MotionEvent.ACTION_MOVE){follow();hover();return true;}
       return true;
@@ -147,6 +172,7 @@ final class IconDrag {
   final Runnable tick=new Runnable(){public void run(){
     if(!active)return;
     if(!valid()){cancel();return;}
+    if(held!=null)return; // stationary lift must not auto-scroll, group, or reorder
     if(!remote&&!transfer){if(target!=null)target.scroll(y);hover();}
     a.h.postDelayed(this,40);
   }};
@@ -361,7 +387,7 @@ final class IconDrag {
   void cancel(){if(active&&!remote)eatStream=true;serial++;active=false;settling=false;draft=null;cached=null;cleanup();refresh();}
   void recycleVelocity(){if(velocity!=null){velocity.recycle();velocity=null;}}
   void cleanup(){
-    active=false;settling=false;transfer=false;remote=false;clearCandidate();clearHover();
+    active=false;settling=false;transfer=false;remote=false;held=null;heldView=null;clearCandidate();clearHover();
     a.h.removeCallbacks(tick);a.h.removeCallbacks(settleTimeout);recycleVelocity();
     View oldGhost=ghost;ghost=null;
     if(oldGhost!=null){ghostSprings.reset(oldGhost);((ViewGroup)a.getWindow().getDecorView()).getOverlay().remove(oldGhost);if(oldGhost instanceof ImageView)((ImageView)oldGhost).setImageDrawable(null);}

@@ -64,7 +64,7 @@ abstract class IconSurface {
       if(IconLayout.folder(item.key)){a.openFolder=IconLayout.name(item.key);a.select("apps");}
       else a.launch(item.key);
     });
-    v.setOnLongClickListener(w->{a.icons().clearCandidate();a.iconMenu(item,container,v);return true;});
+    v.setOnLongClickListener(w->{if(!a.icons().holdMenu())a.iconMenu(item,container,v);return true;});
 
   }
   Map<String,RectF> capture(){
