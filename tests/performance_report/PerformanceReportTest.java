@@ -27,7 +27,8 @@ public class PerformanceReportTest {
     app.getSharedPreferences("performance_report",0).edit().clear().commit();
     Field f=PerformanceReport.class.getDeclaredField("instance");f.setAccessible(true);f.set(null,null);
     Shadows.shadowOf((PowerManager)app.getSystemService(Context.POWER_SERVICE)).setIsInteractive(true);
-    p=PerformanceReport.get(app);
+    Constructor<PerformanceReport> ctor=PerformanceReport.class.getDeclaredConstructor(Context.class,boolean.class);
+    ctor.setAccessible(true);p=ctor.newInstance(app,true);f.set(null,p);
   }
   void drain() throws Exception {
     ((ExecutorService)field(p,"worker")).submit(()->{}).get(15,TimeUnit.SECONDS);
@@ -38,6 +39,58 @@ public class PerformanceReportTest {
     if(p.enabled())p.finish(false,null);
     drain();
     ((ExecutorService)field(p,"worker")).shutdownNow();
+  }
+  @Test public void playerRecorderIsInertBeforeConstructingAnyAndroidWork() throws Exception {
+    Constructor<PerformanceReport> ctor=PerformanceReport.class.getDeclaredConstructor(Context.class,boolean.class);
+    ctor.setAccessible(true);PerformanceReport player=ctor.newInstance(app,false);
+    for(String n:new String[]{"ui","state","worker","process","power","file"}) assertNull(n,field(player,n));
+    player.start();player.stopLauncher();player.watchScroll(null,0);player.overlayInput(null,0);
+    assertFalse(player.enabled());assertFalse(player.runJob(58301,()->{}));
+  }
+  @Test public void playerLifetimeStopsLauncherOverlayRecordingAndDeathClearsGate() throws Exception {
+    Activity a=Robolectric.buildActivity(Activity.class).setup().visible().get();
+    View v=new View(a);a.setContentView(v);v.layout(0,0,100,100);
+    p.start();p.pulse(PerformanceReport.OSD,v,220);assertTrue((Boolean)field(p,"posted"));
+    Binder owner=new Binder();PlaybackPresence.set(owner);ShadowLooper.idleMainLooper();
+    assertTrue(PlaybackPresence.active);assertFalse((Boolean)field(p,"posted"));
+    p.pulse(PerformanceReport.OSD,v,220);assertFalse((Boolean)field(p,"posted"));
+    Field death=PlaybackPresence.class.getDeclaredField("death");death.setAccessible(true);
+    ((IBinder.DeathRecipient)death.get(null)).binderDied();assertFalse(PlaybackPresence.active);
+    p.pulse(PerformanceReport.OSD,v,220);assertTrue((Boolean)field(p,"posted"));
+    p.stopLauncher();assertFalse((Boolean)field(p,"posted"));a.finish();
+  }
+  static final class FakePlayer extends Binder {
+    volatile long until;volatile int configured,snapshots;volatile boolean configOnUi;
+    @Override protected boolean onTransact(int code,Parcel in,Parcel out,int flags) {
+      in.enforceInterface("com.android.cts.kitsunebihome.PlaybackDiagnostics");
+      if(code==IBinder.FIRST_CALL_TRANSACTION) {
+        in.readLong();until=in.readLong();configured++;
+        configOnUi=Thread.currentThread()==Looper.getMainLooper().getThread();
+        out.writeNoException();return true;
+      }
+      if(code==IBinder.FIRST_CALL_TRANSACTION+2){until=0;return true;}
+      snapshots++;out.writeNoException();out.writeString("late-picture=9\n2000ms picture is too late to be displayed (missing 25 ms)\n");return true;
+    }
+  }
+  @Test public void nativeDiagnosticsRequireConsentAndAreMergedOffPlaybackUi() throws Exception {
+    FakePlayer player=new FakePlayer();PlaybackPresence.set(player);drain();
+    assertEquals(0,player.configured);assertEquals(0,player.snapshots);
+    p.start();drain();assertTrue(player.until>SystemClock.elapsedRealtime());
+    assertTrue(player.until<=SystemClock.elapsedRealtime()+PerformanceIntervals.DURATION_MS);
+    assertFalse(player.configOnUi);assertTrue(player.snapshots>0);
+    p.finish(true,null);drain();assertEquals(0,player.until);
+    assertTrue(report().contains("late-picture=9"));assertTrue(report().contains("missing 25 ms"));
+    int calls=player.snapshots;ShadowLooper.idleMainLooper(61,TimeUnit.SECONDS);drain();
+    assertEquals(calls,player.snapshots);
+    PlaybackPresence.clear(player);drain();
+  }
+  @Test public void factoryDoesNotInitializeRecorderForNonLauncherProcess() throws Exception {
+    Field f=PerformanceReport.class.getDeclaredField("instance");f.setAccessible(true);f.set(null,null);
+    PerformanceReport other=PerformanceReport.get(new ContextWrapper(app){
+      @Override public String getPackageName(){return "some.other.process:player";}
+    });
+    assertNull(field(other,"ui"));assertNull(field(other,"state"));assertNull(field(other,"worker"));
+    f.set(null,p);
   }
   @Test public void defaultOffAndExactConsent() {
     assertFalse(p.enabled());

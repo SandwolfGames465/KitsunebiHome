@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory(prefix='icon-physics-') as tmp:
     package = dst/'com/android/cts/kitsunebihome'
     for path in physics.glob('*.java'):
         shutil.copy(path, package/path.name)
-    jars = [repo/'sdk/android-36/android.jar', repo/'libs/classes.jar']
+    jars = [Path(os.environ.get('ANDROID_JAR', str(repo/'sdk/android-36/android.jar'))), repo/'libs/classes.jar']
     jars += sorted((repo/'libs/androidx').glob('x/*/classes.jar'))
     jars += sorted((repo/'libs/androidx/jar').glob('*.jar'))
     for filename in ('libs/androidx/x/dynamicanimation-1.1.0/classes.jar', 'libs/androidx/jar/jspecify-1.0.1.jar'):

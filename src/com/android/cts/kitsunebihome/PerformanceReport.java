@@ -22,17 +22,23 @@ final class PerformanceReport implements Choreographer.FrameCallback {
   private static final int JOB_UPLOAD = 58301, JOB_EXPIRY = 58302;
   private static PerformanceReport instance;
   static PerformanceReport get(Context c) {
-    if (instance == null) instance = new PerformanceReport(c.getApplicationContext());
+    if (instance == null) {
+      // Resolve once, before constructing handlers, preferences, workers or counters.
+      String name = PlayerKill.processName(c);
+      boolean launcher = c.getPackageName().equals(name);
+      instance = new PerformanceReport(c.getApplicationContext(), launcher);
+    }
     return instance;
   }
   private final Context app;
   private final SharedPreferences state;
-  private final Handler ui = new Handler(Looper.getMainLooper());
-  private final ExecutorService worker = Executors.newSingleThreadExecutor();
+  private final Handler ui;
+  private final ExecutorService worker;
   private final AtomicFile file;
   private final String endpoint;
   private PerformanceIntervals[] stats;
-  private long deadline, activeUntil;
+  private volatile long deadline;
+  private long activeUntil;
   private long elapsedDeadline;
   private View surface;
   private int scenario = -1;
@@ -40,7 +46,7 @@ final class PerformanceReport implements Choreographer.FrameCallback {
   private volatile boolean finalizing;
   private final android.os.PowerManager power;
   private long started;
-  private final PerformanceProcess process = new PerformanceProcess();
+  private final PerformanceProcess process;
   private boolean observing, screenInteractive;
   private final BroadcastReceiver screenEvents = new BroadcastReceiver() {
     @Override public void onReceive(Context c, Intent i) {
@@ -70,8 +76,16 @@ final class PerformanceReport implements Choreographer.FrameCallback {
     app.unregisterReceiver(screenEvents); observing = false;
   }
   private final Runnable expiry = () -> finish(false, null);
-  private PerformanceReport(Context c) {
+  private PerformanceReport(Context c, boolean launcher) {
     app = c;
+    if (!launcher) {
+      ui = null; worker = null; state = null; file = null; endpoint = "";
+      power = null; process = null;
+      return;
+    }
+    ui = new Handler(Looper.getMainLooper());
+    worker = Executors.newSingleThreadExecutor();
+    process = new PerformanceProcess();
     power = (android.os.PowerManager)c.getSystemService(Context.POWER_SERVICE);
     state = c.getSharedPreferences("performance_report", 0);
     file = new AtomicFile(new File(c.getFilesDir(), "performance-report.txt"));
@@ -89,7 +103,7 @@ final class PerformanceReport implements Choreographer.FrameCallback {
       if (since < 0 || nowElapsed < since || savedBoot == Long.MIN_VALUE ||
           Math.abs(boot - savedBoot) > 60000) elapsedDeadline = nowElapsed;
       else elapsedDeadline = since + PerformanceIntervals.DURATION_MS;
-      if (enabled()) observe();
+      if (enabled()) { observe(); syncDiagnostics(); }
       armExpiry();
     }
   }
@@ -114,6 +128,7 @@ final class PerformanceReport implements Choreographer.FrameCallback {
     return enabled() ? "ON · expires " + android.text.format.DateFormat.format("MMM d HH:mm", deadline) : "OFF";
   }
   void menu(Context c) {
+    if (ui == null) return;
     if (enabled()) { finish(true, c); return; }
     if (deadline != 0) finish(false, null);
     String message = endpoint.isEmpty() ? "Records a local performance report for up to 72 hours. Nothing is uploaded." : CONSENT;
@@ -121,19 +136,22 @@ final class PerformanceReport implements Choreographer.FrameCallback {
         .setNegativeButton("Cancel", null).setPositiveButton("Enable", (d, w) -> start()).show();
   }
   void start() {
-    if (deadline != 0 || finalizing) return;
+    if (ui == null || deadline != 0 || finalizing) return;
     stats = null; elapsedDeadline = 0;
+    worker.execute(() -> diagnosticText = "");
     started = System.currentTimeMillis();
     deadline = started + PerformanceIntervals.DURATION_MS;
     state.edit().putLong("started", started).putLong("deadline", deadline)
         .putLong("started_elapsed", SystemClock.elapsedRealtime())
         .putLong("boot_epoch", System.currentTimeMillis() - SystemClock.elapsedRealtime()).apply();
     observe();
+    syncDiagnostics();
     armExpiry();
     schedule(JOB_EXPIRY, PerformanceIntervals.DURATION_MS, false);
     if (!endpoint.isEmpty()) schedule(JOB_UPLOAD, PERIOD, true);
   }
   void watchScroll(RecyclerView view, int kind) {
+    if (ui == null) return;
     view.addOnScrollListener(new RecyclerView.OnScrollListener() {
       @Override public void onScrolled(RecyclerView v, int dx, int dy) {
         if ((dx != 0 || dy != 0) && v.getScrollState() != RecyclerView.SCROLL_STATE_IDLE)
@@ -152,7 +170,7 @@ final class PerformanceReport implements Choreographer.FrameCallback {
       pulse(OSD, owner, 220);
   }
   void pulse(int kind, View owner, long window) {
-    if (!enabled() || owner == null || !owner.isAttachedToWindow() || !screenInteractive) return;
+    if (PlaybackPresence.active || !enabled() || owner == null || !owner.isAttachedToWindow() || !screenInteractive) return;
     if (kind != OSD && (GlobalOsd.visible() || !OsdDialog.OPEN.isEmpty())) return;
     if (surface != owner || scenario != kind || SystemClock.uptimeMillis() > activeUntil) {
       stop(null); samples()[kind].resetAnchor();
@@ -170,16 +188,49 @@ final class PerformanceReport implements Choreographer.FrameCallback {
     if (scenario >= 0) samples()[scenario].resetAnchor();
     posted = false; surface = null; scenario = -1;
   }
-  void stopLauncher() { if (scenario != OSD) stop(null); }
+  void stopLauncher() { stop(null); }
+  static void playbackChanged() {
+    PerformanceReport p = instance;
+    if (p != null && p.ui != null) p.ui.post(() -> {
+      if (PlaybackPresence.active) p.stop(null);
+      p.syncDiagnostics();
+    });
+  }
   @Override public void doFrame(long ns) {
     posted = false;
     note(PerformanceProcess.FRAME_CALLBACK);
-    if (scenario < 0 || !enabled() || !surface.isAttachedToWindow() || !surface.isShown() ||
+    if (PlaybackPresence.active || scenario < 0 || !enabled() || !surface.isAttachedToWindow() || !surface.isShown() ||
         surface.getWindowVisibility() != View.VISIBLE || !screenInteractive || SystemClock.uptimeMillis() > activeUntil) {
       stop(null); return;
     }
     stats[scenario].sample(ns);
     post();
+  }
+  private android.os.IBinder diagnosticOwner;
+  private String diagnosticText = "";
+  private final Runnable diagnosticsPoll = () -> syncDiagnostics();
+  private void syncDiagnostics() {
+    if (ui == null) return;
+    ui.removeCallbacks(diagnosticsPoll);
+    final android.os.IBinder old = diagnosticOwner;
+    final android.os.IBinder next = enabled() ? PlaybackPresence.owner : null;
+    diagnosticOwner = next;
+    final long session = started, left = enabled() ? Math.max(0,remaining()) : 0;
+    final long until = left > 0 ? SystemClock.elapsedRealtime()+left : 0;
+    worker.execute(() -> {
+      if(old != null && old != next) {
+        PlayerDiagnostics.request(old,session,0,false);
+        retainDiagnostics(PlayerDiagnostics.request(old,session,0,true));
+      }
+      if(next != null && enabled() && started == session) {
+        PlayerDiagnostics.request(next,session,until,false);
+        retainDiagnostics(PlayerDiagnostics.request(next,session,0,true));
+      }
+    });
+    if(next != null && left > 0) ui.postDelayed(diagnosticsPoll,Math.min(60000,left));
+  }
+  private void retainDiagnostics(String text) {
+    if(text != null && !text.isEmpty()) diagnosticText=text.substring(0,Math.min(8192,text.length()));
   }
   private void schedule(int id, long delay, boolean network) {
     JobScheduler jobs = (JobScheduler) app.getSystemService(Context.JOB_SCHEDULER_SERVICE);
@@ -193,6 +244,7 @@ final class PerformanceReport implements Choreographer.FrameCallback {
     if (jobs != null) { jobs.cancel(JOB_UPLOAD); jobs.cancel(JOB_EXPIRY); }
   }
   boolean runJob(int id, Runnable done) {
+    if (ui == null) return false;
     if (id == JOB_EXPIRY || !enabled()) { finish(false, null); return false; }
     if (id != JOB_UPLOAD || endpoint.isEmpty()) return false;
     if (remaining() > PERIOD) schedule(JOB_UPLOAD, PERIOD, true);
@@ -204,6 +256,8 @@ final class PerformanceReport implements Choreographer.FrameCallback {
     unobserve();
     finalizing = true;
     deadline = elapsedDeadline = 0;
+    PlayerDiagnostics.disable(diagnosticOwner);
+    syncDiagnostics();
     stop(null); ui.removeCallbacks(expiry); cancelJobs();
     state.edit().remove("deadline").remove("started").remove("started_elapsed").remove("boot_epoch").apply();
     save(user ? "Stopped by user" : "72-hour limit reached", !endpoint.isEmpty(),
@@ -228,7 +282,13 @@ final class PerformanceReport implements Choreographer.FrameCallback {
             .append("N counts intervals between main-thread Choreographer frame timestamps during active interactions, not displayed frames, GPU time, or presentation FPS. Percentiles are rounded up to 0.25 ms bins (over 2000 ms grouped).\n")
             .append("Model=").append(field(Build.MODEL)).append("\nBuild=").append(field(Build.ID))
             .append("\nFingerprint=").append(field(Build.FINGERPRINT)).append("\nSDK=").append(Build.VERSION.SDK_INT).append('\n');
+        android.os.IBinder player=diagnosticOwner;
+        if(player!=null)retainDiagnostics(PlayerDiagnostics.request(player,sessionStarted,0,true));
         text.append(processReport);
+        text.append("\nPlayback diagnostics: exact allowlisted native VLC messages only; no media URLs, paths or free-form payloads. "
+            +"Examples limited to 32 rows and one per category per second. Counts are observed messages, not measured dropped-frame totals. "
+            +"Latest player snapshot only; hard-kill can lose up to 60 seconds. No player Choreographer sampling.\n");
+        text.append(diagnosticText.isEmpty()?"No native playback diagnostics observed.\n":diagnosticText);
         for (int i = 0; i < copy.length; i++) text.append(copy[i].report(LABELS[i]));
         byte[] data = text.toString().getBytes(StandardCharsets.UTF_8);
         FileOutputStream stream = file.startWrite();
@@ -254,6 +314,7 @@ final class PerformanceReport implements Choreographer.FrameCallback {
     return value.substring(0, Math.min(value.length(), 512)).replace('\n', ' ').replace('\r', ' ');
   }
   void shareMenu(Context c) {
+    if (ui == null) return;
     new OsdDialog.Builder(c).setTitle("Saved performance report")
         .setItems(new String[]{"Share text file", "Copy report"}, (d, which) -> {
           if (which == 0) {

@@ -10,9 +10,10 @@ final class PlayerNowPlaying {
   final Context context; final MediaSession session;
   String lastTitle="",lastArtist="",lastAlbum=""; int lastState=-1;
   boolean closed;
+  final android.os.IBinder lifetime = new PlayerDiagnostics();
   PlayerNowPlaying(Context c){
     context=c;session=new MediaSession(c,"KitsunebiHome");
-    Bundle b=new Bundle();b.putParcelable("token",session.getSessionToken());
+    Bundle b=new Bundle();b.putParcelable("token",session.getSessionToken());b.putBinder("lifetime",lifetime);
     try{c.getContentResolver().call(NowPlayingProvider.uri(c),"set",null,b);}catch(RuntimeException ignored){}
   }
   void update(boolean playing,String title,String artist,String album,long position) {
@@ -28,7 +29,7 @@ final class PlayerNowPlaying {
   }
   void close(){
     if(closed)return;closed=true;
-    Bundle b=new Bundle();b.putParcelable("token",session.getSessionToken());
+    Bundle b=new Bundle();b.putParcelable("token",session.getSessionToken());b.putBinder("lifetime",lifetime);
     try{context.getContentResolver().call(NowPlayingProvider.uri(context),"clear",null,b);}catch(RuntimeException ignored){}
     session.release();
   }

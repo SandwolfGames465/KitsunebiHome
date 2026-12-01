@@ -14,6 +14,10 @@ final class PlayerLog {
   static void clear() { if (available) nativeClear(); }
   static String lastError() { return available ? nativeLastError() : ""; }
   static String recent() { return available ? nativeRecentLog() : "Native VLC log capture unavailable"; }
+  static void diagnosticsConfigure(long session,long remaining) { if(available)nativeDiagnosticsConfigure(session,remaining); }
+  static String diagnosticsSnapshot() { return available?nativeDiagnosticsSnapshot():"Native VLC diagnostics unavailable"; }
+  private static native void nativeDiagnosticsConfigure(long session,long remaining);
+  private static native String nativeDiagnosticsSnapshot();
   private static native String nativeRecentLog();
   private static native void nativeAttach(long instance);
   private static native void nativeDetach(long instance);

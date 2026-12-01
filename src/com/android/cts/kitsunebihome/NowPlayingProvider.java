@@ -15,10 +15,11 @@ public final class NowPlayingProvider extends ContentProvider {
     if(Binder.getCallingUid()!=android.os.Process.myUid())throw new SecurityException();
     if("set".equals(method)){
       token=extras==null?null:(MediaSession.Token)extras.getParcelable("token");
+      PlaybackPresence.set(extras==null?null:extras.getBinder("lifetime"));
       getContext().getContentResolver().notifyChange(uri(getContext()),null);
     }else if("clear".equals(method)){
       MediaSession.Token old=extras==null?null:(MediaSession.Token)extras.getParcelable("token");
-      if(token!=null&&token.equals(old)){token=null;getContext().getContentResolver().notifyChange(uri(getContext()),null);}
+      if(token!=null&&token.equals(old)){PlaybackPresence.clear(extras.getBinder("lifetime"));token=null;getContext().getContentResolver().notifyChange(uri(getContext()),null);}
     }
     Bundle b=new Bundle();b.putParcelable("token",token);return b;
   }

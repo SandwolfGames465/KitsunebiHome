@@ -75,6 +75,7 @@ jobs:
           sh build.sh
           python3 tests/performance_report/artifact_privacy.py out/KitsunebiHome.apk "$PERFORMANCE_REPORT_TEST"
           python3 tests/performance_report/robolectric.py
+          python3 tests/icon_physics_activity_test.py
           apksigner verify --print-certs out/KitsunebiHome.apk | grep 'SHA-256'
 
       - name: Remove keystore

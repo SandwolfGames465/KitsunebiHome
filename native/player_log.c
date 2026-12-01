@@ -16,6 +16,8 @@ extern void libvlc_log_unset(libvlc_instance_t *);
 extern void libvlc_log_get_context(const libvlc_log_t *, const char **, const char **, unsigned *);
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+#include "player_diagnostics.h"
+
 static char last_error[768];
 static char recent_log[4096];
 static char output_path[1536];
@@ -77,6 +79,8 @@ static void sanitize(const char *in, char *out, size_t size) {
 }
 static void player_log(void *opaque, int level, const libvlc_log_t *ctx, const char *fmt, va_list args) {
     (void) opaque;
+    va_list diagnostics;
+    va_copy(diagnostics, args); diag_capture(fmt, diagnostics); va_end(diagnostics);
     if (level < 2) { capture_output(fmt, args); return; } /* Selection metadata only. */
     /* Native notices, warnings and errors, no verbose request dumps. */
     char raw[3072], safe[3072], text[3328];
@@ -125,5 +129,13 @@ JNIEXPORT jstring JNICALL Java_com_android_cts_kitsunebihome_PlayerLog_nativeRec
     pthread_mutex_lock(&lock);
     snprintf(value, sizeof(value), "Native module observations (not surface-path proof):\n%s%s", output_path[0] ? output_path : "Not observed\n", recent_log);
     pthread_mutex_unlock(&lock);
+    return (*env)->NewStringUTF(env, value);
+}
+
+JNIEXPORT void JNICALL Java_com_android_cts_kitsunebihome_PlayerLog_nativeDiagnosticsConfigure(JNIEnv *env, jclass type, jlong session, jlong remaining) {
+    (void)env; (void)type; diag_configure(session, remaining);
+}
+JNIEXPORT jstring JNICALL Java_com_android_cts_kitsunebihome_PlayerLog_nativeDiagnosticsSnapshot(JNIEnv *env, jclass type) {
+    (void)type; char value[8192]; diag_snapshot(value, sizeof(value));
     return (*env)->NewStringUTF(env, value);
 }
