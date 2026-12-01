@@ -87,17 +87,19 @@ public class LiveData {
     sp(c).edit().putStringSet("live_favs", f).apply(); return on;
   }
 
-  static InputStream open(String u) throws IOException {
+  static InputStream open(String u) throws IOException { return open(u, null); }
+  static InputStream open(String u, String[] resolved) throws IOException {
     HttpURLConnection cn = (HttpURLConnection) new URL(u).openConnection();
     cn.setConnectTimeout(15000); cn.setReadTimeout(30000); cn.setInstanceFollowRedirects(true);
     cn.setRequestProperty("User-Agent", "KitsunebiHome/0.1");
     BufferedInputStream in = new BufferedInputStream(cn.getInputStream(), 65536);
+    if (resolved != null) resolved[0] = cn.getURL().toExternalForm();
     in.mark(2); int a = in.read(), b = in.read(); in.reset();
     if (a == 0x1f && b == 0x8b) return new GZIPInputStream(in, 65536);
     return in;
   }
 
-  /** Parse M3U text. Returns channels; epgUrls gets url-tvg values. */
+  /** Parse M3U text. Returns channels; epgUrls gets ordered guide-header candidates. */
   static List<Channel> parseM3u(Reader rd, int slot, List<String> epgUrls) throws IOException {
     return parseM3u(rd, slot, epgUrls, false);
   }
@@ -105,7 +107,7 @@ public class LiveData {
     BufferedReader r = new BufferedReader(rd); List<Channel> out = new ArrayList<Channel>(); String l; Channel cur = null;
     while ((l = r.readLine()) != null) {
       l = l.trim(); if (l.length() == 0) continue;
-      if (l.startsWith("#EXTM3U")) { String t = attr(l, "url-tvg"); if (t.length() == 0) t = attr(l, "x-tvg-url"); for (String s : t.split(",")) if (s.trim().length() > 0) epgUrls.add(s.trim()); }
+      if (l.startsWith("#EXTM3U")) guideHeaders(l, epgUrls);
       else if (l.startsWith("#EXTINF")) {
         if (strict && cur != null) throw new IOException("Playlist entry missing URL");
         cur = new Channel(); cur.slot = slot; cur.tvgId = attr(l, "tvg-id"); cur.logo = attr(l, "tvg-logo"); cur.group = attr(l, "group-title"); cur.number = attr(l, "tvg-chno");
@@ -137,6 +139,20 @@ public class LiveData {
     if (strict && cur != null) throw new IOException("Truncated playlist entry");
     return out;
   }
+  // Exact attribute boundaries prevent e.g. not-url-tvg from becoming a network request.
+  // Preserve attribute and comma-list order, including single quotes and unquoted values.
+  private static final java.util.regex.Pattern GUIDE_HEADER = java.util.regex.Pattern.compile(
+      "\\G\\s+([a-zA-Z0-9_.-]+)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"']+))",
+      java.util.regex.Pattern.CASE_INSENSITIVE);
+  static void guideHeaders(String header, List<String> urls) {
+    java.util.regex.Matcher match = GUIDE_HEADER.matcher(header.substring("#EXTM3U".length()));
+    while (match.find()) {
+      if (!match.group(1).equalsIgnoreCase("url-tvg") && !match.group(1).equalsIgnoreCase("x-tvg-url")) continue;
+      String value = match.group(2) != null ? match.group(2) : match.group(3) != null ? match.group(3) : match.group(4);
+      for (String part : value.split(",")) if (!part.trim().isEmpty()) urls.add(part.trim());
+    }
+  }
+
   /** Empty M3U is authoritative only with a complete M3U header. HTML/error bodies are failures. */
   static List<Channel> parsePlaylist(Reader input, int slot, List<String> epgs) throws IOException {
     BufferedReader reader = new BufferedReader(input);
@@ -258,7 +274,8 @@ public class LiveData {
           String source = sourceKey(playlists[i]), guideConfig = sourceKey(guides[i]);
           List<String> epgs = new ArrayList<String>();
           List<Channel> slotChannels;
-          try (InputStream in = open(playlists[i])) {
+          String[] playlistBase = {playlists[i]};
+          try (InputStream in = open(playlists[i], playlistBase)) {
             slotChannels = parsePlaylist(new InputStreamReader(in, "UTF-8"), i, epgs);
             for (Channel channel : slotChannels) { channel.playlistSource = source; channel.guideConfiguration = guideConfig; }
             st.append("Slot ").append(i + 1).append(": ").append(slotChannels.size()).append(" channels. ");
@@ -273,28 +290,52 @@ public class LiveData {
           }
           successful++;
           all.addAll(slotChannels);
-          if (!guides[i].isEmpty()) { epgs.clear(); epgs.add(guides[i]); }
+          // The primary is retried on EVERY refresh; never rewrite the user's saved setting.
+          List<String> candidates = new ArrayList<String>();
+          int primaryCount = guides[i].trim().isEmpty() ? 0 : 1;
+          if (primaryCount != 0) candidates.add(guides[i]);
+          for (String header : epgs) {
+            // RFC URL resolution uses the actual playlist response URL after redirects.
+            try { candidates.add(new URL(new URL(playlistBase[0]), header).toExternalForm()); }
+            catch (MalformedURLException invalid) { candidates.add(header); }
+          }
+          epgs = candidates;
           // A malformed or truncated XMLTV document is never a successful partial update.
           Set<String> failedGuides = new HashSet<String>();
           Map<String, List<Prog>> slotPrograms = new HashMap<String, List<Prog>>();
+          Set<String> attempted = new HashSet<String>();
+          boolean guideLoaded = false;
+          if (epgs.isEmpty()) st.append("Slot ").append(i + 1).append(" guide header unavailable. ");
           for (int j = 0; j < epgs.size(); j++) {
             percent(i, GuideLoadProgress.XMLTV, j, epgs.size()); stage("XMLTV slot " + (i + 1) + "/" + SLOTS + " (" + (j + 1) + "/" + epgs.size() + ")");
             String guideSource = sourceKey(epgs.get(j));
+            if (!attempted.add(guideSource)) continue;
+            String kind = j < primaryCount ? "user" : "header";
             Map<String, List<Prog>> pr = new HashMap<String, List<Prog>>();
             Map<String, String> names = new HashMap<String, String>();
-            try (InputStream in = open(epgs.get(j))) {
-              parseXmltv(in, pr, names);
+            try {
+              try (InputStream in = open(epgs.get(j))) { parseXmltv(in, pr, names); }
+              // A valid but empty (or wholly out-of-window) feed must not erase last-good listings.
+              if (pr.isEmpty()) throw new IOException("Empty XMLTV");
+              Map<String, List<Prog>> matched = new HashMap<String, List<Prog>>();
               for (Channel channel : slotChannels) {
                 String key = !channel.tvgId.isEmpty() && pr.containsKey(channel.tvgId) ? channel.tvgId : names.get(channel.name.toLowerCase(Locale.US));
                 List<Prog> found = key == null ? null : pr.get(key);
                 if (found != null) for (Prog program : found) {
                   program.source = guideSource;
-                  addProgram(slotPrograms, channel.id, program);
+                  addProgram(matched, channel.id, program);
                 }
               }
+              if (matched.isEmpty()) throw new IOException("No matching XMLTV programmes");
+              slotPrograms.putAll(matched);
+              st.append("Slot ").append(i + 1).append(" guide ").append(kind).append(" loaded. ");
+              guideLoaded = true;
+              break; // Ordered alternatives, not additive feeds. Only validated nonzero XMLTV wins.
             } catch (Exception | LinkageError failure) {
               failedGuides.add(guideSource);
-              st.append("Slot ").append(i + 1).append(" guide failed: ").append(failure.getClass().getSimpleName()).append(". ");
+              // Exception messages and source URLs can contain credentials; report neither.
+              st.append("Slot ").append(i + 1).append(" guide ").append(kind).append(" failed: ")
+                  .append(failure.getClass().getSimpleName()).append(". ");
             }
           }
           for (Channel channel : slotChannels) {
@@ -302,7 +343,7 @@ public class LiveData {
             Channel prior = previousById.get(channel.id);
             boolean sameSource = prior != null && source.equals(prior.playlistSource)
                 && guideConfig.equals(prior.guideConfiguration);
-            if (sameSource && old != null) for (Prog program : old)
+            if (!guideLoaded && sameSource && old != null) for (Prog program : old)
               if (failedGuides.contains(program.source)) addProgram(slotPrograms, channel.id, program);
           }
           merged.putAll(slotPrograms);

@@ -19,15 +19,17 @@ import org.robolectric.annotation.*;
 @Config(sdk=28, manifest=Config.NONE, packageName="com.android.cts.kitsunebihome")
 public class StaleGuideStateTest {
   static final Map<String, Reply> replies = new ConcurrentHashMap<String, Reply>();
+  static final List<String> requests = Collections.synchronizedList(new ArrayList<String>());
   static final String BASE = "fixture://guide/";
   static class Reply {
-    String text; boolean fail; CountDownLatch entered, release;
+    String text, finalUrl; boolean fail; IOException error; CountDownLatch entered, release;
     Reply(String body) { text = body; }
     InputStream stream() throws IOException {
       if (entered != null) entered.countDown();
       if (release != null) try {
         if (!release.await(8, TimeUnit.SECONDS)) throw new IOException("Fixture gate timeout");
       } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IOException(e); }
+      if (error != null) throw error;
       if (fail) throw new IOException("Simulated source failure");
       return new ByteArrayInputStream(text.getBytes("UTF-8"));
     }
@@ -40,8 +42,10 @@ public class StaleGuideStateTest {
           public boolean usingProxy() { return false; }
           public void disconnect() {}
           public InputStream getInputStream() throws IOException {
+            requests.add(url.toString());
             Reply reply = replies.get(url.toString());
             if (reply == null) throw new IOException("No offline fixture for " + url);
+            if (reply.finalUrl != null) this.url = new URL(reply.finalUrl);
             return reply.stream();
           }
         };
@@ -92,7 +96,7 @@ public class StaleGuideStateTest {
   }
   @Before public void setup() {
     app = RuntimeEnvironment.getApplication(); prefs = app.getSharedPreferences("k", 0);
-    prefs.edit().clear().commit(); cache().delete(); replies.clear();
+    prefs.edit().clear().commit(); cache().delete(); replies.clear(); requests.clear();
     LiveData.channels.clear(); LiveData.progs.clear(); LiveData.loadCallbacks.clear();
     LiveData.configuration = 0; LiveData.loading = false; LiveData.ready = false;
     ChannelOrder.bundled = new ChannelOrder();
@@ -155,22 +159,20 @@ public class StaleGuideStateTest {
     assertEquals("Original 1", title("Channel 1")); assertEquals("Original 2", title("Channel 2"));
   }
 
-  @Test public void failedGuideKeepsOldButSuccessfulEmptyGuideClearsOnlyItsOwn() throws Exception {
+  @Test public void failedAndEmptyGuidesKeepOldUntilValidatedNonzeroReplaces() throws Exception {
     seed(); fail("e0"); body("e1", "<tv/>"); body("e2", xml("ch2", "Fresh"));
-    load(); assertEquals("Original 0", title("Channel 0")); assertNull(title("Channel 1"));
+    load(); assertEquals("Original 0", title("Channel 0")); assertEquals("Original 1", title("Channel 1"));
     assertEquals("Fresh", title("Channel 2"));
     load(); assertEquals(1, LiveData.progs.get(channel("Channel 0").id).size());
   }
 
-  @Test public void multipleGuideSourcesPreserveOnlyTheFailedFeed() throws Exception {
-    body("p0", playlist("a", "A").replace("#EXTM3U", "#EXTM3U url-tvg=\"" + BASE + "ea," + BASE + "eb\"")
-        + playlist("b", "B").replace("#EXTM3U\n", ""));
-    body("ea", xml("a", "Old A")); body("eb", xml("b", "Old B")); slot(0, "p0", "");
-    load(); assertEquals("Old A", title("A")); assertEquals("Old B", title("B"));
-    fail("ea"); body("eb", "<tv/>");
-    load(); assertEquals("Old A", title("A")); assertNull(title("B"));
-    LiveData.channels.clear(); LiveData.progs.clear(); load();
-    assertEquals("Old A", title("A")); assertNull(title("B"));
+  @Test public void headerAlternativesStopAtFirstValidatedNonzeroAndAllFailureKeepsItsCache() throws Exception {
+    body("p0", playlist("a", "A").replace("#EXTM3U", "#EXTM3U url-tvg=\"" + BASE + "ea," + BASE + "eb\""));
+    body("ea", xml("a", "First")); body("eb", xml("a", "Second")); slot(0, "p0", "");
+    load(); assertEquals("First", title("A")); assertFalse(requests.contains(BASE + "eb"));
+    fail("ea"); load(); assertEquals("Second", title("A"));
+    body("eb", "<tv/>"); load(); assertEquals("Second", title("A"));
+    LiveData.channels.clear(); LiveData.progs.clear(); load(); assertEquals("Second", title("A"));
   }
 
   @Test public void malformedXmlCannotLeakPartiallyParsedPrograms() throws Exception {
@@ -256,4 +258,95 @@ public class StaleGuideStateTest {
     for (int i = 0; i < 3; i++) fail("p" + i);
     load(); load(); assertEquals(before, prefs.getAll()); assertEquals(favorites, LiveData.favs(app));
   }
+  String withHeader(String header) { return playlist("a", "A").replace("#EXTM3U", "#EXTM3U " + header); }
+  void fallbackSetup() {
+    body("p0", withHeader("url-tvg=\"" + BASE + "fallback\""));
+    body("primary", xml("a", "Primary")); body("fallback", xml("a", "Fallback")); slot(0, "p0", "primary");
+  }
+  @Test public void healthyPrimarySkipsHeadersAndNeverWritesSettings() throws Exception {
+    fallbackSetup(); Map<String, ?> before = new HashMap<String, Object>(prefs.getAll());
+    load(); assertEquals("Primary", title("A")); assertFalse(requests.contains(BASE + "fallback"));
+    // Number assignment is separate existing behavior; the user's guide fields never change.
+    assertEquals(before.get("live_epg_0"), prefs.getString("live_epg_0", ""));
+    assertTrue(LiveData.status.contains("Slot 1 guide user loaded"));
+  }
+  @Test public void everyPrimaryFailureIncludingEmptyValidXmlTriesHeader() throws Exception {
+    fallbackSetup();
+    for (String bad : new String[]{"", "garbage", "<html/>", "<tv>", "<tv/>", "<tv></tv>", "<tv><channel id='a'/></tv>"}) {
+      body("primary", bad); requests.clear(); load(); assertEquals("Fallback", title("A"));
+      assertEquals(Arrays.asList(BASE + "p0", BASE + "primary", BASE + "fallback"), new ArrayList<String>(requests));
+      assertTrue(LiveData.status.contains("guide user failed")); assertTrue(LiveData.status.contains("guide header loaded"));
+      assertEquals(BASE + "primary", LiveData.epg(app, 0));
+    }
+  }
+  @Test public void networkAndTimeoutAndHttpFailuresUseFallbackWithoutLeakingExceptionMessages() throws Exception {
+    fallbackSetup();
+    for (IOException error : new IOException[]{new IOException("https://user:SECRET@example.invalid/?token=SECRET"),
+        new SocketTimeoutException("SECRET"), new FileNotFoundException("HTTP 410 https://SECRET.invalid")}) {
+      Reply primary = new Reply(""); primary.error = error; replies.put(BASE + "primary", primary);
+      load(); assertEquals("Fallback", title("A")); assertFalse(LiveData.status.contains("SECRET"));
+      assertFalse(LiveData.status.contains(BASE));
+    }
+  }
+  @Test public void primaryIsRetriedFirstOnEveryRefreshAndReplacesFallbackWhenRecovered() throws Exception {
+    fallbackSetup(); fail("primary"); load(); assertEquals("Fallback", title("A"));
+    body("primary", xml("a", "Recovered")); requests.clear(); load(); assertEquals("Recovered", title("A"));
+    assertEquals(Arrays.asList(BASE + "p0", BASE + "primary"), new ArrayList<String>(requests));
+    assertEquals(1, LiveData.progs.get(channel("A").id).size()); assertEquals(BASE + "primary", LiveData.epg(app, 0));
+  }
+  @Test public void bothHeaderAttributesAndCommaAlternativesKeepOrderAndStopAfterSuccess() throws Exception {
+    body("p0", withHeader("url-tvg = ' " + BASE + "bad, " + BASE + "zero ' x-tvg-url=\"" + BASE + "good," + BASE + "unused\""));
+    fail("bad"); body("zero", "<tv/>"); body("good", xml("a", "Good")); body("unused", xml("a", "Unused"));
+    slot(0, "p0", ""); load(); assertEquals("Good", title("A"));
+    assertEquals(Arrays.asList(BASE + "p0", BASE + "bad", BASE + "zero", BASE + "good"), new ArrayList<String>(requests));
+    assertEquals("", LiveData.epg(app, 0));
+  }
+  @Test public void xTvgAloneSupportsCaseSingleQuotesAndUnquotedMetadata() throws Exception {
+    for (String header : new String[]{"X-TVg-URL='" + BASE + "good'", "x-tvg-url=" + BASE + "good"}) {
+      body("p0", withHeader(header)); body("good", xml("a", "Good")); slot(0, "p0", ""); load();
+      assertEquals("Good", title("A"));
+    }
+  }
+  @Test public void attributesInsideOtherQuotedValuesAndSimilarNamesAreNotNetworkCandidates() throws Exception {
+    List<String> found = new ArrayList<String>();
+    LiveData.guideHeaders("#EXTM3U note=\" url-tvg='https://unwanted.invalid' \" not-url-tvg='https://unwanted.invalid' url-tvg='first,second' x-tvg-url=third", found);
+    assertEquals(Arrays.asList("first", "second", "third"), found);
+    found.clear(); LiveData.guideHeaders("#EXTM3U note='unterminated url-tvg=unwanted", found); assertTrue(found.isEmpty());
+  }
+  @Test public void relativeMetadataUsesFinalPlaylistResponseLocation() throws Exception {
+    Reply playlist = new Reply(withHeader("url-tvg='../good'")); playlist.finalUrl = BASE + "redirect/list.m3u";
+    replies.put(BASE + "p0", playlist); body("good", xml("a", "Resolved")); slot(0, "p0", "");
+    load(); assertEquals("Resolved", title("A")); assertEquals(Arrays.asList(BASE + "p0", BASE + "good"), new ArrayList<String>(requests));
+  }
+  @Test public void allZeroOrFailedAlternativesPreserveLastGoodAcrossRestartAndNeverReplaceSavedUrl() throws Exception {
+    fallbackSetup(); fail("primary"); load(); assertEquals("Fallback", title("A")); byte[] good = bytes();
+    body("primary", "<tv/>"); body("fallback", "<tv></tv>"); load();
+    assertEquals("Fallback", title("A")); assertArrayEquals(good, bytes());
+    LiveData.channels.clear(); LiveData.progs.clear(); load(); assertEquals("Fallback", title("A")); assertArrayEquals(good, bytes());
+    body("fallback", xml("a", "Replacement")); load(); assertEquals("Replacement", title("A"));
+    assertEquals(1, LiveData.progs.get(channel("A").id).size()); assertEquals(BASE + "primary", LiveData.epg(app, 0));
+  }
+  @Test public void primaryZeroWithMissingHeadersKeepsLastGoodAndReportsNoHeaderUrl() throws Exception {
+    seed(); body("e0", "<tv/>"); load(); assertEquals("Original 0", title("Channel 0"));
+    assertTrue(LiveData.status.contains("Slot 1 guide user failed")); assertFalse(LiveData.status.contains(BASE));
+    // Fresh slot without either setting has no candidates and performs no speculative requests.
+    slot(0, "p0", ""); requests.clear(); load(); assertNull(title("Channel 0"));
+    assertTrue(LiveData.status.contains("Slot 1 guide header unavailable"));
+    assertFalse(requests.contains(BASE + "e0"));
+  }
+  @Test public void fallbackProgramsAndCachedFailuresRemainIsolatedBySlotEvenWithIdenticalTvgIds() throws Exception {
+    body("p0", withHeader("url-tvg='" + BASE + "a-guide'"));
+    body("p1", playlist("a", "B").replace("#EXTM3U", "#EXTM3U x-tvg-url='" + BASE + "b-guide'"));
+    body("a-guide", xml("a", "Only A")); body("b-guide", xml("a", "Only B")); fail("primary-a"); body("primary-b", "<tv/>");
+    slot(0, "p0", "primary-a"); slot(1, "p1", "primary-b"); load(); assertEquals("Only A", title("A")); assertEquals("Only B", title("B"));
+    fail("a-guide"); body("b-guide", xml("a", "New B")); load(); assertEquals("Only A", title("A")); assertEquals("New B", title("B"));
+  }
+
+  @Test public void nonmatchingOrOutOfWindowFeedCannotClearUsefulCachedResults() throws Exception {
+    fallbackSetup(); load(); assertEquals("Primary", title("A"));
+    body("primary", xml("other", "Wrong channel")); load(); assertEquals("Fallback", title("A"));
+    body("fallback", xml("other", "Also wrong")); load(); assertEquals("Fallback", title("A"));
+    assertEquals(1, LiveData.progs.get(channel("A").id).size());
+  }
+
 }

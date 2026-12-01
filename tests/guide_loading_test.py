@@ -134,6 +134,12 @@ public class LoadingTest {
     e.sendResponseHeaders(200,text.length);e.getResponseBody().write(text);
    }catch(Exception failure){throw new RuntimeException(failure);}finally{e.close();}});
   }
+  server.createContext("/gone",e->{e.sendResponseHeaders(410,-1);e.close();});
+  server.createContext("/redirect-playlist",e->{e.getResponseHeaders().add("Location","/dir/fallback.m3u");e.sendResponseHeaders(302,-1);e.close();});
+  server.createContext("/dir/fallback.m3u",e->{try{
+   byte[] text=("#EXTM3U url-tvg=\"../e0\"\n#EXTINF:-1 tvg-id=\"ch0\",Channel 0\nhttps://example.test/live\n").getBytes("UTF-8");
+   e.sendResponseHeaders(200,text.length);e.getResponseBody().write(text);
+  }finally{e.close();}});
   server.start();
   try{
    Context c=new Context(new File(args[0]),new File(args[1]));String base="http://127.0.0.1:"+server.getAddress().getPort();
@@ -240,7 +246,16 @@ public class LoadingTest {
    c.prefs.put("live_epg_2",base+"/missing");
    CountDownLatch failedDone=new CountDownLatch(1);LiveData.load(c,()->failedDone.countDown());waitFor(failedDone);
    ok(LiveData.ready&&!LiveData.loading);ok(LiveData.channels.size()==3&&LiveData.progs.size()==2);
-   ok(LiveData.status.contains("Slot 3 guide failed"));
+   ok(LiveData.status.contains("Slot 3 guide user failed"));
+   // Real HTTP 410 and redirect-relative header resolution, with unchanged saved primary.
+   c.prefs.put("live_m3u_0",base+"/redirect-playlist");c.prefs.put("live_epg_0",base+"/gone");
+   c.prefs.put("live_m3u_1","");c.prefs.put("live_m3u_2","");
+   CountDownLatch fallbackDone=new CountDownLatch(1);LiveData.load(c,()->fallbackDone.countDown());waitFor(fallbackDone);
+   ok(LiveData.channels.size()==1&&LiveData.progs.size()==1);
+   ok("Now".equals(LiveData.nowNext(LiveData.channels.get(0).id,System.currentTimeMillis())[0].title));
+   ok(LiveData.progs.get(LiveData.channels.get(0).id).get(0).source.equals(LiveData.sourceKey(base+"/e0")));
+   ok(LiveData.status.contains("Slot 1 guide user failed")&&LiveData.status.contains("Slot 1 guide header loaded"));
+   ok(!LiveData.status.contains(base)&&c.prefs.get("live_epg_0").equals(base+"/gone"));
    System.out.println(checks+" staged HTTP/XMLTV loader checks passed (join, barrier, atomic publish, all slots, failure completion)");
   }finally{firstGate.countDown();xmlGate.countDown();server.stop(0);http.shutdownNow();}
  }
@@ -251,7 +266,7 @@ with tempfile.TemporaryDirectory() as d:
     for n,text in files.items():
         f=p/n;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(text)
     for n in ['LiveData.java','PlaybackRequest.java','GuideLoadProgress.java','ChannelOrder.java','ChannelNumbers.java']:shutil.copy(src/n,p/n)
-    cp='/usr/share/java/com.android.json.jar:'+str(repo/'sdk/android-36/android.jar')
+    cp=os.environ.get('ANDROID_JSON_JAR','/usr/share/java/com.android.json.jar')+':'+str(repo/'sdk/android-36/android.jar')
     subprocess.run(['javac','--release','8','-cp',cp,'-d',d,*map(str,p.rglob('*.java'))],check=True)
     subprocess.run(['java','-cp',d+':'+cp,'com.android.cts.kitsunebihome.LoadingTest',d,str(repo/'assets')],check=True)
 guide=(src/'LiveGuide.java').read_text()
