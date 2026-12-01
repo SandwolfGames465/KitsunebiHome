@@ -36,7 +36,7 @@ final class PlaybackRequest {
       unsupported.add("header " + key);
   }
   void addOption(String rawKey, String rawValue) {
-    String key = rawKey.toLowerCase(Locale.US), val = header(rawValue);
+    String key = rawKey.trim().toLowerCase(Locale.US), val = header(rawValue);
     if (key.equals("http-user-agent")) { putHeader(headers, "User-Agent", val); return; }
     if (key.equals("http-referrer") || key.equals("http-referer")) { putHeader(headers, "Referer", val); return; }
     if (key.equals("http-cookie")) { putHeader(headers, "Cookie", val); return; }
@@ -65,11 +65,12 @@ final class PlaybackRequest {
     String key = rawName.trim().toLowerCase(Locale.US);
     if (key.startsWith("!")) key = key.substring(1);
     if (key.equals("http-user-agent")) key = "user-agent";
+    if (key.equals("http-origin")) key = "origin";
     if (key.equals("referrer") || key.equals("http-referrer") || key.equals("http-referer")) key = "referer";
     if (key.equals("cookies")) key = "cookie";
     if (!key.matches("[a-z0-9!#$%&'*+.^_`|~-]{1,64}")) return;
     String val = header(rawValue);
-    if (!val.isEmpty() && out.size() < 64) out.put(key, val);
+    if (!val.isEmpty() && (out.containsKey(key) || out.size() < 64)) out.put(key, val);
   }
   static void parseHeaderPairs(String suffix, Map<String, String> out) {
     for (String pair : suffix.split("[&|]")) {

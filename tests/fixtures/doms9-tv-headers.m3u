@@ -1,0 +1,13 @@
+#EXTM3U url-tvg="https://fixture.invalid/TV.xml"
+#EXTINF:-1 tvg-chno="1" tvg-id="WABC-DT.us_locals1" tvg-name="ABC" tvg-logo="" group-title="TV",ABC
+#EXTVLCOPT:http-user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/111.0.0.0 Safari/537.36
+https://fixture.invalid/channel-0.m3u8
+#EXTINF:-1 tvg-chno="2" tvg-id="ABC.News.Live.us2" tvg-name="ABC News Live" tvg-logo="" group-title="TV",ABC News Live
+https://fixture.invalid/channel-1.m3u8
+#EXTINF:-1 tvg-chno="38" tvg-id="CNN.HD.us2" tvg-name="CNN" tvg-logo="" group-title="TV",CNN
+#EXTVLCOPT:http-referrer=https://fixture.invalid/watch
+https://fixture.invalid/channel-2.m3u8
+#EXTINF:-1 tvg-chno="177" tvg-id="NFL.Dummy.us" tvg-name="[American Football] Carolina Panthers at Tampa Bay Buccaneers 1 (SPRTSBITE)" tvg-logo="" group-title="Live Events",[American Football] Carolina Panthers at Tampa Bay Buccaneers 1 (SPRTSBITE)
+#EXTVLCOPT:http-referrer=https://fixture.invalid/watch
+#EXTVLCOPT:http-user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/111.0.0.0 Safari/537.36
+https://fixture.invalid/channel-3.m3u8

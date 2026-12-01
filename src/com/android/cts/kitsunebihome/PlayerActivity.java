@@ -526,9 +526,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       try {
         media.setHWDecoderEnabled(!software, false);
         media.addOption(":http-reconnect");
-        for (Map.Entry<String, String> option : request.options.entrySet())
-          if (!live || !option.getKey().equals("network-caching"))
-            media.addOption(":" + option.getKey() + (option.getValue().isEmpty() ? "" : "=" + option.getValue()));
+        PlaybackMediaOptions.apply(media, request, live);
         // User-selected Live TV cache wins over any playlist default.
         if (live) {
           media.addOption(":network-caching=" + initialCache());

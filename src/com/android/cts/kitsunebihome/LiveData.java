@@ -113,7 +113,7 @@ public class LiveData {
         cur = new Channel(); cur.slot = slot; cur.tvgId = attr(l, "tvg-id"); cur.logo = attr(l, "tvg-logo"); cur.group = attr(l, "group-title"); cur.number = attr(l, "tvg-chno");
         int c = l.lastIndexOf(','); cur.name = c >= 0 ? l.substring(c + 1).trim() : attr(l, "tvg-name");
         if (cur.name.length() == 0) cur.name = attr(l, "tvg-name");
-      } else if (l.startsWith("#EXTVLCOPT:") && cur != null) {
+      } else if (l.regionMatches(true, 0, "#EXTVLCOPT:", 0, 11) && cur != null) {
         String opt = l.substring(11); int eq = opt.indexOf('=');
         String key = (eq < 0 ? opt : opt.substring(0, eq)).trim().toLowerCase(Locale.US);
         String val = PlaybackRequest.header(eq < 0 ? "" : opt.substring(eq + 1));
