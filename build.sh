@@ -17,6 +17,7 @@ sh tools/bootstrap-re2j.sh
 python3 tools/verify-audio-normalization.py
 rm -rf out; mkdir -p out/cls out/dex out/gen
 $AAPT2 compile --dir res -o out/res.zip
+PERF_NATIVE=
 PERF_RES=
 if [ "${PERFORMANCE_REPORT_TEST:-0}" = 1 ]; then
   mkdir -p out/performance-test-res/values
@@ -24,6 +25,7 @@ if [ "${PERFORMANCE_REPORT_TEST:-0}" = 1 ]; then
 <resources><string name="performance_report_test_endpoint" translatable="false">https://punctually-lastly-preeminent-armadillo.kitten.space/</string></resources>
 EOF
   $AAPT2 compile --dir out/performance-test-res -o out/performance-test-res.zip
+  PERF_NATIVE=-DFULL_VLC_TEST
   PERF_RES=out/performance-test-res.zip
 fi
 # libVLC includes helper views whose bytecode references org.videolan.R.
@@ -43,8 +45,8 @@ $AAPT2 link -o out/base.apk -I "$SDK" --manifest AndroidManifest.xml --min-sdk-v
 python3 tools/fix-androidx-r.py out/gen
 NDK=${ANDROID_NDK_HOME:-/home/kit/android-ndk-r25c}
 LLVM=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin
-$LLVM/aarch64-linux-android21-clang -shared -fPIC -O2 -Wall -Wextra -Werror -Wl,-z,max-page-size=16384 -Wl,-z,defs -Wl,-soname,libkitsunebiplayer.so native/player_log.c -Llibs/jni/arm64-v8a -lvlc -llog -o libs/jni/arm64-v8a/libkitsunebiplayer.so
-$LLVM/armv7a-linux-androideabi21-clang -shared -fPIC -O2 -Wall -Wextra -Werror -Wl,-z,max-page-size=16384 -Wl,-z,defs -Wl,-soname,libkitsunebiplayer.so native/player_log.c -Llibs/jni/armeabi-v7a -lvlc -llog -o libs/jni/armeabi-v7a/libkitsunebiplayer.so
+$LLVM/aarch64-linux-android21-clang -shared -fPIC -O2 -Wall -Wextra -Werror -Wl,-z,max-page-size=16384 -Wl,-z,defs -Wl,-soname,libkitsunebiplayer.so $PERF_NATIVE native/player_log.c -Llibs/jni/arm64-v8a -lvlc -llog -o libs/jni/arm64-v8a/libkitsunebiplayer.so
+$LLVM/armv7a-linux-androideabi21-clang -shared -fPIC -O2 -Wall -Wextra -Werror -Wl,-z,max-page-size=16384 -Wl,-z,defs -Wl,-soname,libkitsunebiplayer.so $PERF_NATIVE native/player_log.c -Llibs/jni/armeabi-v7a -lvlc -llog -o libs/jni/armeabi-v7a/libkitsunebiplayer.so
 VLC=libs/classes.jar
 AXJARS=$(ls $AX/jar/*.jar $AX/x/*/classes.jar | tr '\n' ':')
 javac -source 8 -target 8 -cp $SDK:$VLC:$AXJARS -d out/cls $(find src out/gen -name '*.java')

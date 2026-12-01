@@ -10,6 +10,10 @@ static int fake_clock(clockid_t id,struct timespec *t) {
 }
 #define clock_gettime fake_clock
 #include "../../native/player_diagnostics.h"
+#include "../../native/vlc_log_queue.h"
+static void full_message(const char *fmt,...) {
+    va_list a;va_start(a,fmt);full_log(0,"decoder",fmt,a);va_end(a);
+}
 static void log_message(const char *fmt,...) {
     va_list a;va_start(a,fmt);diag_capture(fmt,a);va_end(a);
 }
@@ -60,5 +64,17 @@ int main(void) {
     for(int i=0;i<100;i++){char module[40];snprintf(module,sizeof(module),"module_%d",i);log_message(diag_formats[11],"text renderer",module);}
     assert(diag_module_count==DIAG_MODULES);
     char tiny[16];diag_snapshot(tiny,sizeof(tiny));assert(tiny[15]==0);
+    full_message("disabled");assert(full_count==0);
+    full_config(1,now+10);
+    full_message("%s","unfiltered verbose record");
+    assert(full_count==1&&strcmp(full_rows[0].text,"unfiltered verbose record")==0);
+    for(int i=1;i<FULL_ROWS;i++)full_message("row %d",i);
+    full_message("overflow");assert(full_count==FULL_ROWS&&atomic_load(&full_lost)==1);
+    full_config(2,now+10);assert(full_count==0&&full_session==2);
+    pthread_mutex_lock(&full_lock);full_message("contention");pthread_mutex_unlock(&full_lock);
+    assert(full_count==0&&atomic_load(&full_lost)==1);
+    full_message("%09000d",1);assert(strstr(full_rows[0].text,"omitted")&&atomic_load(&full_lost)==2);
+    now+=10;full_message("expired");assert(full_count==1);
+    full_config(2,0);full_message("stopped");assert(full_count==1);
     puts("Native VLC consent, deadline, redaction, ring bounds, rate cap and nonblocking hook tests passed");
 }

@@ -7,12 +7,15 @@ import android.os.*;
 final class PlayerDiagnostics extends Binder {
   private static final String NAME="com.android.cts.kitsunebihome.PlaybackDiagnostics";
   private static final int CONFIG=IBinder.FIRST_CALL_TRANSACTION, SNAPSHOT=CONFIG+1, STOP=CONFIG+2;
+  private final android.content.Context context;
+  PlayerDiagnostics(android.content.Context c){context=c.getApplicationContext();}
   @Override protected boolean onTransact(int code,Parcel in,Parcel out,int flags) throws RemoteException {
     if(Binder.getCallingUid()!=android.os.Process.myUid())throw new SecurityException();
     in.enforceInterface(NAME);
-    if(code==STOP){PlayerLog.diagnosticsConfigure(0,0);PlayerSurfaces.configureObservations(0,0);return true;}
+    if(code==STOP){VlcFullLogs.configure(context,0,0,true);PlayerLog.diagnosticsConfigure(0,0);PlayerSurfaces.configureObservations(0,0);return true;}
     if(code==CONFIG) {
       long session=in.readLong(),remaining=in.readLong();
+      VlcFullLogs.configure(context,session,remaining, false);
       PlayerLog.diagnosticsConfigure(session,remaining);PlayerSurfaces.configureObservations(session,remaining);
       out.writeNoException();return true;
     }

@@ -17,6 +17,9 @@ extern void libvlc_log_get_context(const libvlc_log_t *, const char **, const ch
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 #include "player_diagnostics.h"
+#ifdef FULL_VLC_TEST
+#include "vlc_log_queue.h"
+#endif
 
 static char last_error[768];
 static char recent_log[4096];
@@ -79,6 +82,19 @@ static void sanitize(const char *in, char *out, size_t size) {
 }
 static void player_log(void *opaque, int level, const libvlc_log_t *ctx, const char *fmt, va_list args) {
     (void) opaque;
+#ifdef FULL_VLC_TEST
+    if (atomic_load(&full_until)) {
+        const char *source=NULL;
+        libvlc_log_get_context(ctx,&source,NULL,NULL);
+        va_list complete;
+        va_copy(complete,args); full_log(level,source,fmt,complete); va_end(complete);
+        /* Full capture never sends request text to logcat. */
+        va_list diagnostics;
+        va_copy(diagnostics,args); diag_capture(fmt,diagnostics); va_end(diagnostics);
+        if(level<2)capture_output(fmt,args);
+        return;
+    }
+#endif
     va_list diagnostics;
     va_copy(diagnostics, args); diag_capture(fmt, diagnostics); va_end(diagnostics);
     if (level < 2) { capture_output(fmt, args); return; } /* Selection metadata only. */
@@ -138,4 +154,64 @@ JNIEXPORT void JNICALL Java_com_android_cts_kitsunebihome_PlayerLog_nativeDiagno
 JNIEXPORT jstring JNICALL Java_com_android_cts_kitsunebihome_PlayerLog_nativeDiagnosticsSnapshot(JNIEnv *env, jclass type) {
     (void)type; char value[8192]; diag_snapshot(value, sizeof(value));
     return (*env)->NewStringUTF(env, value);
+}
+
+JNIEXPORT void JNICALL Java_com_android_cts_kitsunebihome_PlayerLog_nativeFullConfigure(JNIEnv *env,jclass type,jlong session,jlong until) {
+    (void)env; (void)type; (void)session; (void)until;
+#ifdef FULL_VLC_TEST
+    full_config(session,until);
+#endif
+}
+JNIEXPORT void JNICALL Java_com_android_cts_kitsunebihome_PlayerLog_nativeFullEvent(JNIEnv *env,jclass type,jboolean tune,jbyteArray value) {
+    (void)env; (void)type; (void)tune; (void)value;
+#ifdef FULL_VLC_TEST
+    char text[4096];
+    jsize length=(*env)->GetArrayLength(env,value);
+    if(length<0||(size_t)length>=sizeof(text))return;
+    (*env)->GetByteArrayRegion(env,value,0,length,(jbyte*)text);text[length]=0;
+    struct full_row *r=NULL;
+    if(tune) {
+        /* Tune boundaries must survive a full queue. The drain never does I/O under this lock. */
+        pthread_mutex_lock(&full_lock);
+        long long until=atomic_load(&full_until);
+        if(until>diag_now()) {
+            if(full_count==FULL_ROWS) {
+                full_read=(full_read+1)%FULL_ROWS;full_count--;atomic_fetch_add(&full_lost,1);
+            }
+            r=&full_rows[(full_read+full_count)%FULL_ROWS];
+            r->at=diag_now();r->level=-1;r->tune=++full_tune;
+            snprintf(r->module,sizeof(r->module),"player");
+        } else pthread_mutex_unlock(&full_lock);
+    } else r=full_reserve(-1,"player");
+    if(r)full_finish(r,snprintf(r->text,sizeof(r->text),"%s",text));
+#endif
+}
+JNIEXPORT jbyteArray JNICALL Java_com_android_cts_kitsunebihome_PlayerLog_nativeFullDrain(JNIEnv *env,jclass type,jlong session) {
+    (void)env; (void)type; (void)session;
+#ifdef FULL_VLC_TEST
+    /* Worker only. Take one record per lock, never through Binder. */
+    struct full_row row;
+    unsigned lost;
+    pthread_mutex_lock(&full_lock);
+    if (session!=full_session) { pthread_mutex_unlock(&full_lock); return NULL; }
+    lost=atomic_exchange(&full_lost,0);
+    if (!full_count && !lost) { pthread_mutex_unlock(&full_lock); return NULL; }
+    if (lost) {
+        row.at=diag_now();row.tune=0;row.level=-2;
+        snprintf(row.module,sizeof(row.module),"player");
+        snprintf(row.text,sizeof(row.text),"[records omitted or truncated=%u]",lost);
+    } else {
+        row=full_rows[full_read];
+        full_read=(full_read+1)%FULL_ROWS; full_count--;
+    }
+    pthread_mutex_unlock(&full_lock);
+    char packet[FULL_WIDTH+128];
+    int n=snprintf(packet,sizeof(packet),"%lld\n%u\n%d\n%s\n%s",row.at,row.tune,row.level,row.module,row.text);
+    if(n<0||(size_t)n>=sizeof(packet))return NULL;
+    jbyteArray bytes=(*env)->NewByteArray(env,n);
+    if(bytes)(*env)->SetByteArrayRegion(env,bytes,0,n,(const jbyte*)packet);
+    return bytes;
+#else
+    return NULL;
+#endif
 }

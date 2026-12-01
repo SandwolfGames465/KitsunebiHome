@@ -307,6 +307,7 @@ final class PerformanceReport implements Choreographer.FrameCallback {
         android.os.IBinder player=diagnosticOwner;
         if(player!=null)retainDiagnostics(PlayerDiagnostics.request(player,sessionStarted,0,true));
         text.append(processReport);
+        if(!endpoint.isEmpty())text.append("\nStandalone VLC LOGCHUNK uploads match the session start above.\n");
         text.append("\nPlayback diagnostics: exact allowlisted native VLC messages only; no media URLs, paths or free-form payloads. "
             +"Examples limited to 32 rows and one per category per second. Counts are observed messages, not measured dropped-frame totals. "
             +"Latest player snapshot only; hard-kill can lose up to 60 seconds. No player Choreographer sampling.\n");

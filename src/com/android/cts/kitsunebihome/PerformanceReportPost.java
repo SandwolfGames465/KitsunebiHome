@@ -17,7 +17,11 @@ final class PerformanceReportPost {
     return t;
   });
   static boolean send(String endpoint, byte[] body) {
-    if (body.length >= LIMIT) return false;
+    return send(endpoint,body,LIMIT,15_000);
+  }
+  static boolean sendLog(String endpoint,byte[] body,long timeout){return send(endpoint,body,VlcLogSpool.POST_LIMIT,timeout);}
+  private static boolean send(String endpoint,byte[] body,int limit,long timeout){
+    if (timeout<=0 || body.length >= limit) return false;
     HttpsURLConnection conn = null;
     ScheduledFuture<?> cutoff = null;
     try {
@@ -26,7 +30,7 @@ final class PerformanceReportPost {
       conn = (HttpsURLConnection) url.openConnection();
       final HttpsURLConnection bounded = conn;
       // Socket read/connect timeouts do not bound a blocked request-body write.
-      cutoff = DEADLINES.schedule(() -> bounded.disconnect(), 15, TimeUnit.SECONDS);
+      cutoff = DEADLINES.schedule(() -> bounded.disconnect(), timeout, TimeUnit.MILLISECONDS);
       conn.setInstanceFollowRedirects(false);
       conn.setConnectTimeout(7000);
       conn.setReadTimeout(7000);
