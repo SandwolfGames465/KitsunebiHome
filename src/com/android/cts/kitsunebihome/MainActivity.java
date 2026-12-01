@@ -401,7 +401,11 @@ public class MainActivity extends Activity {
       t.setPadding(dp(14), dp(10), dp(14), dp(8));
       t.setBackground(focusBg(0));
       t.setFocusable(true); t.setClickable(true); t.setTag(id);
-      t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { select(id); }});
+      t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+        // A tab tap is navigation, not a settings/catalog refresh request.
+        if (id.equals(cur)) { if (pager != null) pager.abort(); return; }
+        select(id);
+      }});
       t.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { tabMenu(id); return true; }});
       tabRow.addView(t);
     }
