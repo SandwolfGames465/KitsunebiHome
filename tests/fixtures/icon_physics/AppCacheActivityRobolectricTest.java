@@ -54,4 +54,19 @@ public class AppCacheActivityRobolectricTest {
     a.onPackageRemoved(new Intent(Intent.ACTION_PACKAGE_REMOVED).putExtra(Intent.EXTRA_REPLACING,true));drain();assertEquals(count,a.catalog().scans);
     a.onPackageRemoved(new Intent(Intent.ACTION_PACKAGE_CHANGED));drain();assertEquals(count+1,a.catalog().scans);
   }
+  @Test public void iconLayoutBindingDoesNotSerializePreferencesPerCellAndInvalidates() throws Exception {
+    final SharedPreferences real=a.sp;final int[] snapshots={0};
+    a.sp=(SharedPreferences)java.lang.reflect.Proxy.newProxyInstance(SharedPreferences.class.getClassLoader(),new Class[]{SharedPreferences.class},(proxy,method,args)->{
+      if(method.getName().equals("getAll"))snapshots[0]++;
+      return method.invoke(real,args);
+    });
+    IconLayout.State first=a.icons().layout();
+    for(int n=0;n<200;n++)assertSame(first,a.icons().layout());
+    assertEquals("cell binding must not repeatedly serialize preferences",0,snapshots[0]);
+    a.sp.edit().putString("homeApps","cache.two").commit();
+    IconLayout.State next=a.icons().layout();assertNotSame(first,next);assertEquals("cache.two",next.row(IconLayout.HOME).get(0).key);
+    a.loadApps();assertNotSame(next,a.icons().layout());
+    a.sp=real;assertNotSame(next,a.icons().layout());
+  }
+
 }

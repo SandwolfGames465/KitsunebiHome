@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
     return appCatalog;
   }
   List<ApplicationInfo> allApps = new ArrayList<ApplicationInfo>();
+  int appsVersion;
   Set<String> gameSet = new HashSet<String>();
   AppWidgetHost host; AppWidgetManager awm; boolean widgetsOk = true, recoOk = true; List<String> fullTabs = new ArrayList<String>();
   Handler h = new Handler(Looper.getMainLooper());
@@ -143,6 +144,7 @@ public class MainActivity extends Activity {
     AppCatalog cache = catalog(); cache.ensure();
     allApps.clear(); Set<String> hidden = HiddenApps.get(sp);
     for (ApplicationInfo i : cache.sorted) if (!hidden.contains(i.packageName)) allApps.add(i);
+    appsVersion++;
   }
 
   boolean isGame(ApplicationInfo a) {
@@ -1352,7 +1354,7 @@ public class MainActivity extends Activity {
   @Override protected void onStart() { super.onStart(); if(nowPlaying!=null)nowPlaying.start(); windowStarted=true; if(page!=null && page.dataIp!=null)page.dataIp.start(); registerRemoved(); if (syncReceiver == null) syncReceiver = LauncherSync.register(this, new Runnable() { public void run() { reloadFromPrefs(); }}); try { host.startListening(); } catch (Exception e) {} }
   @Override protected void onStop() { if(nowPlaying!=null)nowPlaying.stop(); windowStarted=false; if(page!=null && page.dataIp!=null)page.dataIp.stop(); if (statusIp != null) statusIp.stop(); super.onStop(); if (syncReceiver != null) { try { unregisterReceiver(syncReceiver); } catch (RuntimeException e) {} syncReceiver = null; } try { host.stopListening(); } catch (Exception e) {} stopTick(); }
   @Override protected void onPause() { PerformanceReport.get(this).stopLauncher(); if(updaterSetup!=null)updaterSetup.pause(); if (iconDrag != null) iconDrag.cancel(); if(statusIp!=null)statusIp.stop(); if (foreground == this) foreground = null; super.onPause(); }
-  @Override protected void onDestroy() { if (iconDrag != null) iconDrag.cancel(); if (appCatalog != null) appCatalog.close(); CarrierReapply.detach(this); Accent.stop(this);
+  @Override protected void onDestroy() { if (iconDrag != null) { iconDrag.cancel(); iconDrag.close(); } if (appCatalog != null) appCatalog.close(); CarrierReapply.detach(this); Accent.stop(this);
     if (statusIp != null) statusIp.stop();
     if (pager != null) pager.abort(); if (page != null) page.destroy(this); unregisterRemoved(); super.onDestroy(); }
   @Override protected void onResume() { super.onResume(); if(updaterSetup==null)updaterSetup=new UpdaterSetup(this); updaterSetup.resume(); CarrierReapply.attach(this, this); if (Accent.refresh(this)) accentChanged(); if(statusIp!=null)statusIp.start(); reloadFromPrefs(); SecureSettingsAccess.ensure(this); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); ChannelHealthJob.kick(this); ChannelHealthJob.watchNetwork(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); AeroDockBackground.refreshOn(this); ensureDirs(); updateHint(); if (page != null) {

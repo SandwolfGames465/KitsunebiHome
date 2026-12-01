@@ -1,6 +1,7 @@
 package com.android.cts.kitsunebihome;
 
 import android.content.pm.ApplicationInfo;
+import android.content.SharedPreferences;
 import android.graphics.*;
 import android.os.SystemClock;
 import android.view.*;
@@ -11,7 +12,10 @@ import java.util.*;
 final class IconDrag {
   final MainActivity a;
   IconLayout.State cached,draft;
-  String cachedSig="",catalogSig="",expected,container,itemId;
+  String expected,container,itemId;
+  SharedPreferences observed;
+  int cachedAppsVersion=-1;
+  final SharedPreferences.OnSharedPreferenceChangeListener layoutChanged=(prefs,key)->cached=null;
   final List<String> catalog=new ArrayList<String>();
   IconSurface.Binding candidate;
   View candidateView,ghost;
@@ -27,13 +31,19 @@ final class IconDrag {
   IconDrag(MainActivity a){this.a=a;}
   IconLayout.State layout(){
     if(draft!=null)return draft;
-    List<String> now=new ArrayList<String>();for(ApplicationInfo i:a.allApps)now.add(i.packageName);
-    String sig=IconLayout.signature(a.sp),cat=now.toString();
-    if(cached==null||!sig.equals(cachedSig)||!cat.equals(catalogSig)){
-      catalog.clear();catalog.addAll(now);cached=IconLayout.read(a.sp,catalog);cachedSig=sig;catalogSig=cat;
+    // Binding each visible cell used to serialize every preference and installed
+    // package again. Invalidate once on actual preference/catalog changes instead.
+    if(observed!=a.sp){
+      if(observed!=null)observed.unregisterOnSharedPreferenceChangeListener(layoutChanged);
+      observed=a.sp;observed.registerOnSharedPreferenceChangeListener(layoutChanged);cached=null;
+    }
+    if(cached==null||cachedAppsVersion!=a.appsVersion){
+      catalog.clear();for(ApplicationInfo i:a.allApps)catalog.add(i.packageName);
+      cached=IconLayout.read(a.sp,catalog);cachedAppsVersion=a.appsVersion;
     }
     return cached;
   }
+  void close(){if(observed!=null){observed.unregisterOnSharedPreferenceChangeListener(layoutChanged);observed=null;}}
   boolean busy(){return active||settling;}
   boolean isSource(String id){return (active||settling)&&id!=null&&id.equals(itemId);}
   List<IconSurface> surfaces(){
