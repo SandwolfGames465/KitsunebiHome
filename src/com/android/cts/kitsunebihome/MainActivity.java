@@ -412,6 +412,7 @@ public class MainActivity extends Activity {
     int oldFocus = root.getDescendantFocusability();
     if (fromTab) root.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
     try {
+    if (page != null && !cur.equals(id)) PerformanceReport.get(this).pulse(PerformanceReport.PAGING, pager, 220);
     pager.abort();
     PageRecord old = page;
     if (old != null) { old.destroy(this); unbind(old); }
@@ -542,7 +543,7 @@ public class MainActivity extends Activity {
         if (!open) r.setVisibility(View.GONE);
       }
     });
-    PerformanceReport.get(this).pulse(PerformanceReport.DOCK, r, 250);
+    PerformanceReport.get(this).pulse(PerformanceReport.DOCK, rec.view, 250);
     an.start();
   }
   class DockBox extends LinearLayout {

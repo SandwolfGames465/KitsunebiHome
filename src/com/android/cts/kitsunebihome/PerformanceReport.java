@@ -39,6 +39,7 @@ final class PerformanceReport implements Choreographer.FrameCallback {
   private final AtomicFile file;
   private final String endpoint;
   private PerformanceIntervals[] stats;
+  private final long[] interactionPulses;
   private volatile long deadline;
   private long activeUntil;
   private long elapsedDeadline;
@@ -95,12 +96,13 @@ final class PerformanceReport implements Choreographer.FrameCallback {
     app = c;
     if (!launcher) {
       ui = null; worker = null; state = null; file = null; endpoint = "";
-      power = null; displays = null; process = null;
+      power = null; displays = null; process = null; interactionPulses = null;
       return;
     }
     ui = new Handler(Looper.getMainLooper());
     worker = Executors.newSingleThreadExecutor();
     process = new PerformanceProcess();
+    interactionPulses = new long[LABELS.length];
     power = (android.os.PowerManager)c.getSystemService(Context.POWER_SERVICE);
     displays = (DisplayManager)c.getSystemService(Context.DISPLAY_SERVICE);
     state = c.getSharedPreferences("performance_report", 0);
@@ -153,7 +155,7 @@ final class PerformanceReport implements Choreographer.FrameCallback {
   }
   void start() {
     if (ui == null || deadline != 0 || finalizing) return;
-    stats = null; elapsedDeadline = 0;
+    stats = null; java.util.Arrays.fill(interactionPulses, 0); elapsedDeadline = 0;
     worker.execute(() -> diagnosticText = "");
     started = System.currentTimeMillis();
     deadline = started + PerformanceIntervals.DURATION_MS;
@@ -170,12 +172,13 @@ final class PerformanceReport implements Choreographer.FrameCallback {
     if (ui == null) return;
     view.addOnScrollListener(new RecyclerView.OnScrollListener() {
       @Override public void onScrolled(RecyclerView v, int dx, int dy) {
-        if ((dx != 0 || dy != 0) && v.getScrollState() != RecyclerView.SCROLL_STATE_IDLE)
+        if (dx != 0 || dy != 0)
           pulse(kind, v, 140);
       }
       @Override public void onScrollStateChanged(RecyclerView v, int state) {
-        if (state == RecyclerView.SCROLL_STATE_IDLE) stop(v);
-        else pulse(kind, v, 140);
+        // Keep the final traversal and short programmatic/D-pad scrolls in the
+        // same bounded window. IDLE alone must not erase an as-yet-unsampled scroll.
+        if (state != RecyclerView.SCROLL_STATE_IDLE || surface == v) pulse(kind, v, 140);
       }
     });
   }
@@ -186,7 +189,9 @@ final class PerformanceReport implements Choreographer.FrameCallback {
       pulse(OSD, owner, 220);
   }
   void pulse(int kind, View owner, long window) {
-    if (PlaybackPresence.active || !enabled() || owner == null || !owner.isAttachedToWindow() || !screenInteractive) return;
+    if (!enabled()) return;
+    interactionPulses[kind]++;
+    if (PlaybackPresence.active || owner == null || !owner.isAttachedToWindow() || !screenInteractive) return;
     if (kind != OSD && (GlobalOsd.visible() || !OsdDialog.OPEN.isEmpty())) return;
     if (surface != owner || scenario != kind || SystemClock.uptimeMillis() > activeUntil) {
       stop(null); samples()[kind].resetAnchor();
@@ -287,6 +292,7 @@ final class PerformanceReport implements Choreographer.FrameCallback {
         SystemClock.elapsedRealtime(), SystemClock.uptimeMillis());
     final long sessionStarted = started;
     final long sessionEnds = deadline == 0 ? started + PerformanceIntervals.DURATION_MS : deadline;
+    final long[] pulses = interactionPulses.clone();
     PerformanceIntervals[] copy = new PerformanceIntervals[LABELS.length];
     for (int i = 0; i < copy.length; i++) copy[i] = samples()[i].snapshot();
     worker.execute(() -> {
@@ -294,7 +300,7 @@ final class PerformanceReport implements Choreographer.FrameCallback {
         StringBuilder text = new StringBuilder("KitsunebiHome performance report\n").append(status)
             .append("\nMaximum collection window 72 hours. Collection deadline (UTC epoch ms)=").append(sessionEnds)
             .append("\nSession start (UTC epoch ms)=").append(sessionStarted)
-            .append("\nStatistics cover this recorder process lifetime only. CPU/app counters include background time. Frame intervals require a visible interactive surface and bounded interaction windows (scroll 140 ms, overlay input 220 ms); idle gaps reset anchors.\n")
+            .append("\nStatistics cover this recorder process lifetime only. CPU/app counters include background time. Frame intervals require a visible interactive surface and bounded interaction windows (scroll plus final traversal 140 ms, paging 190 to 220 ms, dock 140 to 250 ms, overlay input 220 ms); idle gaps reset anchors.\n")
             .append("N counts intervals between main-thread Choreographer frame timestamps during active interactions, not displayed frames, GPU time, or presentation FPS. Long intervals exceed 1.5x the reported display refresh interval (60 Hz fallback if unavailable); refresh changes reset anchors. Percentiles are rounded up to 0.25 ms bins (over 2000 ms grouped).\n")
             .append("Model=").append(field(Build.MODEL)).append("\nBuild=").append(field(Build.ID))
             .append("\nFingerprint=").append(field(Build.FINGERPRINT)).append("\nSDK=").append(Build.VERSION.SDK_INT).append('\n');
@@ -305,7 +311,11 @@ final class PerformanceReport implements Choreographer.FrameCallback {
             +"Examples limited to 32 rows and one per category per second. Counts are observed messages, not measured dropped-frame totals. "
             +"Latest player snapshot only; hard-kill can lose up to 60 seconds. No player Choreographer sampling.\n");
         text.append(diagnosticText.isEmpty()?"No native playback diagnostics observed.\n":diagnosticText);
-        for (int i = 0; i < copy.length; i++) text.append(copy[i].report(LABELS[i]));
+        for (int i = 0; i < copy.length; i++) {
+          text.append(copy[i].report(LABELS[i]));
+          text.append("  Interaction hook pulses=").append(pulses[i])
+              .append(" (not frames; can be ineligible while obscured or inactive)\n");
+        }
         byte[] data = text.toString().getBytes(StandardCharsets.UTF_8);
         FileOutputStream stream = file.startWrite();
         try { stream.write(data); file.finishWrite(stream); }
