@@ -20,7 +20,7 @@ import org.robolectric.shadows.*;
 @LooperMode(LooperMode.Mode.PAUSED)
 public class IconDragActivityRobolectricTest {
   MainActivity a;ActivityController<MainActivity> controller;
-  @Before public void before(){
+  @Before public void before() throws Exception{
     Context app=RuntimeEnvironment.getApplication();
     ShadowSettings.setCanDrawOverlays(true);
     OsdDialog.dismissAll();
@@ -32,7 +32,9 @@ public class IconDragActivityRobolectricTest {
       ResolveInfo ri=new ResolveInfo();ri.activityInfo=new ActivityInfo();ri.activityInfo.name="Main";ri.activityInfo.packageName=pkg;ri.activityInfo.applicationInfo=ai;ri.activityInfo.nonLocalizedLabel="App"+n;
       pm.addResolveInfoForIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),ri);
     }
-    controller=Robolectric.buildActivity(MainActivity.class).setup().visible();a=controller.get();a.select("home");layout();
+    controller=Robolectric.buildActivity(MainActivity.class).setup().visible();a=controller.get();
+    for(int n=0;n<3;n++){a.catalog().worker.submit(()->{}).get(10,java.util.concurrent.TimeUnit.SECONDS);Shadows.shadowOf(Looper.getMainLooper()).idle();}
+    a.select("home");layout();
   }
   @After public void after(){OsdDialog.dismissAll();if(a!=null){a.icons().cancel();a.h.removeCallbacksAndMessages(null);}if(controller!=null)controller.pause().stop().destroy();}
   void advance(long ms){Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms));}

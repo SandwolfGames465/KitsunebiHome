@@ -35,6 +35,14 @@ public class MainActivity extends Activity {
   PageRecord page, building; int pageGen;
   FilesPage filesPage;
   List<String> tabs = new ArrayList<String>();
+  AppCatalog appCatalog;
+  AppCatalog catalog() {
+    if (appCatalog == null) appCatalog = new AppCatalog(this, () -> {
+      appsDirty = true;
+      if (foreground == this) refreshAppsIfDirty();
+    });
+    return appCatalog;
+  }
   List<ApplicationInfo> allApps = new ArrayList<ApplicationInfo>();
   Set<String> gameSet = new HashSet<String>();
   AppWidgetHost host; AppWidgetManager awm; boolean widgetsOk = true, recoOk = true; List<String> fullTabs = new ArrayList<String>();
@@ -132,23 +140,9 @@ public class MainActivity extends Activity {
   }
 
   void loadApps() {
-    allApps.clear();
-    Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-    List<ResolveInfo> l = getPackageManager().queryIntentActivities(i, 0);
-    Intent i2 = new Intent(Intent.ACTION_MAIN).addCategory("android.intent.category.LEANBACK_LAUNCHER");
-    l.addAll(getPackageManager().queryIntentActivities(i2, 0));
-    Set<String> seen = new HashSet<String>();
-    Set<String> hidden = HiddenApps.get(sp);
-    for (ResolveInfo r : l) {
-      ApplicationInfo a = r.activityInfo.applicationInfo;
-      if (a.packageName.equals(getPackageName()) || hidden.contains(a.packageName)) continue;
-      if (seen.add(a.packageName)) allApps.add(a);
-    }
-    final PackageManager pm = getPackageManager();
-    Collections.sort(allApps, new Comparator<ApplicationInfo>() {
-      public int compare(ApplicationInfo x, ApplicationInfo y) {
-        return x.loadLabel(pm).toString().compareToIgnoreCase(y.loadLabel(pm).toString());
-      }});
+    AppCatalog cache = catalog(); cache.ensure();
+    allApps.clear(); Set<String> hidden = HiddenApps.get(sp);
+    for (ApplicationInfo i : cache.sorted) if (!hidden.contains(i.packageName)) allApps.add(i);
   }
 
   boolean isGame(ApplicationInfo a) {
@@ -580,9 +574,9 @@ public class MainActivity extends Activity {
   }
 
   void pickDock(final int slot) {
-    loadApps(); final PackageManager pm = getPackageManager();
+    loadApps();
     String[] names = new String[allApps.size()];
-    for (int i = 0; i < names.length; i++) names[i] = allApps.get(i).loadLabel(pm).toString();
+    for (int i = 0; i < names.length; i++) names[i] = catalog().label(allApps.get(i));
     new OsdDialog.Builder(this).setTitle("Dock slot " + (slot + 1)).setItems(names, new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
         String[] cur2 = new String[DOCK_MAX]; String[] old = sp.getString("dock", "").split(",");
@@ -616,13 +610,23 @@ public class MainActivity extends Activity {
 
   View cell(final ApplicationInfo a, int w) { return cell(a, w, false); }
   View cell(final ApplicationInfo a, int w, final boolean home) {
-    PackageManager pm = getPackageManager();
-    LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setGravity(Gravity.CENTER_HORIZONTAL);
+    return bindCell(null, a, w, home);
+  }
+  View bindCell(View recycled, final ApplicationInfo a, int w, final boolean home) {
+    LinearLayout c;
+    if (recycled instanceof LinearLayout && ((LinearLayout) recycled).getChildCount() == 2
+        && ((LinearLayout) recycled).getChildAt(0) instanceof ImageView) {
+      c = (LinearLayout) recycled;
+      catalog().bind((ImageView) c.getChildAt(0), a);
+      ((TextView) c.getChildAt(1)).setText(catalog().label(a));
+    } else {
+    c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setGravity(Gravity.CENTER_HORIZONTAL);
     c.setPadding(dp(4), dp(6), dp(4), dp(6)); c.setFocusable(true); c.setClickable(true); c.setBackground(focusBg(0));
-    ImageView iv = new ImageView(this); iv.setImageDrawable(a.loadIcon(pm));
+    ImageView iv = new ImageView(this); catalog().bind(iv, a);
     int s = dp(land ? 56 : 48); c.addView(iv, new LinearLayout.LayoutParams(s, s));
-    TextView t = new TextView(this); t.setText(a.loadLabel(pm)); t.setTextSize(land ? 14 : 12); t.setMaxLines(1); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    TextView t = new TextView(this); t.setText(catalog().label(a)); t.setTextSize(land ? 14 : 12); t.setMaxLines(1); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
     t.setGravity(Gravity.CENTER); t.setTextColor(0xffffffff); shadow(t); c.addView(t, new LinearLayout.LayoutParams(-1, -2));
+    }
     if (w > 0) c.setLayoutParams(new LinearLayout.LayoutParams(w, -2));
     c.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { launch(a.packageName); }});
     c.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { if (home) favMenu(a); else itemMenu(a); return true; }});
@@ -668,29 +672,58 @@ public class MainActivity extends Activity {
     if (r == Uninstall.DETAILS) Toast.makeText(this, "Opened app info. Uninstall it from there.", Toast.LENGTH_LONG).show();
     else if (r == Uninstall.FAILED) Toast.makeText(this, "Could not open uninstall or app info for " + pkg, Toast.LENGTH_LONG).show();
   }
-  /** Receiver stays registered until onDestroy so removals during the system dialog are seen. Only the app list is refreshed, never pins. */
-  BroadcastReceiver removedReceiver;
+  /** Keep cached metadata current even while stopped in another app. Refresh views only when resumed; never rewrite pins. */
+  BroadcastReceiver removedReceiver, externalAppsReceiver;
   boolean appsDirty;
   static boolean shouldRefreshRemoved(Intent i) {
     return i != null && Intent.ACTION_PACKAGE_REMOVED.equals(i.getAction()) && !i.getBooleanExtra(Intent.EXTRA_REPLACING, false);
   }
   void onPackageRemoved(Intent i) {
-    if (!shouldRefreshRemoved(i) || isFinishing() || isDestroyed()) return;
+    if (i == null || isFinishing() || isDestroyed()) return;
+    String action = i.getAction();
+    if (Intent.ACTION_PACKAGE_REMOVED.equals(action) && i.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return;
+    if (!Intent.ACTION_PACKAGE_REMOVED.equals(action) && !Intent.ACTION_PACKAGE_ADDED.equals(action)
+        && !Intent.ACTION_PACKAGE_CHANGED.equals(action) && !Intent.ACTION_PACKAGE_REPLACED.equals(action)
+        && !Intent.ACTION_EXTERNAL_APPLICATIONS_AVAILABLE.equals(action) && !Intent.ACTION_EXTERNAL_APPLICATIONS_UNAVAILABLE.equals(action)) return;
     if (iconDrag != null) iconDrag.cancel();
-    appsDirty = true;
-    if (foreground == this) refreshAppsIfDirty();
+    catalog().invalidate();
   }
   void refreshAppsIfDirty() {
     if (!appsDirty) return;
-    appsDirty = false; loadApps(); select(cur);
+    appsDirty = false; loadApps();
+    if (pager != null) pager.abort();
+    if (iconDrag != null) iconDrag.cancel();
+    if ("home".equals(cur) && page != null) {
+      rebindAppCells(page.view);
+      for (IconSurface surface : page.iconSurfaces) {
+        if (surface instanceof IconGrid) ((IconGrid) surface).invalidateCells();
+        surface.reload();
+      }
+    } else if ("apps".equals(cur) || "games".equals(cur)) select(cur);
+  }
+  void rebindAppCells(View v) {
+    if (!(v instanceof ViewGroup)) return;
+    ViewGroup g = (ViewGroup) v;
+    if (g.getChildCount() == 2 && g.getChildAt(0) instanceof ImageView && g.getChildAt(1) instanceof TextView) {
+      Object key = g.getChildAt(0).getTag();
+      if (key instanceof String) try {
+        ApplicationInfo i = catalog().info((String) key);
+        g.setVisibility(View.VISIBLE); catalog().bind((ImageView) g.getChildAt(0), i); ((TextView) g.getChildAt(1)).setText(catalog().label(i));
+      } catch (PackageManager.NameNotFoundException gone) { g.setVisibility(View.GONE); }
+    }
+    for (int n=0; n<g.getChildCount(); n++) rebindAppCells(g.getChildAt(n));
   }
   void registerRemoved() {
     if (removedReceiver != null) return;
     removedReceiver = new BroadcastReceiver() { public void onReceive(Context c, Intent i) { onPackageRemoved(i); } };
     IntentFilter f = new IntentFilter(Intent.ACTION_PACKAGE_REMOVED); f.addDataScheme("package");
+    f.addAction(Intent.ACTION_PACKAGE_ADDED); f.addAction(Intent.ACTION_PACKAGE_CHANGED); f.addAction(Intent.ACTION_PACKAGE_REPLACED);
     if (Build.VERSION.SDK_INT >= 33) registerReceiver(removedReceiver, f, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(removedReceiver, f);
+    externalAppsReceiver = new BroadcastReceiver() { public void onReceive(Context c, Intent i) { onPackageRemoved(i); } };
+    IntentFilter external = new IntentFilter(Intent.ACTION_EXTERNAL_APPLICATIONS_AVAILABLE); external.addAction(Intent.ACTION_EXTERNAL_APPLICATIONS_UNAVAILABLE);
+    if (Build.VERSION.SDK_INT >= 33) registerReceiver(externalAppsReceiver, external, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(externalAppsReceiver, external);
   }
-  void unregisterRemoved() { if (removedReceiver != null) { try { unregisterReceiver(removedReceiver); } catch (RuntimeException e) {} removedReceiver = null; } }
+  void unregisterRemoved() { if (externalAppsReceiver != null) { try { unregisterReceiver(externalAppsReceiver); } catch (RuntimeException e) {} externalAppsReceiver = null; } if (removedReceiver != null) { try { unregisterReceiver(removedReceiver); } catch (RuntimeException e) {} removedReceiver = null; } }
 
   void reportPrompt(final ApplicationInfo a, final String cat) {
     if (sp.getInt("reportAsked_" + a.packageName, 0) == 1) return;
@@ -746,7 +779,7 @@ public class MainActivity extends Activity {
       public int getCount() { return ll.size(); }
       public Object getItem(int i) { return ll.get(i); }
       public long getItemId(int i) { return i; }
-      public View getView(int i, View cv, ViewGroup p) { return cell(ll.get(i), 0, home); }
+      public View getView(int i, View cv, ViewGroup p) { return bindCell(cv, ll.get(i), 0, home); }
     });
     return g;
   }
@@ -1310,7 +1343,7 @@ public class MainActivity extends Activity {
     if (!cur.equals("home")) select("home");
   }
   @Override protected void onNewIntent(Intent i) { if (iconDrag != null) iconDrag.cancel(); super.onNewIntent(i); final boolean hadFolder = openFolder != null; openFolder = null; if (i.hasExtra("launcherAction")) { final String la = i.getStringExtra("launcherAction"); i.removeExtra("launcherAction"); setIntent(i); h.post(new Runnable() { public void run() { runLauncherAction(la); }}); } if (i.hasExtra("addMedia")) { final String am = i.getStringExtra("addMedia"); i.removeExtra("addMedia"); setIntent(i); h.post(new Runnable() { public void run() { addMedia(am); }}); } if (i.hasExtra("pickWidgetFull")) { final boolean pf = i.getBooleanExtra("pickWidgetFull", true); i.removeExtra("pickWidgetFull"); setIntent(i); h.post(new Runnable() { public void run() { pickWidget(pf); }}); } final String osdSection = i.getStringExtra(GlobalOsd.EXTRA_SECTION); if (osdSection != null) { i.removeExtra(GlobalOsd.EXTRA_SECTION); setIntent(i); if (GlobalOsd.allowedSection(osdSection)) h.post(new Runnable() { public void run() { LauncherControls.open(MainActivity.this, shopButton != null ? shopButton : root, osdSection); }}); return; } if (i.getBooleanExtra("showInputs", false)) { i.removeExtra("showInputs"); h.post(new Runnable() { public void run() { HostInputs.show(MainActivity.this); }}); return; } if (i.getBooleanExtra("showOsd", false)) { i.removeExtra("showOsd"); h.post(new Runnable() { public void run() { LauncherControls.showOsd(MainActivity.this); }}); return; } String ot = i.getStringExtra("openTab"); if (ot != null) { if ("livetv".equals(ot)) reloadFromPrefs(); if (TabOrder.unavailable(ot, widgetsOk, recoOk, TabState.detectLiveTv(this))) ot = "home"; if (!tabs.contains(ot)) { tabs.add(ot); saveTabs(); } select(ot); } else if (!"home".equals(cur) || hadFolder || page == null) select("home"); }
-  @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); build(); }
+  @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); if (appCatalog != null) appCatalog.configurationChanged(); build(); }
   @Override public void onRequestPermissionsResult(int rq, String[] p, int[] r) { if (rq == 10) { askedPhone = false; return; }
     if (rq == 9) { ensureDirs(); select(cur); return; }
     if ((rq == 7 || rq == 8) && (cur.equals("recommendations") || cur.equals("video") || cur.equals("music") || cur.equals("audiobooks") || cur.equals("books") || cur.equals("documents"))) select(cur); }
@@ -1318,7 +1351,7 @@ public class MainActivity extends Activity {
   @Override protected void onStart() { super.onStart(); if(nowPlaying!=null)nowPlaying.start(); windowStarted=true; if(page!=null && page.dataIp!=null)page.dataIp.start(); registerRemoved(); if (syncReceiver == null) syncReceiver = LauncherSync.register(this, new Runnable() { public void run() { reloadFromPrefs(); }}); try { host.startListening(); } catch (Exception e) {} }
   @Override protected void onStop() { if(nowPlaying!=null)nowPlaying.stop(); windowStarted=false; if(page!=null && page.dataIp!=null)page.dataIp.stop(); if (statusIp != null) statusIp.stop(); super.onStop(); if (syncReceiver != null) { try { unregisterReceiver(syncReceiver); } catch (RuntimeException e) {} syncReceiver = null; } try { host.stopListening(); } catch (Exception e) {} stopTick(); }
   @Override protected void onPause() { PerformanceReport.get(this).stopLauncher(); if(updaterSetup!=null)updaterSetup.pause(); if (iconDrag != null) iconDrag.cancel(); if(statusIp!=null)statusIp.stop(); if (foreground == this) foreground = null; super.onPause(); }
-  @Override protected void onDestroy() { if (iconDrag != null) iconDrag.cancel(); CarrierReapply.detach(this); Accent.stop(this);
+  @Override protected void onDestroy() { if (iconDrag != null) iconDrag.cancel(); if (appCatalog != null) appCatalog.close(); CarrierReapply.detach(this); Accent.stop(this);
     if (statusIp != null) statusIp.stop();
     if (pager != null) pager.abort(); if (page != null) page.destroy(this); unregisterRemoved(); super.onDestroy(); }
   @Override protected void onResume() { super.onResume(); if(updaterSetup==null)updaterSetup=new UpdaterSetup(this); updaterSetup.resume(); CarrierReapply.attach(this, this); if (Accent.refresh(this)) accentChanged(); if(statusIp!=null)statusIp.start(); reloadFromPrefs(); SecureSettingsAccess.ensure(this); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); ChannelHealthJob.kick(this); ChannelHealthJob.watchNetwork(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); AeroDockBackground.refreshOn(this); ensureDirs(); updateHint(); if (page != null) {

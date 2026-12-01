@@ -27,9 +27,9 @@ abstract class IconSurface {
     if(i==null)return false;
     if(IconLayout.folder(i.key))return a.icons().layout().names.contains(IconLayout.name(i.key));
     if(HiddenApps.get(a.sp).contains(i.key))return false;
-    try{a.getPackageManager().getApplicationInfo(i.key,0);}catch(Exception e){return false;}
+    try{a.catalog().info(i.key);}catch(Exception e){return false;}
     if (!IconLayout.HOME.equals(container) && !IconLayout.DOCK.equals(container) && a.sp.getBoolean("hideGamesFromApps", true)) {
-      try { if (a.isGame(a.getPackageManager().getApplicationInfo(i.key,0))) return false; } catch (Exception gone) { return false; }
+      try { if (a.isGame(a.catalog().info(i.key))) return false; } catch (Exception gone) { return false; }
     }
     if(IconLayout.APPS.equals(container)){
       for(String n:a.icons().layout().names)if(!a.icons().layout().local.contains(n))for(IconLayout.Item m:a.icons().layout().row(IconLayout.folderKey(n)))if(i.key.equals(m.key))return false;
@@ -51,7 +51,7 @@ abstract class IconSurface {
       TextView title=new TextView(a);title.setText(IconLayout.name(item.key));title.setTextSize(a.land?14:12);title.setTextColor(-1);title.setMaxLines(1);title.setGravity(Gravity.CENTER);a.shadow(title);
       c.addView(title,new LinearLayout.LayoutParams(-1,-2));v=c;
     }else {
-      try{ApplicationInfo ai=a.getPackageManager().getApplicationInfo(item.key,0);v=a.cell(ai,0,IconLayout.HOME.equals(container));}
+      try{ApplicationInfo ai=a.catalog().info(item.key);v=a.cell(ai,0,IconLayout.HOME.equals(container));}
       catch(Exception e){v=new View(a);}
     }
     bind(v,item,index);return v;
