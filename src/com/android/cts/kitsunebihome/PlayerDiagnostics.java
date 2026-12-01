@@ -10,13 +10,14 @@ final class PlayerDiagnostics extends Binder {
   @Override protected boolean onTransact(int code,Parcel in,Parcel out,int flags) throws RemoteException {
     if(Binder.getCallingUid()!=android.os.Process.myUid())throw new SecurityException();
     in.enforceInterface(NAME);
-    if(code==STOP){PlayerLog.diagnosticsConfigure(0,0);return true;}
+    if(code==STOP){PlayerLog.diagnosticsConfigure(0,0);PlayerSurfaces.configureObservations(0,0);return true;}
     if(code==CONFIG) {
-      PlayerLog.diagnosticsConfigure(in.readLong(),in.readLong());
+      long session=in.readLong(),remaining=in.readLong();
+      PlayerLog.diagnosticsConfigure(session,remaining);PlayerSurfaces.configureObservations(session,remaining);
       out.writeNoException();return true;
     }
     if(code==SNAPSHOT) {
-      out.writeNoException();out.writeString(PlayerLog.diagnosticsSnapshot());return true;
+      out.writeNoException();out.writeString(PlayerLog.diagnosticsSnapshot()+"\n"+PlayerSurfaces.observationSnapshot());return true;
     }
     return super.onTransact(code,in,out,flags);
   }

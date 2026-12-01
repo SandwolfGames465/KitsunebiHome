@@ -39,6 +39,6 @@ int main(void) {
  return 0;
 }
 """)
-    subprocess.run(["gcc","-std=c11","-Wall","-Wextra","-Werror","-Wno-format-truncation","-I"+str(d),"-I"+str(java/"include"),"-I"+str(java/"include/linux"),str(d/"test.c"),"-lpthread","-o",str(d/"test")],check=True)
+    subprocess.run(["gcc","-std=c11","-D_GNU_SOURCE","-Wall","-Wextra","-Werror","-Wno-format-truncation","-I"+str(d),"-I"+str(java/"include"),"-I"+str(java/"include/linux"),str(d/"test.c"),"-lpthread","-o",str(d/"test")],check=True)
     subprocess.run([str(d/"test")],check=True)
 print("Native module allowlist, ignored per-frame/private payloads, 8-line ring and clear pass")

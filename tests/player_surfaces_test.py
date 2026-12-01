@@ -10,7 +10,7 @@ test=r'''
 package com.android.cts.kitsunebihome;
 import android.app.Activity; import android.view.*; import android.widget.*; import org.junit.*; import static org.junit.Assert.*;
 import org.junit.runner.RunWith; import org.robolectric.*; import org.robolectric.annotation.*;
-import org.videolan.libvlc.interfaces.IVLCVout; import java.lang.reflect.*; import java.util.*;
+import org.videolan.libvlc.interfaces.IVLCVout; import java.lang.reflect.*; import java.util.*; import java.time.Duration; import android.os.*;
 @RunWith(RobolectricTestRunner.class) @Config(sdk=28,manifest=Config.NONE) @LooperMode(LooperMode.Mode.PAUSED)
 public class PlayerSurfacesTest {
  final List<String> calls=new ArrayList<String>(); final List<Object> args=new ArrayList<Object>(); boolean attached;
@@ -36,6 +36,22 @@ public class PlayerSurfacesTest {
   s.resize(640,360);
   for(SurfaceView v:new SurfaceView[]{s.video,s.subtitles}){assertEquals(640,v.getLayoutParams().width);assertEquals(360,v.getLayoutParams().height);assertEquals(Gravity.CENTER,((FrameLayout.LayoutParams)v.getLayoutParams()).gravity);}
  }
+ @Test public void repeatedDimensionsDoNotRequestLayoutOrChangeSurfaceParameters()throws Exception{
+  Activity a=Robolectric.buildActivity(Activity.class).setup().get();FrameLayout root=new FrameLayout(a);
+  PlayerSurfaces s=new PlayerSurfaces(a);s.addTo(root);s.resize(640,360);
+  Object videoParams=s.video.getLayoutParams(),subtitleParams=s.subtitles.getLayoutParams();
+  PlayerSurfaces.configureObservations(1234,60000);
+  for(int n=0;n<10000;n++)s.resize(640,360);
+  String snap=PlayerSurfaces.observationSnapshot();assertTrue(snap,snap.contains("resize-requests=10000 matched-size-changes=0"));
+  assertSame(videoParams,s.video.getLayoutParams());assertSame(subtitleParams,s.subtitles.getLayoutParams());
+  s.resize(320,180);snap=PlayerSurfaces.observationSnapshot();assertTrue(snap,snap.contains("matched-size-changes=1"));
+  // Reconfiguring the same consent session does not erase its observations.
+  PlayerSurfaces.configureObservations(1234,60000);assertEquals(snap,PlayerSurfaces.observationSnapshot());
+  PlayerSurfaces.configureObservations(0,0);s.resize(160,90);assertEquals(snap,PlayerSurfaces.observationSnapshot());
+  PlayerSurfaces.configureObservations(1235,1);Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2));
+  s.resize(80,45);assertTrue(PlayerSurfaces.observationSnapshot().contains("resize-requests=0 matched-size-changes=0"));
+ }
+
 }
 '''
 act=(repo/'src/com/android/cts/kitsunebihome/PlayerActivity.java').read_text()

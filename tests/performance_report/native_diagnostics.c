@@ -24,11 +24,28 @@ int main(void) {
     log_message(diag_formats[11],"decoder","../../secret");
     assert(diag_counts[11]==0);
     log_message(diag_formats[11],"decoder","mediacodec");
+    /* All choices in the same millisecond must survive the generic rate cap. */
+    log_message(diag_formats[11],"decoder","cc");
+    log_message(diag_formats[11],"text renderer","freetype");
+    log_message(diag_formats[11],"spu text","freetype");
+    log_message(diag_formats[11],"spu blending","blend");
+    log_message(diag_formats[11],"vout display","android_display");
+    assert(diag_module_count==6);
+    for(int i=0;i<10000;i++)log_message(diag_formats[11],"text renderer","freetype");
+    assert(diag_module_count==6);
+    log_message(diag_formats[11],"access","private");
+    log_message(diag_formats[11],"text renderer","/private/font.ttf");
+    log_message(diag_formats[11],"spu blending","private?token=secret");
+    assert(diag_module_count==6);
     log_message(diag_formats[5],90,100);
     log_message(diag_formats[7],-3);
     diag_snapshot(out,sizeof(out));
     assert(strstr(out,"late-picture=10000"));assert(strstr(out,"missing 25 ms"));
     assert(strstr(out,"using decoder module \"mediacodec\""));
+    assert(strstr(out,"using text renderer module \"freetype\""));
+    assert(strstr(out,"using spu blending module \"blend\""));
+    assert(strstr(out,"using vout display module \"android_display\""));
+    assert(strstr(out,"using decoder module \"cc\""));
     assert(strstr(out,"Stream buffering done (90 ms in 100 ms)"));
     assert(strstr(out,"got decoder error: -3"));assert(!strstr(out,"secret"));
     assert(!strstr(out,"GET"));assert(!strstr(out,"/sdcard"));
@@ -39,6 +56,9 @@ int main(void) {
     pthread_mutex_lock(&diag_lock);log_message(diag_formats[0],1L);pthread_mutex_unlock(&diag_lock);
     assert(diag_counts[0]==200); /* Snapshot contention never blocks the decoder. */
     diag_configure(2,0);log_message(diag_formats[0],200L);assert(diag_counts[0]==200);
-    diag_configure(3,now+10000);assert(diag_used==0);assert(diag_counts[0]==0);
+    diag_configure(3,now+10000);assert(diag_used==0);assert(diag_counts[0]==0);assert(diag_module_count==0);
+    for(int i=0;i<100;i++){char module[40];snprintf(module,sizeof(module),"module_%d",i);log_message(diag_formats[11],"text renderer",module);}
+    assert(diag_module_count==DIAG_MODULES);
+    char tiny[16];diag_snapshot(tiny,sizeof(tiny));assert(tiny[15]==0);
     puts("Native VLC consent, deadline, redaction, ring bounds, rate cap and nonblocking hook tests passed");
 }
