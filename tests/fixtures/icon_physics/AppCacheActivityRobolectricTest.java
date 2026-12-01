@@ -16,7 +16,7 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.shadows.*;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk={21,30},manifest=Config.NONE,qualifiers="w960dp-h640dp-land-mdpi")
+@Config(shadows=LauncherReturnRobolectricTest.Storage.class,sdk={21,30},manifest=Config.NONE,qualifiers="w960dp-h640dp-land-mdpi")
 @GraphicsMode(GraphicsMode.Mode.LEGACY)
 @LooperMode(LooperMode.Mode.PAUSED)
 public class AppCacheActivityRobolectricTest {
