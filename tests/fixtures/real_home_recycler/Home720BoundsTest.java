@@ -72,11 +72,6 @@ public class Home720BoundsTest {
   }
   void dockInside(){
     View dock=(View)a.dockRow1.getParent();
-    assertTrue("dock and scroller have independent relative constraints",a.page.view instanceof RelativeLayout);
-    RelativeLayout.LayoutParams dockLp=(RelativeLayout.LayoutParams)dock.getLayoutParams();
-    RelativeLayout.LayoutParams scrollLp=(RelativeLayout.LayoutParams)a.favGrid.rv.getLayoutParams();
-    assertEquals(RelativeLayout.TRUE,dockLp.getRules()[RelativeLayout.ALIGN_PARENT_BOTTOM]);
-    assertEquals(dock.getId(),scrollLp.getRules()[RelativeLayout.ABOVE]);
     Rect d=bounds(dock),page=bounds(a.page.view);
     assertEquals("bottom anchored independently of header",page.bottom,d.bottom);
     assertTrue(d.top>=page.top);assertTrue(d.bottom<=720-a.root.getPaddingBottom());
@@ -112,6 +107,11 @@ public class Home720BoundsTest {
     assertTrue("second row fully inside window",bounds(a.dockRow2).bottom<=720-a.root.getPaddingBottom());
     a.setDock(false);Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300));settle();
     assertEquals(dock,bounds(box));dockInside();
+    assertTrue("dock and scroller have independent relative constraints",a.page.view instanceof RelativeLayout);
+    RelativeLayout.LayoutParams dockLp=(RelativeLayout.LayoutParams)box.getLayoutParams();
+    RelativeLayout.LayoutParams scrollLp=(RelativeLayout.LayoutParams)a.favGrid.rv.getLayoutParams();
+    assertEquals(RelativeLayout.TRUE,dockLp.getRules()[RelativeLayout.ALIGN_PARENT_BOTTOM]);
+    assertEquals(box.getId(),scrollLp.getRules()[RelativeLayout.ABOVE]);
   }
   @Test public void oversizedWidgetsCannotMoveDockAt720p() throws Exception {check(false);}
   @Test public void actualWindowInsetsRemainReservedAt720p() throws Exception {check(true);assertEquals(48,a.root.getPaddingBottom());}
