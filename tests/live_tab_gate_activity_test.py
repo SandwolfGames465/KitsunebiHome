@@ -15,6 +15,17 @@ with tempfile.TemporaryDirectory(prefix='live-tab-gate-') as tmp:
         shutil.copy(src,q)
     shutil.copy(fixture/'LiveTabGateRobolectricTest.java',pkg)
     pass
+    # This landscape 960dp fixture is a tablet-class width, so the real qualified tablet dimensions must resolve.
+    aapt=Path(os.environ.get('AAPT2',str(repo/'tools/aapt2')))
+    if not aapt.is_file(): subprocess.check_call(['sh',str(repo/'tools/bootstrap-aapt2.sh')])
+    sdkjar=os.environ.get('ANDROID_JAR',str(repo/'sdk/android-36/android.jar'))
+    resarchive=work/'tablet-res.ap_'
+    subprocess.check_call([str(aapt),'compile','--dir',str(repo/'res'),'-o',str(work/'tablet-res.zip')])
+    subprocess.check_call([str(aapt),'link','-o',str(resarchive),'-I',sdkjar,'--manifest',str(repo/'AndroidManifest.xml'),'--min-sdk-version','21','--target-sdk-version','36','--java',str(dst),str(work/'tablet-res.zip')])
+    shutil.copy(repo/'tests/fixtures/icon_physics/TabletTestApplication.java',pkg)
+    (work/'src/test/resources').mkdir(parents=True,exist_ok=True)
+    (work/'src/test/resources/robolectric.properties').write_text('application=com.android.cts.kitsunebihome.TabletTestApplication\n')
+    test_env=dict(os.environ); test_env['JAVA_TOOL_OPTIONS']=test_env.get('JAVA_TOOL_OPTIONS','')+' -Dtablet.resourceArchive='+str(resarchive)
     for f in (repo/'out/gen').rglob('R.java'):
         q=dst/f.relative_to(repo/'out/gen');q.parent.mkdir(parents=True,exist_ok=True);shutil.copy(f,q)
     def dep(i,p):
@@ -33,5 +44,5 @@ with tempfile.TemporaryDirectory(prefix='live-tab-gate-') as tmp:
     if os.environ.get('HOME_TEST_OMIT_KTX'): jars=[p for p in jars if 'core-ktx' not in str(p)]
     pom=(fixture/'pom.xml').read_text().replace('</dependencies>',''.join(dep(i,p) for i,p in enumerate(jars))+'</dependencies>')
     (work/'pom.xml').write_text(pom)
-    subprocess.check_call([mvn,'-q','test']+(['-Dhome.expectMissingKtx=true'] if os.environ.get('HOME_TEST_OMIT_KTX') else []),cwd=work)
+    subprocess.check_call([mvn,'-q','test']+(['-Dhome.expectMissingKtx=true'] if os.environ.get('HOME_TEST_OMIT_KTX') else []),cwd=work,env=test_env)
     for report in (work/'target/surefire-reports').glob('*.txt'): print(report.read_text())

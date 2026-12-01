@@ -14,6 +14,12 @@ import org.robolectric.annotation.*;
 @Config(sdk=30)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class TabletPreviewRobolectricTest extends TabletSizingRobolectricTest {
+  /** Credible natural panel: pixels from the (portrait-normalised) config and dpi from diagonal tenths of an inch. */
+  void physicalDiagonal(int[] x){
+    int w=Math.min(x[2],x[3]),h=Math.max(x[2],x[3]);
+    if(x[5]<=0){phys(0,w,h);return;}
+    phys((float)(Math.hypot(w,h)/(x[5]/10.0)),w,h);
+  }
   void icons() {
     for(int n=0;n<50;n++){
       Bitmap b=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888);Canvas c=new Canvas(b);Paint paint=new Paint(3);
@@ -38,10 +44,11 @@ public class TabletPreviewRobolectricTest extends TabletSizingRobolectricTest {
   }
   @Test public void matchedBeforeAfterTabletPreviewsAndInsets() throws Exception {
     File folder=new File(System.getProperty("tablet.previewDir"));assertTrue(folder.isDirectory()||folder.mkdirs());
-    String[] names={"smalltablet-sw476-213dpi","fire7-sw520-160dpi","hd8-sw600-213dpi","onn-stock-sw713-180dpi-hd10","hd10-sw800-160dpi","hd10-sw800-240dpi"};
-    int[][] configs={{476,213,634,1067},{520,160,520,1024},{600,213,800,1280},{713,180,800,1280},{800,160,800,1280},{800,240,1200,1920}};
+    // sw, logical dpi, width, height, expected profile, physical diagonal inches (0 means no physical reading)
+    String[] names={"smalltablet-sw476-213dpi","fire7-sw520-160dpi","fire7-sw600-160dpi","hd8-sw600-213dpi","onn-stock-sw713-180dpi-hd10","hd10-sw800-160dpi","hd10-sw800-mdpi","hd10-sw800-240dpi"};
+    int[][] configs={{476,213,634,1067,1,68},{520,160,520,1024,1,70},{600,160,600,1024,1,70},{600,213,800,1280,2,80},{713,180,800,1280,3,80},{800,160,800,1280,3,100},{800,160,800,1280,3,0},{800,240,1200,1920,3,100}};
     for(int i=0;i<configs.length;i++)for(boolean before:new boolean[]{true,false}){
-      int[] x=configs[i];start(x[0],x[1],false,x[2],x[3],before);icons();
+      int[] x=configs[i];physicalDiagonal(x);start(x[0],x[1],false,x[2],x[3],before);icons();if(!before)assertEquals(names[i],x[4],a.tablet.profile);
       // Model the same conventional status/navigation insets for both captures.
       a.root.setPadding(0,a.dp(24),0,a.dp(48));layout(x[2],x[3]);
       if(!before)checkGeometry(a.tablet.row);
@@ -67,10 +74,10 @@ public class TabletPreviewRobolectricTest extends TabletSizingRobolectricTest {
   }
   @Test public void matchedLandscapeTabletPreviewsAndHomeBounds() throws Exception {
     File folder=new File(System.getProperty("tablet.previewDir"));assertTrue(folder.isDirectory()||folder.mkdirs());
-    String[] names={"smalltablet-land-sw476-213dpi","fire7-land-sw520-160dpi","hd8-land-sw600-213dpi","onn-land-sw713-180dpi","samsung-land-sw836-240dpi"};
-    int[][] configs={{476,213,1067,634},{520,160,1024,520},{600,213,1280,800},{713,180,1280,800},{836,240,2000,1254}};
+    String[] names={"smalltablet-land-sw476-213dpi","fire7-land-sw520-160dpi","fire7-land-sw600-160dpi","hd8-land-sw600-213dpi","onn-land-sw713-180dpi","samsung-land-sw836-240dpi"};
+    int[][] configs={{476,213,1067,634,1,68},{520,160,1024,520,1,70},{600,160,1024,600,1,70},{600,213,1280,800,2,80},{713,180,1280,800,3,80},{836,240,2000,1254,3,0}};
     for(int i=0;i<configs.length;i++)for(boolean before:new boolean[]{true,false}){
-      int[] x=configs[i];start(x[0],x[1],true,x[2],x[3],before);icons();a.root.setPadding(0,a.dp(24),a.dp(48),0);layout(x[2],x[3]);
+      int[] x=configs[i];physicalDiagonal(x);start(x[0],x[1],true,x[2],x[3],before);icons();if(!before)assertEquals(names[i],x[4],a.tablet.profile);a.root.setPadding(0,a.dp(24),a.dp(48),0);layout(x[2],x[3]);
       if(!before){assertEquals(8,a.homeAppsCols());checkGeometry(a.tablet.row);}
       writePreview(folder,names[i]+(before?"-before.png":"-after.png"),x[2],x[3]);
       // Home fixture has a real header and five populated dock slots, not fabricated app density.
@@ -93,7 +100,7 @@ public class TabletPreviewRobolectricTest extends TabletSizingRobolectricTest {
     try(FileOutputStream out=new FileOutputStream(new File(folder,name))){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,out));}finally{b.recycle();}
   }
   @Test public void increasedFontScaleKeepsCellLabelsAndInsetsInsideRows() throws Exception {
-    start(600,213,false,800,1280,false);
+    phys(188.7f,800,1280);start(600,213,false,800,1280,false);
     a.testResources=resources(600,213,false,800,1280,1.3f);a.onConfigurationChanged(a.testResources.getConfiguration());drain();icons();a.root.setPadding(0,a.dp(24),0,a.dp(48));layout(800,1280);
     checkGeometry(a.tablet.row);
   }

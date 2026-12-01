@@ -52,12 +52,40 @@ public class MainActivity extends Activity {
   boolean land;
   TabletLayout tablet;
   TabletLayout tabletDimensions() { return TabletLayout.from(this); }
+  private android.hardware.display.DisplayManager.DisplayListener displayListener;
+  private boolean displayRecheck;
+  /** Display metrics can change without a configuration callback; rebuild only when the tablet classification really differs. */
+  void displayChanged(int displayId) {
+    if (isFinishing() || isDestroyed() || displayRecheck || displayId != TabletLayout.displayId(this)) return;
+    displayRecheck = true;
+    h.post(new Runnable() { public void run() {
+      displayRecheck = false;
+      if (isFinishing() || isDestroyed() || root == null) return;
+      if (!TabletLayout.same(tabletDimensions(), tablet)) build();
+    }});
+  }
+  private void watchDisplays() {
+    android.hardware.display.DisplayManager dm = (android.hardware.display.DisplayManager) getSystemService(DISPLAY_SERVICE);
+    if (dm == null) return;
+    displayListener = new android.hardware.display.DisplayManager.DisplayListener() {
+      public void onDisplayAdded(int id) {}
+      public void onDisplayRemoved(int id) {}
+      public void onDisplayChanged(int id) { displayChanged(id); }
+    };
+    dm.registerDisplayListener(displayListener, h);
+  }
+  private void unwatchDisplays() {
+    android.hardware.display.DisplayManager dm = (android.hardware.display.DisplayManager) getSystemService(DISPLAY_SERVICE);
+    if (dm != null && displayListener != null) dm.unregisterDisplayListener(displayListener);
+    displayListener = null;
+  }
   // reopen media tabs after permission result
 
   public int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
+    watchDisplays();
     UpdaterController.get(this);
     Accent.refresh(this); Accent.watch(this, new Accent.Changed() { public void run() { if (!isFinishing() && !isDestroyed()) accentChanged(); }});
     sp = getSharedPreferences("k", 0);
@@ -1430,7 +1458,7 @@ public class MainActivity extends Activity {
   @Override protected void onStart() { super.onStart(); if(nowPlaying!=null)nowPlaying.start(); windowStarted=true; if(page!=null && page.dataIp!=null)page.dataIp.start(); registerRemoved(); if (syncReceiver == null) syncReceiver = LauncherSync.register(this, new Runnable() { public void run() { reloadFromPrefs(); }}); try { host.startListening(); } catch (Exception e) {} }
   @Override protected void onStop() { if(nowPlaying!=null)nowPlaying.stop(); windowStarted=false; if(page!=null && page.dataIp!=null)page.dataIp.stop(); if (statusIp != null) statusIp.stop(); super.onStop(); if (syncReceiver != null) { try { unregisterReceiver(syncReceiver); } catch (RuntimeException e) {} syncReceiver = null; } try { host.stopListening(); } catch (Exception e) {} stopTick(); }
   @Override protected void onPause() { PerformanceReport.get(this).stopLauncher(); if(updaterSetup!=null)updaterSetup.pause(); if (iconDrag != null) iconDrag.cancel(); if(statusIp!=null)statusIp.stop(); if (foreground == this) foreground = null; super.onPause(); }
-  @Override protected void onDestroy() { if (iconDrag != null) { iconDrag.cancel(); iconDrag.close(); } if (appCatalog != null) appCatalog.close(); CarrierReapply.detach(this); Accent.stop(this);
+  @Override protected void onDestroy() { unwatchDisplays(); if (iconDrag != null) { iconDrag.cancel(); iconDrag.close(); } if (appCatalog != null) appCatalog.close(); CarrierReapply.detach(this); Accent.stop(this);
     if (statusIp != null) statusIp.stop();
     if (pager != null) pager.abort(); if (page != null) page.destroy(this); discardRetainedHome(); unregisterRemoved(); super.onDestroy(); }
   @Override protected void onResume() { super.onResume(); if(updaterSetup==null)updaterSetup=new UpdaterSetup(this); updaterSetup.resume(); CarrierReapply.attach(this, this); if (Accent.refresh(this)) accentChanged(); if(statusIp!=null)statusIp.start(); reloadFromPrefs(); SecureSettingsAccess.ensure(this); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); ChannelHealthJob.kick(this); ChannelHealthJob.watchNetwork(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); AeroDockBackground.refreshOn(this); ensureDirs(); updateHint(); if (page != null) {
