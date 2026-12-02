@@ -1,0 +1,7 @@
+Explicit Shizuku operation hosting checkpoint
+
+API21-loadable facade returns unavailable below API24 before touching Context or Shizuku. On supported devices binding is an explicit worker-only action requiring existing Shizuku authorization and server version 13+. No permission request, Sui, root, ADB or fallback is introduced. This entry is not wired to application callers yet.
+
+Context-only UserService constructor requires verified own installed package/UID and root/shell hosting identity. Service is not exported/registered as an Android component. Typed Binder pins target identity and app caller UID using existing checked protocol. Per-user service tag, version and non-daemon lifetime are explicit. A connected Binder is not a successful privileged operation. Service teardown is reserved for its hosting UID. Close invalidates the client immediately and queues provider cleanup off the UI thread; dispatched outcomes may remain unknown.
+
+Full suite on android: /home/kit/backend-hosting-full-xml-dec2, 36 classes, 474 tests, zero failures/errors, three existing skips, actual exit zero. Production javac and D8 min21 passed for identical production sources under /home/kit/backend-hosting-proof-dec2. New tests exercise pre24 unavailable, main-thread rejection, foreign Context rejection and absence of an unverified no-arg service constructor. Existing protocol/identity/client tests remain green. No real Shizuku host, cross-process or physical-device execution validation is claimed. Durable handoff and application routing remain unfinished.
