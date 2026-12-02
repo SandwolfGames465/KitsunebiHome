@@ -26,6 +26,8 @@ final class PageRecord {
   boolean dockOpen;
   ValueAnimator dockAnimator;
   View dockAvoidance;
+  /** Dock container regardless of parent. dockVertical = landscape side dock hosted outside the page. */
+  View dockBox; boolean dockVertical; android.widget.ScrollView dockScroll; IconDock dock;
   TextView dataTv;
   DataWidgetIp dataIp;
   String dataId = DataUnits.DEFAULT_ID;
@@ -94,8 +96,9 @@ final class PageRecord {
     if (pendingSort != null) pendingSort.cancel(true);
     a.stopTick(this);
     if (dataIp != null) dataIp.stop(); dataIp=null;
+    a.dockDetach(this);
     activateTasks.clear(); latest.clear();
-    favGrid = null; dockRow1 = null; dockRow2 = null; dockAnimator = null; dockAvoidance = null; dataTv = null;
+    favGrid = null; dockRow1 = null; dockRow2 = null; dockAnimator = null; dockAvoidance = null; dockBox = null; dock = null; dockScroll = null; dataTv = null;
     guideIds.clear(); guideReturn = null; guidePager = null; filesPage = null; dataTick = null; pendingSort = null;
   }
 }

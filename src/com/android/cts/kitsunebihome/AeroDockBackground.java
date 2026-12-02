@@ -9,6 +9,9 @@ import java.io.File;
 final class AeroDockBackground extends Drawable {
   static final String KEY = "aeroDock";
   static boolean enabled(android.content.SharedPreferences sp) { return sp.getBoolean(KEY, true); }
+  static final int EDGE_TOP = 0, EDGE_LEFT = 1, EDGE_RIGHT = 2;
+  /** Which edge carries the thin highlight: top for the bottom dock, the content-facing vertical edge for the side dock. */
+  int edge = EDGE_TOP;
   static final int TINT = 0x33ffffff, EDGE_LIGHT = 0x88ffffff, FALLBACK = 0x44203040;
   private final MainActivity a; private final View host;
   private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG), fill = new Paint(), line = new Paint();
@@ -65,7 +68,12 @@ final class AeroDockBackground extends Drawable {
       if (highlight) lastSource = q; else lastInsetSource = q; c.drawBitmap(bm, new Rect(q[0], q[1], q[2], q[3]), b, paint); if (highlight) blits++;
     }
     fill.setColor(TINT); c.drawRect(b, fill);
-    if (highlight) c.drawRect(b.left, b.top, b.right, b.top + Math.max(1, a.dp(1)), line);
+    if (highlight) {
+      int w = Math.max(1, a.dp(1));
+      if (edge == EDGE_LEFT) c.drawRect(b.left, b.top, b.left + w, b.bottom, line);
+      else if (edge == EDGE_RIGHT) c.drawRect(b.right - w, b.top, b.right, b.bottom, line);
+      else c.drawRect(b.left, b.top, b.right, b.top + w, line);
+    }
   }
   @Override public void setAlpha(int x) {} @Override public void setColorFilter(ColorFilter f) {}
   @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }

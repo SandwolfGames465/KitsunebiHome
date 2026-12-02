@@ -30,6 +30,8 @@ final class TabManagement {
     items.add(recents ? "Recents row on Home: ON (tap to disable)" : "Recents row on Home: OFF (tap to enable)");
     items.add(hideDock ? "Hide dock: ON (tap to show)" : "Hide dock: OFF (tap to hide)");
     items.add("Dock columns: " + s.dockCols() + " (tap to change)");
+    final boolean dockRight = !"left".equals(s.sp.getString(MainActivity.DOCK_SIDE_KEY, "right"));
+    items.add("Landscape dock side: " + (dockRight ? "Right" : "Left") + " (tap to change)");
     new OsdDialog.Builder(a).setTitle("Tab Management").setItems(items.toArray(new String[0]), new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
         String c = items.get(w);
@@ -43,6 +45,8 @@ final class TabManagement {
           Toast.makeText(a, on ? "Files tab enabled" : "Files tab disabled", Toast.LENGTH_SHORT).show();
         } else if (c.startsWith("Hide dock")) {
           s.sp.edit().putBoolean("hideDock", !hideDock).apply(); LauncherSync.changed(a);
+        } else if (c.startsWith("Landscape dock side")) {
+          s.sp.edit().putString(MainActivity.DOCK_SIDE_KEY, dockRight ? "left" : "right").apply(); LauncherSync.changed(a);
         } else if (c.startsWith("Dock columns")) {
           dockColumns(a);
         } else {

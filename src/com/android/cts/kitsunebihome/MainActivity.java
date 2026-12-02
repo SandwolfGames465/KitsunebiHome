@@ -26,6 +26,8 @@ public class MainActivity extends Activity {
   IconDrag icons() { if (iconDrag == null) iconDrag = new IconDrag(this); return iconDrag; }
   void cancelIconTouch(MotionEvent e) { super.dispatchTouchEvent(e); }
   LinearLayout root, tabRow, content, hint;
+  /** Landscape only: horizontal shell (insets owner) holding the content column (root) and the full-height dock host. Null in portrait. */
+  LinearLayout shell; FrameLayout dockHost;
   StatusIp statusIp;
   boolean windowStarted;
   PublicIpLookup widgetIpLookup = PublicIpLookup.SHARED;
@@ -264,7 +266,7 @@ public class MainActivity extends Activity {
   /** Caller has detached the view. Retention never leaves callbacks running offscreen. */
   void releaseRecord(PageRecord r, boolean retainHome) {
     if (r == null) return;
-    unbind(r); r.deactivate(this);
+    unbind(r); r.deactivate(this); dockDetach(r);
     if (retainHome && "home".equals(r.id) && !r.destroyed
         && r.preferenceSignature.equals(preferenceSignature())) {
       if (r.dockAnimator != null) r.dockAnimator.end();
@@ -276,6 +278,7 @@ public class MainActivity extends Activity {
   void bind(PageRecord r) {
     favGrid = r.favGrid; dockRow1 = r.dockRow1; dockRow2 = r.dockRow2; dockOpen = r.dockOpen; dockAnimator = r.dockAnimator;
     dockAvoidance = r.dockAvoidance; dataTv = r.dataTv; guidePager = r.guidePager; filesPage = r.filesPage; dataTick = r.dataTick;
+    dockAttach(r);
   }
   /** Clears aliases only if they still point at the given record's objects. */
   void unbind(PageRecord r) {
@@ -367,7 +370,19 @@ public class MainActivity extends Activity {
     statusIp = new StatusIp(this, ipLabel);
     if (restartStatusIp) statusIp.start();
     if (wallpaper == null) wallpaper = new LauncherWallpaper(this);
-    wallpaper.attach(root);
+    View ui = root; shell = null; dockHost = null;
+    if (land) {
+      // The shell owns the system-bar padding so the dock spans the safe height beside search, tabs, content and status.
+      root.setFitsSystemWindows(false);
+      shell = new LinearLayout(this); shell.setOrientation(LinearLayout.HORIZONTAL); shell.setBackgroundColor(0); shell.setFitsSystemWindows(true);
+      dockHost = new FrameLayout(this); dockHost.setVisibility(View.GONE); dockHost.setClipChildren(true);
+      LinearLayout.LayoutParams hostLp = new LinearLayout.LayoutParams(dockWidth(), -1);
+      LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(0, -1, 1);
+      if (dockRight()) { shell.addView(root, colLp); shell.addView(dockHost, hostLp); }
+      else { shell.addView(dockHost, hostLp); shell.addView(root, colLp); }
+      ui = shell;
+    }
+    wallpaper.attach(ui);
     refreshTabs(); select(cur); updateHint();
   }
 
@@ -523,6 +538,43 @@ public class MainActivity extends Activity {
   }
 
   static final int DOCK_MAX = 16;
+  static final String DOCK_SIDE_KEY = "landDockSide";
+  /** Landscape dock side, default right. Only the literal "left" selects left. */
+  boolean dockRight() { return !"left".equals(sp.getString(DOCK_SIDE_KEY, "right")); }
+  /** Dock column width. Only the size tier varies it, placement and behavior are shared. */
+  int dockWidth() { int icon = tablet != null ? tablet.icon : dp(56); return Math.max(dp(88), icon + dp(28)); }
+  /** The view whose padding is the system-bar inset: the landscape shell, else the root column. */
+  View insetRoot() { return shell != null ? shell : root; }
+  /** Shows exactly the given record's landscape dock in the host (or hides the host). Never leaves another page's dock behind. */
+  void dockAttach(PageRecord r) {
+    if (dockHost == null) return;
+    View want = r != null && !r.destroyed && r.dockVertical ? r.dockBox : null;
+    for (int i = dockHost.getChildCount() - 1; i >= 0; i--) if (dockHost.getChildAt(i) != want) dockHost.removeViewAt(i);
+    if (want != null && want.getParent() != dockHost) {
+      if (want.getParent() instanceof ViewGroup) ((ViewGroup) want.getParent()).removeView(want);
+      dockHost.addView(want, new FrameLayout.LayoutParams(-1, -1));
+    }
+    dockHost.setVisibility(want != null ? View.VISIBLE : View.GONE);
+  }
+  /** Removes this record's dock from whichever host holds it, without touching another record's dock. */
+  void dockDetach(PageRecord r) {
+    if (r == null || r.dockBox == null) return;
+    if (r.dockBox.getParent() instanceof ViewGroup) ((ViewGroup) r.dockBox.getParent()).removeView(r.dockBox);
+    if (dockHost != null && dockHost.getChildCount() == 0) dockHost.setVisibility(View.GONE);
+  }
+  /** Dock slot whose centre is nearest the item's vertical centre, for key traversal into the side dock. Null when none. */
+  View dockSlotNear(PageRecord r, View from) {
+    if (r == null || r.dock == null || r.dockBox == null || !r.dockVertical || r.dockBox.getParent() != dockHost) return null;
+    int[] fl = new int[2]; from.getLocationOnScreen(fl); float y = fl[1] + from.getHeight() / 2f;
+    View best = null; float bd = Float.MAX_VALUE; Rect clip = new Rect(); int[] sl = new int[2];
+    for (View v : r.dock.slots) {
+      if (!v.isFocusable() || !v.getGlobalVisibleRect(clip)) continue;
+      v.getLocationOnScreen(sl); float d = Math.abs(sl[1] + v.getHeight() / 2f - y);
+      if (d < bd) { bd = d; best = v; }
+    }
+    if (best == null) for (View v : r.dock.slots) if (v.isFocusable()) { best = v; break; }
+    return best;
+  }
   /** Dock icons per row: 3 to 8, default 5. Each dock row holds this many slots. */
   int dockCols() { return Math.max(3, Math.min(8, sp.getInt("dockCols", 5))); }
 
@@ -572,16 +624,17 @@ public class MainActivity extends Activity {
     RelativeLayout.LayoutParams viewport = new RelativeLayout.LayoutParams(-1, -1);
     // Dock grows upward, revealing row 2 below the always-visible row 1.
     if (sp.getBoolean("hideDock", false)) { p.addView(r.favGrid.rv, viewport); return p; }
+    if (land) return landscapeDock(p, r, viewport);
     DockBox d = new DockBox(this); d.setOrientation(LinearLayout.VERTICAL);
     if (AeroDockBackground.enabled(sp)) { AeroDockBackground ab = new AeroDockBackground(this, d); d.setBackground(ab); ab.ensure(); }
     else d.setBackgroundColor(0x11000000);
     final GridLayout g1 = new GridLayout(this); final int dc = dockCols(); g1.setColumnCount(dc); g1.setRowCount(1);
     final GridLayout g2 = new GridLayout(this); g2.setColumnCount(dc); g2.setRowCount(1);
-    r.dockAvoidance = d;
+    r.dockAvoidance = d; r.dockBox = d;
     r.dockRow1 = g1; r.dockRow2 = g2; g2.setVisibility(View.GONE);
     d.addView(g1, new LinearLayout.LayoutParams(-1, -2));
     d.addView(g2, new LinearLayout.LayoutParams(-1, 0));
-    new IconDock(this, r, d, g1, g2, dc);
+    r.dock = new IconDock(this, r, d, g1, g2, dc, false);
     d.setId(View.generateViewId());
     RelativeLayout.LayoutParams dockBounds = new RelativeLayout.LayoutParams(-1, -2);
     dockBounds.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
@@ -591,11 +644,32 @@ public class MainActivity extends Activity {
     return p;
   }
 
+  /** Landscape: the dock is built here but stays detached until its record is the active page, then lives in dockHost. */
+  View landscapeDock(RelativeLayout p, PageRecord r, RelativeLayout.LayoutParams viewport) {
+    DockBox d = new DockBox(this); d.setOrientation(LinearLayout.VERTICAL); d.vertical = true;
+    AeroDockBackground ab = null;
+    if (AeroDockBackground.enabled(sp)) { ab = new AeroDockBackground(this, d); ab.edge = dockRight() ? AeroDockBackground.EDGE_LEFT : AeroDockBackground.EDGE_RIGHT; d.setBackground(ab); ab.ensure(); }
+    else d.setBackgroundColor(0x11000000);
+    ScrollView sv = new ScrollView(this); sv.setVerticalScrollBarEnabled(false); sv.setFillViewport(false); sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+    LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
+    final int dc = dockCols();
+    GridLayout g1 = new GridLayout(this); g1.setColumnCount(1);
+    GridLayout g2 = new GridLayout(this); g2.setColumnCount(1);
+    col.addView(g1, new LinearLayout.LayoutParams(-1, -2)); col.addView(g2, new LinearLayout.LayoutParams(-1, -2));
+    sv.addView(col, new FrameLayout.LayoutParams(-1, -2));
+    d.addView(sv, new LinearLayout.LayoutParams(-1, -1));
+    r.dockAvoidance = d; r.dockBox = d; r.dockVertical = true; r.dockScroll = sv; r.dockOpen = true;
+    r.dockRow1 = g1; r.dockRow2 = g2;
+    r.dock = new IconDock(this, r, d, g1, g2, dc, true);
+    p.addView(r.favGrid.rv, viewport);
+    return p;
+  }
+
   boolean dockOpen; GridLayout dockRow1, dockRow2; HomeFavoritesGrid favGrid;
   android.animation.ValueAnimator dockAnimator;
   void setDock(final boolean open) {
     if (sp.getBoolean("hideDock", false)) return;
-    final PageRecord rec = page; if (rec == null || !rec.active) return;
+    final PageRecord rec = page; if (rec == null || !rec.active || rec.dockVertical) return;
     final GridLayout r = rec.dockRow2; if (r == null || open == rec.dockOpen) return;
     if (rec.dockAnimator != null) { rec.dockAnimator.cancel(); rec.dockAnimator = null; }
     rec.dockOpen = open; dockOpen = open;
@@ -632,9 +706,10 @@ public class MainActivity extends Activity {
     an.start();
   }
   class DockBox extends LinearLayout {
-    float y0; boolean drag;
+    float y0; boolean drag, vertical;
     DockBox(Context c) { super(c); }
     @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+      if (vertical) return false;
       if (iconDrag != null && iconDrag.busy()) return false;
       int a = e.getActionMasked();
       if (a == MotionEvent.ACTION_DOWN) { y0 = e.getRawY(); drag = false; }
@@ -643,6 +718,7 @@ public class MainActivity extends Activity {
     }
     @Override public boolean onTouchEvent(MotionEvent e) {
       int a = e.getActionMasked();
+      if (vertical) return true;
       if (a == MotionEvent.ACTION_DOWN) return true;
       if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
         float dy = e.getRawY() - y0;

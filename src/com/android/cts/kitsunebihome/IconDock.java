@@ -10,8 +10,21 @@ final class IconDock extends IconSurface {
   final ViewGroup box;
   final GridLayout first,second;
   final List<View> slots=new ArrayList<View>();
-  IconDock(MainActivity a,PageRecord owner,ViewGroup box,GridLayout first,GridLayout second,int columns){
-    super(a,owner,IconLayout.DOCK,columns);this.box=box;this.first=first;this.second=second;reload();
+  /** Landscape side dock: saved order runs top to bottom (row 1 slots, then row 2), one slot per line. */
+  final boolean vertical;
+  IconDock(MainActivity a,PageRecord owner,ViewGroup box,GridLayout first,GridLayout second,int columns,boolean vertical){
+    super(a,owner,IconLayout.DOCK,columns);this.box=box;this.first=first;this.second=second;this.vertical=vertical;reload();
+  }
+  /** Edge auto-scroll while dragging an icon along an overflowing side dock. */
+  @Override void scroll(float screenY){
+    if(!vertical||owner.dockScroll==null)return;
+    RectF b=visual(owner.dockScroll);int edge=a.dp(40);
+    int dy=screenY<b.top+edge?-a.dp(12):screenY>b.bottom-edge?a.dp(12):0;
+    if(dy!=0)owner.dockScroll.scrollBy(0,dy);
+  }
+  private View focusable(int from,int step){
+    for(int i=from;i>=0&&i<slots.size();i+=step)if(slots.get(i).isFocusable()&&slots.get(i).getVisibility()==View.VISIBLE)return slots.get(i);
+    return null;
   }
   ViewGroup root(){return box;}
   View view(String id){for(View v:slots){Object t=v.getTag();if(t instanceof Binding){IconLayout.Item i=((Binding)t).item;if(i!=null&&i.id.equals(id))return v;}}return null;}
@@ -24,6 +37,12 @@ final class IconDock extends IconSurface {
       visible.add(item);View v=create(item,n);v.setAlpha(item!=null&&a.icons().isSource(item.id)?0:1);slots.add(v);
       v.setOnKeyListener((w,k,e)->{
         if(a.icons().busy())return false;
+        if(vertical){
+          // Explicit saved-order mapping: Up/Down walk the stack (scroll follows focus), edges stay put, Left/Right use normal traversal into content.
+          if(k!=KeyEvent.KEYCODE_DPAD_UP&&k!=KeyEvent.KEYCODE_DPAD_DOWN)return false;
+          if(e.getAction()==KeyEvent.ACTION_DOWN){View t=focusable(k==KeyEvent.KEYCODE_DPAD_UP?slot-1:slot+1,k==KeyEvent.KEYCODE_DPAD_UP?-1:1);if(t!=null)t.requestFocus();}
+          return true;
+        }
         if(k==KeyEvent.KEYCODE_DPAD_DOWN&&slot<columns){if(e.getAction()==KeyEvent.ACTION_DOWN){a.setDock(true);second.getChildAt(column).requestFocus();}return true;}
         if(k==KeyEvent.KEYCODE_DPAD_UP&&slot>=columns){if(e.getAction()==KeyEvent.ACTION_DOWN){first.getChildAt(column).requestFocus();a.setDock(false);}return true;}
         if(k==KeyEvent.KEYCODE_DPAD_UP&&slot<columns&&owner.favGrid!=null){
@@ -31,7 +50,8 @@ final class IconDock extends IconSurface {
         }
         return false;
       });
-      GridLayout.LayoutParams lp=new GridLayout.LayoutParams(GridLayout.spec(0),GridLayout.spec(column,1f));lp.width=0;
+      GridLayout.LayoutParams lp=vertical?new GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED),GridLayout.spec(0,1f)):new GridLayout.LayoutParams(GridLayout.spec(0),GridLayout.spec(column,1f));
+      lp.width=vertical?ViewGroup.LayoutParams.MATCH_PARENT:0;if(vertical)lp.height=ViewGroup.LayoutParams.WRAP_CONTENT;
       (n<columns?first:second).addView(v,lp);
     }
     animateAfter(old);

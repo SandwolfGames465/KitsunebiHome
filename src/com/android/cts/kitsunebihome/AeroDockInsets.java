@@ -28,8 +28,8 @@ final class AeroDockInsets extends Drawable implements View.OnAttachStateChangeL
     if (host.isAttachedToWindow()) onViewAttachedToWindow(host);
   }
   @Override public void onViewAttachedToWindow(View v) {
-    if (root != null || a.root == null) return;
-    root = a.root;
+    if (root != null || a.insetRoot() == null) return;
+    root = a.insetRoot();
     root.getOverlay().add(this);
     observer = host.getViewTreeObserver();
     observer.addOnPreDrawListener(this);
@@ -50,7 +50,7 @@ final class AeroDockInsets extends Drawable implements View.OnAttachStateChangeL
   void update() {
     if (root == null) return;
     boolean changed = false;
-    if (root != a.root || !host.isShown() || host.getBackground() != glass || !AeroDockBackground.enabled(a.sp)
+    if (root != a.insetRoot() || !host.isShown() || host.getBackground() != glass || !AeroDockBackground.enabled(a.sp)
         || (root.getPaddingLeft() == 0 && root.getPaddingRight() == 0 && root.getPaddingBottom() == 0)) {
       changed |= region(bottom, 0, 0, 0, 0);
       changed |= region(left, 0, 0, 0, 0);

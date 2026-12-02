@@ -64,6 +64,14 @@ final class HomeFavoritesGrid {
           View attached = findViewByPosition(adapterPosition(target));
           return attached != null ? IconGrid.focusTarget(attached) : focused;
         }
+        if ((d == FocusPolicy.LEFT || d == FocusPolicy.RIGHT) && item != null && self.act.dockHost != null && self.act.dockHost.getVisibility() == View.VISIBLE
+            && self.act.dockRight() == (d == FocusPolicy.RIGHT)) {
+          // Landscape side dock: the grid edge facing the dock leaves into it, at the nearest height.
+          int col = fp % self.cols;
+          if (d == FocusPolicy.RIGHT ? (col == self.cols - 1 || fp == apps.size() - 1) : col == 0) {
+            pending.clear(); View dock = self.act.dockSlotNear(self.owner, item); if (dock != null) return dock;
+          }
+        }
         int t = FocusPolicy.move(pending.base(fp), apps.size(), self.cols, d);
         if (t == FocusPolicy.NONE) { pending.clear(); return null; }
         if (t == FocusPolicy.EXIT_UP) {
@@ -101,6 +109,7 @@ final class HomeFavoritesGrid {
   /** Dock row 1 cell closest to the focused favorite's centre, or null. */
   View dockTarget(View item) {
     ViewGroup row = owner != null ? owner.dockRow1 : act.dockRow1;
+    if (owner != null && owner.dockVertical) return null;
     if (row == null || row.getChildCount() == 0 || item == null) return null;
     int[] loc = new int[2]; item.getLocationOnScreen(loc);
     float x = loc[0] + item.getWidth() / 2f;
