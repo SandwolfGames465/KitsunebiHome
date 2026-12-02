@@ -30,8 +30,7 @@ public class OsdDialog extends Dialog {
   /** Panel width a page() content asked for, in dp; the dialog window must be at least this wide or the panel is clipped on both sides. */
   int pageWidthDp;
   @Override public void setContentView(View v) {
-    Object w = v == null ? null : v.getTag();
-    pageWidthDp = w instanceof Integer ? (Integer) w : 0;
+    pageWidthDp = v instanceof PageFrame ? ((PageFrame) v).maxWidthDp : 0;
     super.setContentView(v);
   }
 
@@ -168,24 +167,31 @@ public class OsdDialog extends Dialog {
     return Math.min((int) (maxDp * m.density + 0.5f), (int) (m.widthPixels * 0.92f));
   }
 
+  /** Full-extent root of a page(): dims everything and keeps its one panel inside the width and height this root really has. */
+  static class PageFrame extends android.widget.FrameLayout {
+    final int maxWidthDp; Panel panel; int baseMaxHeight; final float dd;
+    PageFrame(Context c, int maxWidthDp) { super(c); this.maxWidthDp = maxWidthDp; dd = c.getResources().getDisplayMetrics().density; }
+    @Override protected void onMeasure(int w, int h) {
+      int margin = (int) (32 * dd + 0.5f);
+      int sw = View.MeasureSpec.getSize(w), sh = View.MeasureSpec.getSize(h);
+      if (panel != null) {
+        if (sw > 0) {
+          int avail = Math.max(0, sw - getPaddingLeft() - getPaddingRight() - margin);
+          ViewGroup.LayoutParams lp = panel.getLayoutParams();
+          int target = Math.min((int) (maxWidthDp * dd + 0.5f), avail);
+          if (lp.width != target) { lp.width = target; panel.setLayoutParams(lp); }
+        }
+        if (sh > 0) panel.maxHeight = Math.max(0, Math.min(baseMaxHeight, sh - getPaddingTop() - getPaddingBottom() - margin));
+      }
+      super.onMeasure(w, h);
+    }
+  }
+
   /** Centered orange panel page for Activity screens. content is placed in a measure-bounded scroll. Returns the root to pass to setContentView. */
   static View page(Context a, View content, int maxWidthDp) {
     float d = a.getResources().getDisplayMetrics().density;
     if (a instanceof android.app.Activity) ((android.app.Activity)a).getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xb0000000));
-    final int want = maxWidthDp; final float dd = d;
-    android.widget.FrameLayout frame = new android.widget.FrameLayout(a) {
-      /** Clamp the panel to the width this root really has, minus margins and insets, so it can never exceed the window. */
-      @Override protected void onMeasure(int w, int h) {
-        int size = View.MeasureSpec.getSize(w);
-        if (size > 0 && getChildCount() > 0) {
-          int avail = Math.max(0, size - getPaddingLeft() - getPaddingRight() - (int) (32 * dd + 0.5f));
-          View c = getChildAt(0); ViewGroup.LayoutParams lp = c.getLayoutParams();
-          int target = Math.min((int) (want * dd + 0.5f), avail);
-          if (lp.width != target) { lp.width = target; c.setLayoutParams(lp); }
-        }
-        super.onMeasure(w, h);
-      }
-    };
+    PageFrame frame = new PageFrame(a, maxWidthDp);
     Panel panel = new Panel(a, (int) (a.getResources().getDisplayMetrics().heightPixels * 0.92f));
     int p = (int) (8 * d); panel.setPadding(p, p, p, p);
     GradientDrawable pg = new GradientDrawable(); pg.setColor(0xf2172332); pg.setCornerRadius(18 * d); pg.setStroke((int) (2 * d), ORANGE);
@@ -195,7 +201,7 @@ public class OsdDialog extends Dialog {
     sc.addView(content);
     panel.addView(sc, new LinearLayout.LayoutParams(-1, -2));
     frame.addView(panel, new android.widget.FrameLayout.LayoutParams(panelWidth(a, maxWidthDp), -2, Gravity.CENTER));
-    frame.setTag(Integer.valueOf(maxWidthDp));
+    frame.panel = panel; frame.baseMaxHeight = panel.maxHeight;
     frame.setBackgroundColor(0x80000000);
     return frame;
   }

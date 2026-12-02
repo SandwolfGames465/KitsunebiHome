@@ -65,7 +65,7 @@ with tempfile.TemporaryDirectory(prefix='icon-physics-') as tmp:
                 jars.append(extracted)
     write_pom()
     try:
-        subprocess.check_call([mvn, '-q', 'test'], cwd=work, env=test_env)
+        subprocess.check_call([mvn, '-q', 'test'] + (['-Dtest=' + os.environ['ONLY_TESTS']] if os.environ.get('ONLY_TESTS') else []), cwd=work, env=test_env)
     finally:
         for report in sorted((work/'target/surefire-reports').glob('*.txt')):
             print(report.read_text())
