@@ -27,6 +27,13 @@ public class OsdDialog extends Dialog {
   private TextView btnPos, btnNeg, btnNeu;
   View selectedRow;
   View firstFocus;
+  /** Panel width a page() content asked for, in dp; the dialog window must be at least this wide or the panel is clipped on both sides. */
+  int pageWidthDp;
+  @Override public void setContentView(View v) {
+    Object w = v == null ? null : v.getTag();
+    pageWidthDp = w instanceof Integer ? (Integer) w : 0;
+    super.setContentView(v);
+  }
 
   // Ownership is captured only when opening a child, never by replaying its row callback.
   private final Context owner;
@@ -165,7 +172,20 @@ public class OsdDialog extends Dialog {
   static View page(Context a, View content, int maxWidthDp) {
     float d = a.getResources().getDisplayMetrics().density;
     if (a instanceof android.app.Activity) ((android.app.Activity)a).getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xb0000000));
-    android.widget.FrameLayout frame = new android.widget.FrameLayout(a);
+    final int want = maxWidthDp; final float dd = d;
+    android.widget.FrameLayout frame = new android.widget.FrameLayout(a) {
+      /** Clamp the panel to the width this root really has, minus margins and insets, so it can never exceed the window. */
+      @Override protected void onMeasure(int w, int h) {
+        int size = View.MeasureSpec.getSize(w);
+        if (size > 0 && getChildCount() > 0) {
+          int avail = Math.max(0, size - getPaddingLeft() - getPaddingRight() - (int) (32 * dd + 0.5f));
+          View c = getChildAt(0); ViewGroup.LayoutParams lp = c.getLayoutParams();
+          int target = Math.min((int) (want * dd + 0.5f), avail);
+          if (lp.width != target) { lp.width = target; c.setLayoutParams(lp); }
+        }
+        super.onMeasure(w, h);
+      }
+    };
     Panel panel = new Panel(a, (int) (a.getResources().getDisplayMetrics().heightPixels * 0.92f));
     int p = (int) (8 * d); panel.setPadding(p, p, p, p);
     GradientDrawable pg = new GradientDrawable(); pg.setColor(0xf2172332); pg.setCornerRadius(18 * d); pg.setStroke((int) (2 * d), ORANGE);
@@ -175,6 +195,8 @@ public class OsdDialog extends Dialog {
     sc.addView(content);
     panel.addView(sc, new LinearLayout.LayoutParams(-1, -2));
     frame.addView(panel, new android.widget.FrameLayout.LayoutParams(panelWidth(a, maxWidthDp), -2, Gravity.CENTER));
+    frame.setTag(Integer.valueOf(maxWidthDp));
+    frame.setBackgroundColor(0x80000000);
     return frame;
   }
 
@@ -330,9 +352,14 @@ public class OsdDialog extends Dialog {
     if (panel != null) LauncherProbe.get(getContext()).pulse(LauncherProbe.OSD, panel, 230);
     Window w = getWindow();
     w.setBackgroundDrawableResource(android.R.color.transparent);
-    w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); w.setDimAmount(0.5f);
     w.setGravity(Gravity.CENTER);
-    w.setLayout(panelWidth(getContext(), 440), WindowManager.LayoutParams.WRAP_CONTENT);
+    if (pageWidthDp > 0) {
+      // Full-extent window: its own root dims the whole screen and centers a panel bounded by the available width.
+      w.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
+    } else {
+      w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); w.setDimAmount(0.5f);
+      w.setLayout(panelWidth(getContext(), 440), WindowManager.LayoutParams.WRAP_CONTENT);
+    }
     View f = firstFocus;
     if (f != null && body != null && !containsEdit(body)) {
       f.requestFocus();
