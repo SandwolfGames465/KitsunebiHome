@@ -19,6 +19,7 @@ public class TabletImmersiveInsetsTest {
   @Before public void boot(){
     Context app=RuntimeEnvironment.getApplication();
     app.getSharedPreferences("k",0).edit().clear().putBoolean("permOnboarded",true).putString("homeApps","").commit();
+    app.getSharedPreferences("last_input",0).edit().putString("lastInputKind","generic").commit();
     c=Robolectric.buildActivity(MainActivity.class).setup().visible();a=c.get();drain();
   }
   void drain(){Shadows.shadowOf(Looper.getMainLooper()).idle();}
@@ -65,5 +66,28 @@ public class TabletImmersiveInsetsTest {
     assertNotNull(TabletLayout.from(a));assertNotNull(a.tablet);
     dispatch(true,24);assertEquals(H-48,bottomOf(a.dockHost));assertEquals(H-48,bottomOf(a.root));
     dispatch(false,0);assertEquals(H,bottomOf(a.dockHost));
+  }
+  WindowInsets typed(int l,int tp,int r,int b,int imeB,boolean navShown){
+    return new WindowInsets.Builder()
+      .setInsets(WindowInsets.Type.statusBars(),Insets.of(0,tp,0,0))
+      .setInsets(WindowInsets.Type.navigationBars(),navShown?Insets.of(l,0,r,b):Insets.NONE)
+      .setInsetsIgnoringVisibility(WindowInsets.Type.navigationBars(),Insets.of(l,0,r,b))
+      .setInsets(WindowInsets.Type.ime(),Insets.of(0,0,0,imeB))
+      .setInsets(WindowInsets.Type.displayCutout(),Insets.of(30,0,0,0)).build();}
+  @Test public void visibleHintStripSitsOnPhysicalBottomWhenNavHidden(){
+    a.updateHint();drain();
+    View strip=(View)a.hint.getParent();
+    assertEquals("hint text visible",View.VISIBLE,a.hint.getVisibility());assertTrue(a.hint.getChildCount()>0&&strip.getVisibility()==View.VISIBLE);
+    dispatch(false,0);assertEquals(H,bottomOf(strip));
+    dispatch(true,24);assertEquals(H-48,bottomOf(strip));
+  }
+  @Test public void sideBarCutoutAndImeAreIndependent(){
+    View d=a.getWindow().getDecorView();layout();
+    d.dispatchApplyWindowInsets(typed(0,0,60,48,0,true));layout();
+    assertEquals(60,a.shell.getPaddingRight());assertEquals(30,a.shell.getPaddingLeft());assertEquals(48,a.shell.getPaddingBottom());
+    d.dispatchApplyWindowInsets(typed(0,0,60,48,0,false));layout();
+    assertEquals(0,a.shell.getPaddingRight());assertEquals(30,a.shell.getPaddingLeft());assertEquals(0,a.shell.getPaddingBottom());
+    d.dispatchApplyWindowInsets(typed(0,0,60,48,300,false));layout();
+    assertEquals("ime kept, nav hidden",300,a.shell.getPaddingBottom());
   }
 }
