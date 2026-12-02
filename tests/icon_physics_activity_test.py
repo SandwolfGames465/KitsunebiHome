@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory(prefix='icon-physics-') as tmp:
     subprocess.check_call([str(aapt), 'compile', '--dir', str(repo/'res'), '-o', str(work/'tablet-res.zip')])
     subprocess.check_call([str(aapt), 'link', '-o', str(archive), '-I', sdk,
         '--manifest', str(repo/'AndroidManifest.xml'), '--min-sdk-version', '21', '--target-sdk-version', '36',
-        '--java', str(dst), str(work/'tablet-res.zip')])
+        '--java', str(dst), '-A', str(repo/'assets'), str(work/'tablet-res.zip')])
     test_env = dict(os.environ)
     previews = test_env.get('TABLET_PREVIEW_DIR', str(work/'tablet-previews'))
     test_env['JAVA_TOOL_OPTIONS'] = test_env.get('JAVA_TOOL_OPTIONS', '') + ' -Dtablet.resourceArchive=' + str(archive) + ' -Dtablet.previewDir=' + previews

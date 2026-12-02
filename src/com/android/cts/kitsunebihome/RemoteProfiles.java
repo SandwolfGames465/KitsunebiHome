@@ -107,6 +107,23 @@ public final class RemoteProfiles {
   static String hints(Context c, String id) {
     return profile(c, id).optString("hints", "");
   }
+  /** Shared owned vector geometry, including generic remote fallback. No font glyph fallback. */
+  static Drawable vector(Context c, String buttonId, int color, int size) {
+    int rid;
+    switch (buttonId) {
+      case "select": rid = R.drawable.ri_select; break;
+      case "back": rid = R.drawable.ri_back; break;
+      case "home": rid = R.drawable.ri_home; break;
+      case "menu": rid = R.drawable.ri_menu; break;
+      case "settings": rid = R.drawable.ri_settings; break;
+      case "guide": rid = R.drawable.ri_guide; break;
+      default: return null;
+    }
+    Drawable v = c.getDrawable(rid);
+    if (v == null) return null;
+    v = v.mutate(); v.setTint(color); v.setBounds(0, 0, size, size);
+    return v;
+  }
   /** Density-sized glyph badge, suitable for compound drawables. Set its contentDescription separately. */
   public static Drawable drawable(Context c, String buttonId, int color) {
     final String text = glyph(c, buttonId);

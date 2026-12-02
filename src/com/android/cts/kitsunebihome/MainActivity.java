@@ -1576,7 +1576,7 @@ public class MainActivity extends Activity {
       hint.removeAllViews(); t = new TextView(this); t.setTextColor(0xffffffff);
       t.setPadding(dp(12), dp(6), dp(12), dp(6)); hint.addView(t);
     }
-    if (!text.contentEquals(t.getText())) t.setText(ControllerGlyphs.decorate(text));
+    if (!text.contentEquals(t.getText())) t.setText(HintGlyphs.decorate(this, text, t.getCurrentTextColor(), t.getTextSize()));
     hint.setVisibility(View.VISIBLE);
     immersiveHint(true); if(statusIp!=null)statusIp.refresh();
   }
