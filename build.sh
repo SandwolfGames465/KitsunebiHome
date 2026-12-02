@@ -12,6 +12,7 @@ sh tools/bootstrap-vlc.sh
 sh tools/bootstrap-r8.sh
 sh tools/bootstrap-dexlib.sh
 sh tools/bootstrap-adb-runtime.sh
+sh tools/bootstrap-privileged-runtime.sh
 sh tools/bootstrap-apksig-runtime.sh
 sh tools/bootstrap-re2j.sh
 python3 tools/verify-audio-normalization.py
