@@ -48,7 +48,7 @@ final class UpdateRebootBarrier {
     }
 
     String reserveInstall(String backend, String packageName, long version) {
-        if (backend==null || !(backend.equals("app") || backend.equals("adb") || backend.equals("root"))
+        if (backend==null || !(backend.equals("app") || backend.equals("adb") || backend.equals("root") || backend.equals("shizuku"))
                 || packageName==null || !packageName.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")
                 || version<0) return null;
         return reserve(new State(Kind.INSTALL, UUID.randomUUID().toString(),backend,packageName,version,-1));
@@ -195,7 +195,7 @@ final class UpdateRebootBarrier {
             long version=Long.parseLong(p.getProperty("version"));
             int session=Integer.parseInt(p.getProperty("session"));
             if(version<0 || session < -1) return unknown();
-            if(k==Kind.INSTALL && (!(backend.equals("app")||backend.equals("adb")||backend.equals("root"))
+            if(k==Kind.INSTALL && (!(backend.equals("app")||backend.equals("adb")||backend.equals("root")||backend.equals("shizuku"))
                     || !pkg.matches("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) return unknown();
             return new State(k,token,backend,pkg,version,session);
         } catch(RuntimeException bad) { return unknown(); }

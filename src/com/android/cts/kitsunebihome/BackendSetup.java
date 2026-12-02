@@ -31,6 +31,7 @@ final class BackendSetup {
         if(s.kind==UpdateRebootBarrier.Kind.INSTALL){
             if("root".equals(s.backend))return BackendHandoff.Provider.ROOT;
             if("adb".equals(s.backend))return BackendHandoff.Provider.ADB;
+            if("shizuku".equals(s.backend))return BackendHandoff.Provider.SHIZUKU;
             return BackendHandoff.Provider.APP;
         }
         if(s.kind==UpdateRebootBarrier.Kind.COUNTDOWN){

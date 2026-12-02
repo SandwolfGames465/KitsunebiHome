@@ -194,6 +194,9 @@ final class UpdaterRunner {
             BackendHandoff.Snapshot mode=BackendSetup.snapshot(context);
             if(mode.pending()||mode.needsReconciliation())return "Deferred. Backend operation pending";
             if(mode.effective==BackendHandoff.Mode.NORMAL){
+                // Existing explicit authorization only. No dialog, su/ADB fallback, or retry.
+                UpdaterShell.Backend authorized=ShizukuInstallConnections.openAuthorized(context);
+                if(authorized!=null)return silentResult(UpdaterShellTransport.installAuthorized(context,owned.candidate,authorized));
                 new UpdaterPending(context).enqueue(owned.candidate,owned.revision,now());
                 return "Downloaded. Pending explicit Android installer review";
             }
@@ -203,16 +206,20 @@ final class UpdaterRunner {
                 UpdaterShell.Status result=UpdaterShellTransport.install(context,owned.candidate,capability,"root".equals(backend));
                 // Shell may have consumed the single-use stream even before a failed reservation.
                 // Never retry/fallback that candidate, and never start a second backend after uncertainty.
-                switch(result){
-                    case SUCCESS:return "Installed. Confirmed by installer";
-                    case BUSY:return "Deferred. Another install or reboot is busy";
-                    case UNKNOWN:return "Unknown. Installer remains busy";
-                    case NOT_SUPPORTED:return "Selected silent backend unavailable. Choose Android installer to retry";
-                    default:return "Installer refused. No completion assumed";
-                }
+                return silentResult(result);
             }
             new UpdaterInstaller(context).install(owned.candidate);
             return "Waiting for approval or installer result. Reservation remains busy";
         }
+        private static String silentResult(UpdaterShell.Status result){
+            switch(result){
+                case SUCCESS:return "Installed. Confirmed by installer";
+                case BUSY:return "Deferred. Another install or reboot is busy";
+                case UNKNOWN:return "Unknown. Installer remains busy";
+                case NOT_SUPPORTED:return "Selected silent backend unavailable. Choose Android installer to retry";
+                default:return "Installer refused. No completion assumed";
+            }
+        }
+
     }
 }

@@ -33,6 +33,18 @@ final class UpdaterShellTransport {
         if(capability==RebootAccess.ADB)backend=new Adb(c);
         else if(capability==RebootAccess.ROOT&&rootExplicitlyRequested)backend=new Root(c,true);
         else return UpdaterShell.Status.NOT_SUPPORTED;
+        return installCandidate(c,candidate,backend);
+    }
+
+    /** Already authorized pinned Shizuku backend. Never select or retry a transport here. */
+    static UpdaterShell.Status installAuthorized(Context c,UpdaterCandidate candidate,UpdaterShell.Backend backend){
+        if(candidate==null||backend==null||!"shizuku".equals(backend.name())){
+            if(backend!=null)try{backend.close();}catch(IOException ignored){}
+            return UpdaterShell.Status.REFUSED;
+        }
+        return installCandidate(c,candidate,backend);
+    }
+    private static UpdaterShell.Status installCandidate(final Context c,final UpdaterCandidate candidate,UpdaterShell.Backend backend){
         return install(c,new UpdaterShell.Source(){
             public String packageName(){return candidate.packageName;}
             public long version(){return candidate.versionCode;}
@@ -81,7 +93,7 @@ final class UpdaterShellTransport {
     private static AtomicFile journalFile(Context c) {
         return new AtomicFile(new File(c.getNoBackupFilesDir(),"updater-shell-session.state"));
     }
-    private static boolean shellBackend(String backend){return "adb".equals(backend)||"root".equals(backend);}
+    private static boolean shellBackend(String backend){return "adb".equals(backend)||"root".equals(backend)||"shizuku".equals(backend);}
 
     /** Stable whole-engine gate. Reconcile cannot run alongside a streaming/committing engine.
      * A timed-out transport may outlive this gate, so durable terminal success is ALSO mandatory.
