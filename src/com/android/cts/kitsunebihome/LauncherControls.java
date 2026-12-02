@@ -159,7 +159,6 @@ final class LauncherControls {
   static void general(final Context a) {
     final List<String> labels = new ArrayList<String>(); final List<Runnable> acts = new ArrayList<Runnable>();
     labels.add("Permissions"); acts.add(new Runnable() { public void run() { PermissionMenu.show(a); }});
-    labels.add(UpdaterSettings.LABEL); acts.add(new Runnable() { public void run() { UpdaterSettings.show(a, UpdaterController.get(a)); }});
     labels.add(HiddenApps.LABEL); acts.add(new Runnable() { public void run() { HiddenApps.show(a); }});
     labels.add("Remote buttons"); acts.add(new Runnable() { public void run() { RemoteButtonsMenu.show(a); }});
     toggleRow(a, labels, acts, "Debug overlay", "debugOverlay", false, new Runnable() { public void run() { PlayerActivity p = RemoteActions.player(); if (p != null) p.updateBanner(); }});
