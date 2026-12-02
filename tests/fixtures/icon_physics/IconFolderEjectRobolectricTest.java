@@ -149,7 +149,7 @@ public class IconFolderEjectRobolectricTest {
     setMembers("x.app1,x.app2,x.app3,x.app4,x.app5,x.app6,x.app7,x.app8,x.app9,x.app10,x.app11");
     windowWidth=480;windowHeight=360;openFolder(false);
     // Model a content viewport reduced/offset by system bars and side cutouts, not a changed grab anchor.
-    a.root.setPadding(a.dp(12),a.dp(24),a.dp(16),a.dp(24));layout();
+    (a.shell!=null?a.shell:a.root).setPadding(a.dp(12),a.dp(24),a.dp(16),a.dp(24));if(a.shell!=null)a.root.setPadding(0,0,0,0);layout();
     IconGrid grid=(IconGrid)folder();grid.rv.scrollBy(0,a.dp(90));advance(50);
     assertTrue("fixture actually scrolls grid="+IconSurface.visual(grid.root())+" page="+IconSurface.visual(a.page.view)+" children="+grid.rv.getChildCount()+" count="+grid.visible.size()+" range="+grid.rv.computeVerticalScrollRange()+" extent="+grid.rv.computeVerticalScrollExtent(),grid.rv.computeVerticalScrollOffset()>0);
     IconLayout.Item selected=null;View cell=null;RectF viewport=IconSurface.visual(grid.root());

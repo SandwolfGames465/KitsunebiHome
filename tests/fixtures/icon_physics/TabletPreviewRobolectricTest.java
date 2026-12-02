@@ -86,8 +86,8 @@ public class TabletPreviewRobolectricTest extends TabletSizingRobolectricTest {
       a.select("home");layout(x[2],x[3]);
       assertNotNull(a.page.favGrid.header);assertNotNull(a.page.dockRow1);
       int[] grid=new int[2],dock=new int[2];a.page.favGrid.rv.getLocationOnScreen(grid);a.page.dockRow1.getLocationOnScreen(dock);
-      assertTrue(grid[1]+a.page.favGrid.rv.getHeight()<=dock[1]);
-      assertTrue(a.page.dockRow1.getWidth()<=a.root.getWidth()-a.root.getPaddingRight());
+      assertTrue(a.page.dockVertical);assertTrue("side dock beside grid",grid[0]+a.page.favGrid.rv.getWidth()<=dock[0]+1);assertTrue(a.dockHost.getHeight()>=a.root.getHeight());
+      assertTrue(a.page.dockRow1.getWidth()<=a.dockHost.getWidth());
       for(int n=0;n<5;n++){
         LinearLayout cell=(LinearLayout)a.page.dockRow1.getChildAt(n);assertTrue(cell.getChildAt(1).getBottom()<=cell.getHeight()-cell.getPaddingBottom());
         assertTrue(cell.getChildAt(0).getRight()<=cell.getWidth()-cell.getPaddingRight());

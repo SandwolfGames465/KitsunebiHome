@@ -99,13 +99,8 @@ public class PerformanceInteractionActivityRobolectricTest {
     touch(MotionEvent.ACTION_CANCEL,x-300,y,down);advance(250);
   }
   @Test public void dockRemoteOpenCloseAndDragRevealUseVisibleOwners()throws Exception{
-    View first=a.page.dockRow1.getChildAt(0);first.requestFocus();
-    a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_DOWN));
-    a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_DPAD_DOWN));
-    assertTrue(a.page.dockOpen);advance(100);sampled(PerformanceReport.DOCK);advance(160);
-    a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_UP));
-    a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_DPAD_UP));
-    assertFalse(a.page.dockOpen);advance(60);assertSame(a.page.view,field("surface"));sampled(PerformanceReport.DOCK);
+    // Landscape uses the full-height side dock: it has no open/close drawer, so only the drag reveal owner is sampled.
+    assertTrue(a.page.dockVertical);
     advance(250);assertFalse((Boolean)field("posted"));
     for(IconSurface s:a.page.iconSurfaces)if(s instanceof IconDock){((IconDock)s).reveal();advance(60);assertSame(s.root(),field("surface"));sampled(PerformanceReport.DOCK);}
   }
