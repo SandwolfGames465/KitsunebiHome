@@ -52,7 +52,7 @@ public class TabletPreviewRobolectricTest extends TabletSizingRobolectricTest {
       // Model the same conventional status/navigation insets for both captures.
       a.root.setPadding(0,a.dp(24),0,a.dp(48));layout(x[2],x[3]);
       if(!before)checkGeometry(a.tablet.row);
-      Bitmap b=Bitmap.createBitmap(x[2],x[3],Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(b);canvas.drawColor(0xff243547);a.root.draw(canvas);
+      Bitmap b=Bitmap.createBitmap(x[2],x[3],Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(b);canvas.drawColor(0xff243547);(a.shell!=null?a.shell:a.root).draw(canvas);
       try(FileOutputStream out=new FileOutputStream(new File(folder,names[i]+(before?"-before.png":"-after.png")))){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,out));}finally{b.recycle();}
       stop();
     }
@@ -65,7 +65,7 @@ public class TabletPreviewRobolectricTest extends TabletSizingRobolectricTest {
         org.robolectric.Shadows.shadowOf(app.getPackageManager()).setSystemFeature(android.content.pm.PackageManager.FEATURE_TELEVISION,x[4]>=2);
         start(x[0],x[1],(x[4]==1||x[4]==3),x[2],x[3],before);assertNull(a.tablet);icons();
         a.root.setPadding(0,a.dp(24),0,a.dp(48));layout(x[2],x[3]);
-        Bitmap bitmap=Bitmap.createBitmap(x[2],x[3],Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(bitmap);canvas.drawColor(0xff243547);a.root.draw(canvas);
+        Bitmap bitmap=Bitmap.createBitmap(x[2],x[3],Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(bitmap);canvas.drawColor(0xff243547);(a.shell!=null?a.shell:a.root).draw(canvas);
         if(before)old=bitmap;
         else {assertTrue("unchanged baseline pixels at sw"+x[0]+" mode "+x[4],old.sameAs(bitmap));old.recycle();bitmap.recycle();}
         stop();
@@ -96,7 +96,7 @@ public class TabletPreviewRobolectricTest extends TabletSizingRobolectricTest {
     }
   }
   void writePreview(File folder,String name,int width,int height) throws Exception {
-    Bitmap b=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(b);canvas.drawColor(0xff243547);a.root.draw(canvas);
+    Bitmap b=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(b);canvas.drawColor(0xff243547);(a.shell!=null?a.shell:a.root).draw(canvas);
     try(FileOutputStream out=new FileOutputStream(new File(folder,name))){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,out));}finally{b.recycle();}
   }
   @Test public void increasedFontScaleKeepsCellLabelsAndInsetsInsideRows() throws Exception {
