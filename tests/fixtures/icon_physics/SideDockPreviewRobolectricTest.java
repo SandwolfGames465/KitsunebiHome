@@ -45,10 +45,14 @@ public class SideDockPreviewRobolectricTest {
   Object fld(String n){try{java.lang.reflect.Field f=MainActivity.class.getDeclaredField(n);f.setAccessible(true);return f.get(a);}catch(Exception e){return null;}}
   @SuppressWarnings("unchecked") void shoot(String name,String side,String tag)throws Exception{
     if(controller!=null){controller.pause().stop().destroy();controller=null;}
-    start(side);a.sp.edit().putString("dock","x.app4,x.app5,x.app6,x.app7,x.app8,x.app9,x.app10,x.app11,x.app12").commit();a.reloadFromPrefs();layout();
+    start(side);
+    int expected=name.equals("onn713")?TabletLayout.HD10:name.equals("small476")?TabletLayout.FIRE7:TabletLayout.NONE;
+    assertEquals("preview fixture must exercise its named size class",expected,a.tablet==null?TabletLayout.NONE:a.tablet.profile);
+    a.sp.edit().putString("dock","x.app4,x.app5,x.app6,x.app7,x.app8,x.app9,x.app10,x.app11,x.app12").commit();a.reloadFromPrefs();layout();
     android.util.DisplayMetrics m=a.getResources().getDisplayMetrics();View sh=(View)fld("shell");View src=sh!=null?sh:a.root;
     Bitmap b=Bitmap.createBitmap(m.widthPixels,m.heightPixels,Bitmap.Config.ARGB_8888);Canvas c=new Canvas(b);c.drawColor(0xff243547);src.draw(c);
-    java.io.File dir=new java.io.File(System.getProperty("preview.dir"));dir.mkdirs();
+    java.io.File fallback=new java.io.File(System.getProperty("tablet.previewDir",System.getProperty("java.io.tmpdir")),"side-dock");
+    java.io.File dir=new java.io.File(System.getProperty("preview.dir",fallback.getPath()));assertTrue(dir.isDirectory()||dir.mkdirs());
     try(java.io.FileOutputStream o=new java.io.FileOutputStream(new java.io.File(dir,name+"-"+side+"-"+tag+".png"))){assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,o));}b.recycle();
     String info=name+" "+side+" "+tag+" dm="+m.widthPixels+"x"+m.heightPixels+" uiMode="+(a.getResources().getConfiguration().uiMode&Configuration.UI_MODE_TYPE_MASK)+"";
     try{java.lang.reflect.Field df=PageRecord.class.getDeclaredField("dock");df.setAccessible(true);Object dk=df.get(a.page);java.util.List<View> sl=(java.util.List<View>)dk.getClass().getDeclaredField("slots").get(dk);View s0=sl.get(0);Rect r=screen(s0);
@@ -58,6 +62,6 @@ public class SideDockPreviewRobolectricTest {
   void both(String n,String t)throws Exception{shoot(n,"right",t);shoot(n,"left",t);}
   @Test @Config(qualifiers="w569dp-h320dp-land-hdpi") public void phone320()throws Exception{both("phone320","p");}
   @Test @Config(qualifiers="w960dp-h540dp-land-television-xhdpi") public void tv()throws Exception{both("tv","t");}
-  @Test @Config(qualifiers="w713dp-h444dp-land-180dpi") public void onn713()throws Exception{both("onn713","o");}
-  @Test @Config(qualifiers="w476dp-h284dp-land-213dpi") public void small476()throws Exception{both("small476","s");}
+  @Test @Config(qualifiers="sw713dp-w1138dp-h711dp-land-180dpi") public void onn713()throws Exception{both("onn713","o");}
+  @Test @Config(qualifiers="sw476dp-w760dp-h476dp-land-213dpi") public void small476()throws Exception{both("small476","s");}
 }
