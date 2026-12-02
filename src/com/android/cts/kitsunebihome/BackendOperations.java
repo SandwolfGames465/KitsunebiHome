@@ -42,7 +42,14 @@ final class BackendOperations {
         boolean mutates(){return true;}
         String[] argv(){
             // Derived locally, never from an IPC request or a selected Android user.
-            String user=Integer.toString(android.os.Process.myUid()/100000);
+            return argvForUser(android.os.Process.myUid()/100000);
+        }
+        String[] argvForVerifiedTarget(BackendOperationTarget target){
+            if(target==null||!target.executionIdentityMatches())throw new SecurityException("Verified current host required");
+            return argvForUser(target.userId);
+        }
+        private String[] argvForUser(int userId){
+            String user=Integer.toString(userId);
             switch(kind){
                 case GRANT:return new String[]{"pm","grant","--user",user,OWN_PACKAGE,permission.platformName()};
                 case APPOP_ALLOW:return new String[]{"appops","set","--user",user,OWN_PACKAGE,appOp.name(),"allow"};

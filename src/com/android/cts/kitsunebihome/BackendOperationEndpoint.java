@@ -20,23 +20,45 @@ final class BackendOperationEndpoint implements Closeable {
     private final ProcessFactory factory;
     private final Deadline deadline;
     private final BackendOperations.Capabilities capabilities;
+    private final BackendOperationTarget target;
     private Run current;
     private boolean closed;
 
-    /** Production endpoint does not invoke su, local ADB, Shizuku or another authorization path. */
+    /** Production own-process endpoint does not acquire another identity. */
     BackendOperationEndpoint(BackendOperations.Capabilities caps){
-        this(caps,new ProcessFactory(){
-            public Process start(BackendOperations.Request r)throws IOException {
-                return new ProcessBuilder(r.argv()).redirectErrorStream(true).start();
-            }
-        },new Deadline(){public long milliseconds(BackendOperations.Request r){return r.timeoutMs();}});
+        this(caps,ownFactory(),fixedDeadline(),null);
     }
-    /** Package-private seams for deterministic endpoint tests; never a wire-facing constructor. */
+    /** Future service host supplies only a locally verified immutable target. */
+    BackendOperationEndpoint(BackendOperations.Capabilities caps,BackendOperationTarget target){
+        this(caps,targetFactory(target),fixedDeadline(),target);
+    }
+    private static ProcessFactory ownFactory(){
+        int uid=android.os.Process.myUid(),appId=uid%100000;
+        if(uid<0||appId<10000||appId>19999)throw new SecurityException("Own ordinary app process required");
+        return new ProcessFactory(){public Process start(BackendOperations.Request r)throws IOException{
+            return new ProcessBuilder(r.argv()).redirectErrorStream(true).start();
+        }};
+    }
+    private static ProcessFactory targetFactory(final BackendOperationTarget target){
+        if(target==null||!target.executionIdentityMatches())throw new SecurityException("Verified host required");
+        return new ProcessFactory(){public Process start(BackendOperations.Request r)throws IOException{
+            return new ProcessBuilder(r.argvForVerifiedTarget(target)).redirectErrorStream(true).start();
+        }};
+    }
+    private static Deadline fixedDeadline(){
+        return new Deadline(){public long milliseconds(BackendOperations.Request r){return r.timeoutMs();}};
+    }
+    /** Package-private test seam; never wire-facing or accepted as a verified host binding. */
     BackendOperationEndpoint(BackendOperations.Capabilities caps,ProcessFactory f,Deadline d){
-        if(caps==null||f==null||d==null)throw new IllegalArgumentException();
-        capabilities=caps;factory=f;deadline=d;
+        this(caps,f,d,null);
     }
+    private BackendOperationEndpoint(BackendOperations.Capabilities caps,ProcessFactory f,Deadline d,BackendOperationTarget t){
+        if(caps==null||f==null||d==null)throw new IllegalArgumentException();
+        capabilities=caps;factory=f;deadline=d;target=t;
+    }
+    boolean boundTo(BackendOperationTarget t){return t!=null&&target==t&&t.executionIdentityMatches();}
     BackendOperations.Reply execute(final BackendOperations.Request request){
+        if(target!=null&&!target.executionIdentityMatches()){close();return reply(BackendOperations.Outcome.REFUSED,false,null,new byte[0]);}
         if(request==null)return reply(BackendOperations.Outcome.REFUSED,false,null,new byte[0]);
         if(!capabilities.supports(request))return reply(BackendOperations.Outcome.UNSUPPORTED,false,null,new byte[0]);
         final long limit=Math.min(request.timeoutMs(),deadline.milliseconds(request));
