@@ -45,9 +45,25 @@ public class TabletImmersiveInsetsTest {
     View v=target();v.dispatchApplyWindowInsets(insets(false,0));
     assertEquals(0,v.getPaddingBottom());assertEquals(0,v.getPaddingLeft());assertEquals(0,v.getPaddingRight());
   }
-  @Test public void tabletStaysTabletAcrossHideShow(){
-    int p=TabletLayout.profile(a.getResources().getConfiguration().smallestScreenWidthDp,false);
-    target().dispatchApplyWindowInsets(insets(false,0));
-    assertEquals(p,TabletLayout.profile(a.getResources().getConfiguration().smallestScreenWidthDp,false));
+  static final int W=1356,H=847;
+  void layout(){View d=a.getWindow().getDecorView();
+    d.measure(View.MeasureSpec.makeMeasureSpec(W,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(H,View.MeasureSpec.EXACTLY));d.layout(0,0,W,H);}
+  void dispatch(boolean navShown,int top){View d=a.getWindow().getDecorView();layout();d.dispatchApplyWindowInsets(insets(navShown,top));layout();drain();}
+  int bottomOf(View v){int[] l=new int[2];v.getLocationOnScreen(l);return l[1]+v.getHeight();}
+  @Test public void realTabletClassAndGeometryAcrossHideShow(){
+    assertNotNull("real activity tablet layout",a.tablet);assertNotNull(TabletLayout.from(a));
+    assertNotNull(a.dockHost);
+    boolean oneOwner=a.shell!=null&&a.root.getPaddingBottom()==0&&a.root.getPaddingTop()==0;assertTrue("shell is the single padding owner in landscape",oneOwner);
+    dispatch(true,24);
+    assertEquals(48,a.shell.getPaddingBottom());
+    int shownDock=bottomOf(a.dockHost),shownRoot=bottomOf(a.root);
+    assertEquals(H-48,shownDock);assertEquals(H-48,shownRoot);
+    dispatch(false,0);
+    assertEquals(0,a.shell.getPaddingBottom());
+    assertEquals("dock bottom reaches physical bottom",H,bottomOf(a.dockHost));
+    assertEquals("root (hint strip) bottom reaches physical bottom",H,bottomOf(a.root));
+    assertNotNull(TabletLayout.from(a));assertNotNull(a.tablet);
+    dispatch(true,24);assertEquals(H-48,bottomOf(a.dockHost));assertEquals(H-48,bottomOf(a.root));
+    dispatch(false,0);assertEquals(H,bottomOf(a.dockHost));
   }
 }
