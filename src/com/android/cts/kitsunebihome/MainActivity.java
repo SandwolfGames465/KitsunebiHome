@@ -95,7 +95,7 @@ public class MainActivity extends Activity {
     DocumentLibraries.ensure(sp);
     SearchIndex.get(this).start();
     awm = AppWidgetManager.getInstance(this);
-    host = new AppWidgetHost(this, 1024);
+    host = new ClearableHost(this, 1024);
     widgetsOk = detectWidgets();
     recoOk = detectReco();
     String savedTabs = sp.getString("tabs", null); boolean custom = sp.getBoolean("tabsCustomized", false), recoOn = sp.getBoolean("recoEnabled", false);
@@ -320,12 +320,18 @@ public class MainActivity extends Activity {
   void accentChanged() { View d = getWindow().getDecorView(); invalidateTree(d); }
   static void invalidateTree(View v) { v.invalidate(); if (v instanceof ViewGroup) { ViewGroup g = (ViewGroup) v; for (int i = 0; i < g.getChildCount(); i++) invalidateTree(g.getChildAt(i)); } }
 
+  /** Exposes the public protected clearViews() so a full structural rebuild drops stale retained host views. */
+  static final class ClearableHost extends AppWidgetHost {
+    ClearableHost(Context c, int id) { super(c, id); }
+    void dropRetainedViews() { clearViews(); }
+  }
   void build() {
     if (iconDrag != null) iconDrag.cancel();
     boolean restartStatusIp = statusIp != null && statusIp.started;
     if (statusIp != null) statusIp.stop();
     if (pager != null) pager.abort();
     discardRetainedHome();
+    if (host instanceof ClearableHost) ((ClearableHost) host).dropRetainedViews(); // full rebuild recreates every host view
     land = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
     tablet = tabletDimensions();
     root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
