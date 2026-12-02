@@ -71,14 +71,15 @@ final class BackendOperationWire {
     private static int appOpId(BackendOperations.AppOp a){
         switch(a){
             case SYSTEM_ALERT_WINDOW:return 1;case GET_USAGE_STATS:return 2;case MANAGE_EXTERNAL_STORAGE:return 3;
-            case WRITE_SETTINGS:return 4;case REQUEST_INSTALL_PACKAGES:return 5;default:throw new IllegalArgumentException();
+            case WRITE_SETTINGS:return 4;case REQUEST_INSTALL_PACKAGES:return 5;case SCHEDULE_EXACT_ALARM:return 6;default:throw new IllegalArgumentException();
         }
     }
     private static BackendOperations.AppOp appOp(int n){
         switch(n){
             case 1:return BackendOperations.AppOp.SYSTEM_ALERT_WINDOW;case 2:return BackendOperations.AppOp.GET_USAGE_STATS;
             case 3:return BackendOperations.AppOp.MANAGE_EXTERNAL_STORAGE;case 4:return BackendOperations.AppOp.WRITE_SETTINGS;
-            case 5:return BackendOperations.AppOp.REQUEST_INSTALL_PACKAGES;default:throw new IllegalArgumentException("Unknown appop");
+            case 5:return BackendOperations.AppOp.REQUEST_INSTALL_PACKAGES;
+            case 6:return BackendOperations.AppOp.SCHEDULE_EXACT_ALARM;default:throw new IllegalArgumentException("Unknown appop");
         }
     }
     private static int outcomeId(BackendOperations.Outcome o){
