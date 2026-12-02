@@ -22,6 +22,8 @@ public class PermActivity extends Activity {
   Set<String> skipped = new HashSet<String>();
   LinearLayout list; int seq = -1; boolean waiting, first;
   boolean chooseMode;
+  String grantStatus;
+  java.util.List<SetupPermissionInventory.Entry> grantEntries=java.util.Collections.emptyList();
   Handler h = new Handler(Looper.getMainLooper());
 
   int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
@@ -114,6 +116,13 @@ public class PermActivity extends Activity {
     TextView mode=new TextView(this);mode.setTextColor(0xffffffff);
     mode.setText(setup.pending()?"Setup mode pending: "+modeName(setup.requested)+"\nStill active: "+modeName(setup.effective):"Setup mode: "+modeName(setup.effective));
     list.addView(mode);
+    if(grantStatus!=null){
+      TextView batchStatus=new TextView(this);batchStatus.setTextColor(0xffdddddd);batchStatus.setText(grantStatus);list.addView(batchStatus);
+      for(SetupPermissionInventory.Entry entry:grantEntries){
+        TextView row=new TextView(this);row.setTextColor(entry.state==SetupPermissionInventory.State.GRANTED?0xff7ddc7d:ORANGE);
+        row.setText(entry.permission+"\n"+entry.grantability.name()+" · "+entry.state.name());list.addView(row);
+      }
+    }
     list.addView(btn("Change setup mode",ORANGE,new View.OnClickListener(){public void onClick(View v){chooseMode=true;render();}}));
 
     TextView title = new TextView(this); title.setText("Permissions"); title.setTextSize(26); title.setTextColor(0xffffffff); list.addView(title);
@@ -160,7 +169,7 @@ public class PermActivity extends Activity {
     TextView title=new TextView(this);title.setText("Setup mode");title.setTextSize(26);title.setTextColor(0xffffffff);list.addView(title);
     TextView info=new TextView(this);info.setTextColor(0xffdddddd);info.setPadding(0,dp(8),0,dp(12));
     info.setText(setup.pending()?"Pending: "+modeName(setup.requested)+". Still active: "+modeName(setup.effective)+". The choice applies automatically after the current operation is confirmed finished.":
-      setup.effective==BackendHandoff.Mode.LEGACY_UNSELECTED?"Your previous grants and automation stay in place until you choose. Opening or closing this page does not choose a mode.":"Choose which privileged backend KitsunebiHome may use. This does not authorize Shizuku, enable ADB, or request root by itself.");
+      setup.effective==BackendHandoff.Mode.LEGACY_UNSELECTED?"Your previous grants and automation stay in place until you choose. Opening or closing this page does not choose a mode.":"Choose which privileged backend KitsunebiHome may use. Root requests su and applies supported permissions. ADB Helper connects to local ADB and may show its trust prompt. Normal never requests root or connects to ADB.");
     list.addView(info);
     if(!setup.pending()){
       modeButton("Normal (Shizuku only, when authorized)",BackendHandoff.Mode.NORMAL);
@@ -171,9 +180,31 @@ public class PermActivity extends Activity {
   }
   void modeButton(String title,final BackendHandoff.Mode mode){
     list.addView(btn(title,ORANGE,new View.OnClickListener(){public void onClick(View v){
-      try{BackendSetup.select(PermActivity.this,mode);chooseMode=false;render();}
+      try{
+        BackendHandoff.Choice choice=BackendSetup.select(PermActivity.this,mode);chooseMode=false;
+        if(choice==BackendHandoff.Choice.APPLIED&&mode!=BackendHandoff.Mode.NORMAL)startPermissionSetup();
+        render();
+      }
       catch(RuntimeException unavailable){Toast.makeText(PermActivity.this,"Setup state unavailable. Existing operation remains unchanged.",Toast.LENGTH_LONG).show();}
     }}));
+  }
+
+  void startPermissionSetup(){
+    if(BackendSetup.snapshot(this).effective==BackendHandoff.Mode.ADB_HELPER&&!AdbLoopback.authorized){
+      AdbLoopback.setEnabled(this,true);
+      grantStatus="Connecting to local ADB. Approve its trust prompt if shown.";
+      if(!AdbLoopback.request(this,this,ok->{
+        if(isFinishing()||isDestroyed())return;
+        if(ok)startPermissionSetup();
+        else {grantStatus="Local ADB unavailable or not authorized. Existing grants kept.";render();}
+      }))grantStatus="Local ADB connection unavailable. Existing grants kept.";
+      return;
+    }
+    if(SetupPermissionRunner.start(this,(status,entries)->{
+      if(isFinishing()||isDestroyed())return;
+      grantStatus=status;grantEntries=entries;render();
+    }))grantStatus="Applying permissions and checking actual access…";
+    else grantStatus="Permission setup cannot start while another operation needs reconciliation.";
   }
 
   void next() {

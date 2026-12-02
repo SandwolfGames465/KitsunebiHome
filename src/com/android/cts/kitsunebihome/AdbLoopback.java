@@ -85,6 +85,15 @@ final class AdbLoopback {
   }
   static boolean bootstrap(Job j)throws Exception{
     authorized=false;
+    if(BackendSetup.snapshot(j.c).effective==BackendHandoff.Mode.ADB_HELPER){
+      // factory.open already completed the ADB authentication handshake. No mutation here.
+      // Explicit setup grants are owned by SetupPermissionBatch, never by this connection job.
+      synchronized(AdbLoopback.class){
+        if(!j.live())return false;
+        authorized=true;status="Local ADB authenticated";
+      }
+      return true;
+    }
     int user=android.os.Process.myUid()/100000;
     // This is intentionally first. Never gate bootstrap on an already-existing WSS grant.
     if(!j.command("pm grant --user "+user+" "+PACKAGE+" "+SecureSettingsAccess.WRITE_SECURE))return false;
