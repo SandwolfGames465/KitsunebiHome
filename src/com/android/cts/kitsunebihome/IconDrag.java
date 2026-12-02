@@ -74,8 +74,13 @@ final class IconDrag {
     // long-click/click must not open the menu or launch underneath the lift.
     MotionEvent stop=MotionEvent.obtain(downTime,SystemClock.uptimeMillis(),MotionEvent.ACTION_CANCEL,0,0,0);
     a.cancelIconTouch(stop);stop.recycle();
-    a.root.requestDisallowInterceptTouchEvent(true);
+    a.root.requestDisallowInterceptTouchEvent(true);disallowDockAncestors(true);
     velocity=VelocityTracker.obtain();return true;
+  }
+  /** A side-dock icon lives in a ScrollView outside a.root: keep that chain from stealing the drag, and release it after. */
+  private void disallowDockAncestors(boolean on){
+    if(heldView!=null&&heldView.getParent()!=null)heldView.getParent().requestDisallowInterceptTouchEvent(on);
+    if(a.shell!=null)a.shell.requestDisallowInterceptTouchEvent(on);
   }
   boolean holdMenu(){
     if(held!=null)return true;
@@ -163,7 +168,7 @@ final class IconDrag {
       draft=initial.copy();container=b.surface.container;itemId=b.item.id;target=b.surface;
       remote=byRemote;active=true;settling=false;serial++;
       if(byRemote)Toast.makeText(a,"Move: arrows reorder, OK drops, Menu groups, Back cancels",Toast.LENGTH_LONG).show();
-      clearCandidate();a.root.requestDisallowInterceptTouchEvent(true);
+      clearCandidate();a.root.requestDisallowInterceptTouchEvent(true);disallowDockAncestors(true);
       for(IconSurface s:surfaces())if(s instanceof IconDock)((IconDock)s).reveal();
       v.setAlpha(0);follow();ghostSprings.lift(g,true,a.dp(16));
       a.h.post(tick);return true;
@@ -203,7 +208,9 @@ final class IconDrag {
       IconSurface out=ejectSurface();
       if(out!=null){edgeDir=0;eject=true;target=out;clearHover();return;}
     }
-    RectF pb=IconSurface.visual(a.pager);int direction=x<pb.left+a.dp(28)?-1:x>pb.right-a.dp(28)?1:0;
+    // The hosted side dock sits outside the pager: its hit area wins over the page-edge flip, so it can be dropped on.
+    boolean overSide=a.dockHost!=null&&a.dockHost.getVisibility()==View.VISIBLE&&a.dockHost.isShown()&&IconSurface.visual(a.dockHost).contains(x,y);
+    RectF pb=IconSurface.visual(a.pager);int direction=overSide?0:x<pb.left+a.dp(28)?-1:x>pb.right-a.dp(28)?1:0;
     if(direction!=0&&a.neighbor(direction)!=null){
       if(direction!=edgeDir){edgeDir=direction;edgeSince=now;}
       else if(now-edgeSince>=600){edgeDir=0;edgeSince=now;flip(direction);}
@@ -304,6 +311,18 @@ final class IconDrag {
       }
     });
   }
+  /** Visible index (dock: slot index) whose view centre is nearest the given screen y. -1 when none. */
+  private int nearestVisible(IconSurface s,IconDock dock,float screenY){
+    int best=-1;float bd=Float.MAX_VALUE;
+    int n=dock!=null?dock.slots.size():s.visible.size();
+    for(int i=0;i<n;i++){
+      View v;if(dock!=null)v=dock.slots.get(i);else{IconLayout.Item item=s.visible.get(i);v=item==null?null:s.view(item.id);}
+      if(v==null||!v.isAttachedToWindow())continue;
+      RectF r=IconSurface.visual(v);float d=Math.abs(r.centerY()-screenY);
+      if(d<bd){bd=d;best=i;}
+    }
+    return best;
+  }
   boolean key(KeyEvent e){
     int k=e.getKeyCode();
     if(e.getAction()==KeyEvent.ACTION_UP&&eatenKeys.remove(k))return true;
@@ -337,6 +356,37 @@ final class IconDrag {
     int current=draft.index(s.container,itemId);
     int currentVisible=-1;
     for(int n=0;n<s.visible.size();n++)if(s.visible.get(n)!=null&&s.visible.get(n).id.equals(itemId))currentVisible=n;
+    boolean sideDock=a.dockHost!=null&&a.page!=null&&a.page.dockVertical;
+    if(sideDock){
+      boolean horizontal=k==KeyEvent.KEYCODE_DPAD_LEFT||k==KeyEvent.KEYCODE_DPAD_RIGHT;
+      boolean towardDock=k==(a.dockRight()?KeyEvent.KEYCODE_DPAD_RIGHT:KeyEvent.KEYCODE_DPAD_LEFT);
+      IconDock dockSurface=null;IconSurface gridSurface=null;
+      for(IconSurface o:surfaces())if(o.active()){if(o instanceof IconDock)dockSurface=(IconDock)o;else if(o!=s||s instanceof IconGrid)gridSurface=gridSurface==null?o:gridSurface;}
+      if(s instanceof IconDock){
+        if(horizontal){
+          if(!towardDock&&gridSurface!=null){
+            int at=nearestVisible(gridSurface,null,y);
+            if(at>=0){IconLayout.Item to=gridSurface.visible.get(at);int raw=gridSurface.model().indexOf(to);
+              if(gridSurface.container.equals(container)&&draft.index(gridSurface.container,itemId)>=0&&raw>draft.index(gridSurface.container,itemId))raw++;
+              remoteNeighbor=to.id;remoteNeighborContainer=gridSurface.container;moveTo(gridSurface,raw);clearHover();remotePosition(gridSurface);}
+          }
+          return true;
+        }
+        int step=k==KeyEvent.KEYCODE_DPAD_UP?-1:1;int p=currentVisible<0?0:currentVisible+step;
+        if(p<0||p>=s.visible.size())return true;
+        IconLayout.Item to=s.visible.get(p);remoteNeighbor=to==null?null:to.id;remoteNeighborContainer=s.container;
+        moveTo(s,p);clearHover();remotePosition(s);return true;
+      }
+      if(!(s instanceof IconDock)&&dockSurface!=null){
+        int col=currentVisible<0?0:currentVisible%Math.max(1,s.columns);
+        boolean gridEdge=currentVisible>=0&&(a.dockRight()?(col==s.columns-1||currentVisible==s.visible.size()-1):col==0);
+        if(horizontal&&towardDock&&gridEdge){moveTo(dockSurface,nearestVisible(dockSurface,dockSurface,y));clearHover();remotePosition(dockSurface);return true;}
+        if(!horizontal){
+          int p=currentVisible<0?0:currentVisible+(k==KeyEvent.KEYCODE_DPAD_UP?-s.columns:s.columns);
+          if(p<0||p>=s.visible.size())return true; // never jumps into the side dock
+        }
+      }
+    }
     int delta=k==KeyEvent.KEYCODE_DPAD_LEFT?-1:k==KeyEvent.KEYCODE_DPAD_RIGHT?1:k==KeyEvent.KEYCODE_DPAD_UP?-s.columns:s.columns;
     int pos=currentVisible<0?0:currentVisible+delta;
     if(pos<0||pos>=s.visible.size()){
@@ -423,7 +473,7 @@ final class IconDrag {
     View oldGhost=ghost;ghost=null;
     if(oldGhost!=null){ghostSprings.reset(oldGhost);((ViewGroup)a.getWindow().getDecorView()).getOverlay().remove(oldGhost);if(oldGhost instanceof ImageView)((ImageView)oldGhost).setImageDrawable(null);}
     ghostSprings.clear();draft=null;itemId=null;container=null;target=null;remoteNeighbor=null;remoteNeighborContainer=null;
-    if(a.root!=null)a.root.requestDisallowInterceptTouchEvent(false);
+    if(a.root!=null)a.root.requestDisallowInterceptTouchEvent(false);disallowDockAncestors(false);
     for(IconSurface s:surfaces())for(IconLayout.Item i:s.visible)if(i!=null){View v=s.view(i.id);if(v!=null){v.setAlpha(1);v.setPressed(false);}}
   }
 }

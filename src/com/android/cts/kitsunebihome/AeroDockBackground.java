@@ -20,7 +20,7 @@ final class AeroDockBackground extends Drawable {
   /** Strongly held here, weakly by the cache. A real system wallpaper change re-keys and rebuilds (a cache hit if nothing changed), then redraws. */
   private final Runnable sysChanged = new Runnable() { public void run() {
     if (a.isFinishing() || a.isDestroyed() || !enabled(a.sp)) return;
-    if (a.dockRow1 == null || a.dockRow1.getParent() != host || host.getBackground() != AeroDockBackground.this) return; // stale: toggled off, Hide Dock, or dock rebuilt
+    if (a.dockGlassHost() != host || host.getBackground() != AeroDockBackground.this) return; // stale: toggled off, Hide Dock, or dock rebuilt
     ensure(); redraw();
   }};
   /** Strong ref held here (the cache holds it weakly), so the cache never retains the Activity and the callback lives as long as this drawable. */
@@ -33,8 +33,8 @@ final class AeroDockBackground extends Drawable {
   String key() { return key; }
   /** Called from MainActivity.onResume. No dock or Aero off => no-op. */
   static void refreshOn(MainActivity a) {
-    if (a.dockRow1 == null || !(a.dockRow1.getParent() instanceof View)) return;
-    Drawable bg = ((View) a.dockRow1.getParent()).getBackground();
+    View dockHost = a.dockGlassHost(); if (dockHost == null) return;
+    Drawable bg = dockHost.getBackground();
     if (bg instanceof AeroDockBackground) ((AeroDockBackground) bg).ensure();
   }
   private File appFile() { return new File(a.getFilesDir(), "launcher-wallpaper"); }

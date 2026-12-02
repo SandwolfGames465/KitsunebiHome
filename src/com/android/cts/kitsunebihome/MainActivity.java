@@ -27,7 +27,7 @@ public class MainActivity extends Activity {
   void cancelIconTouch(MotionEvent e) { super.dispatchTouchEvent(e); }
   LinearLayout root, tabRow, content, hint;
   /** Landscape only: horizontal shell (insets owner) holding the content column (root) and the full-height dock host. Null in portrait. */
-  LinearLayout shell; FrameLayout dockHost;
+  LinearLayout shell; FrameLayout dockHost; boolean builtRight = true;
   StatusIp statusIp;
   boolean windowStarted;
   PublicIpLookup widgetIpLookup = PublicIpLookup.SHARED;
@@ -133,6 +133,7 @@ public class MainActivity extends Activity {
     sp = getSharedPreferences("k", Context.MODE_MULTI_PROCESS);
     TabState t = TabState.load(this);
     boolean dirty = prefsDirty();
+    if (shell != null && builtRight != dockRight()) { build(); return; }
     if (t.tabs.equals(tabs) && !dirty) return;
     tabs.clear(); tabs.addAll(t.tabs); fullTabs = new ArrayList<String>(t.full);
     if (!tabs.contains(cur)) cur = "home";
@@ -378,6 +379,7 @@ public class MainActivity extends Activity {
       dockHost = new FrameLayout(this); dockHost.setVisibility(View.GONE); dockHost.setClipChildren(true);
       LinearLayout.LayoutParams hostLp = new LinearLayout.LayoutParams(dockWidth(), -1);
       LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(0, -1, 1);
+      builtRight = dockRight();
       if (dockRight()) { shell.addView(root, colLp); shell.addView(dockHost, hostLp); }
       else { shell.addView(dockHost, hostLp); shell.addView(root, colLp); }
       ui = shell;
@@ -558,9 +560,30 @@ public class MainActivity extends Activity {
   }
   /** Removes this record's dock from whichever host holds it, without touching another record's dock. */
   void dockDetach(PageRecord r) {
-    if (r == null || r.dockBox == null) return;
+    if (r == null || r.dockBox == null || !r.dockVertical) return; // portrait bottom dock stays in its retained page
     if (r.dockBox.getParent() instanceof ViewGroup) ((ViewGroup) r.dockBox.getParent()).removeView(r.dockBox);
     if (dockHost != null && dockHost.getChildCount() == 0) dockHost.setVisibility(View.GONE);
+  }
+  /** The view that owns the dock glass for the bound record: the hosted side dock, else the bottom dock box above row 1. Null if none. */
+  View dockGlassHost() {
+    if (page != null && page.dockVertical) return page.dockBox;
+    return dockRow1 != null && dockRow1.getParent() instanceof View ? (View) dockRow1.getParent() : null;
+  }
+  /** Nearest visible Home grid item to a dock slot's height, for Left/Right from the side dock back into the grid. Null if none. */
+  View gridNear(PageRecord r, View from) {
+    if (r == null || r.favGrid == null || r.favGrid.rv == null) return null;
+    androidx.recyclerview.widget.RecyclerView rv = r.favGrid.rv;
+    int[] fl = new int[2]; from.getLocationOnScreen(fl); float y = fl[1] + from.getHeight() / 2f;
+    boolean towardGrid = dockRight();
+    View best = null; float bd = Float.MAX_VALUE; int[] cl = new int[2]; Rect vis = new Rect();
+    for (int i = 0; i < rv.getChildCount(); i++) {
+      View c = rv.getChildAt(i); if (c.getWidth() <= 0 || !c.getGlobalVisibleRect(vis)) continue; c = IconGrid.focusTarget(c);
+      c.getLocationOnScreen(cl); float d = Math.abs(cl[1] + c.getHeight() / 2f - y);
+      // tie-break toward the column nearest the dock
+      float xr = dockRight() ? -cl[0] : cl[0]; d += xr * 0.0001f;
+      if (d < bd) { bd = d; best = c; }
+    }
+    return best;
   }
   /** Dock slot whose centre is nearest the item's vertical centre, for key traversal into the side dock. Null when none. */
   View dockSlotNear(PageRecord r, View from) {
