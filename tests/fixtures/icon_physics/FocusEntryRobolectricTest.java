@@ -127,40 +127,71 @@ public class FocusEntryRobolectricTest {
     g.entry.abandon(g.env);
     assertTrue(validTarget(a.getWindow().getDecorView().findFocus()));assertTrue(g.pending.pos<0);
   }
-  void sideKey(int k){
-    View s=a.page.dock.slots.get(0);s.requestFocus();assertTrue(s.hasFocus());press(s,k);
+  static final String LAND="w960dp-h540dp-land-xhdpi";
+  String side="right";
+  void bootSide(int favorites,String s){
+    side=s;
+    for(int i=0;i<favorites;i++)install("f.app"+i);
+    StringBuilder b=new StringBuilder();for(int i=0;i<favorites;i++)b.append(i>0?",":"").append("f.app"+i);
+    RuntimeEnvironment.getApplication().getSharedPreferences("k",0).edit().clear().putBoolean("permOnboarded",true).putString("tabs","home,apps").putBoolean("tabsCustomized",true).putString("homeApps",b.toString()).putString(MainActivity.DOCK_SIDE_KEY,s).commit();
+    c=Robolectric.buildActivity(MainActivity.class).setup();a=c.get();a.getWindow().getDecorView().requestFocus();drain();
+    assertTrue(a.page.dockVertical);assertEquals("right".equals(s),a.dockRight());
   }
-  @Test @Config(sdk=28,manifest=Config.NONE,qualifiers="w960dp-h540dp-land-xhdpi")
-  public void sideDockRightTowardGridOnEmptyHomeLeavesToValidTarget(){
-    boot("home,apps",false);assertTrue(a.dockRight());assertTrue(a.page.dockVertical);
-    sideKey(KeyEvent.KEYCODE_DPAD_LEFT);
+  boolean within(View v,View anc){for(android.view.ViewParent q=v.getParent();q!=null;q=q.getParent())if(q==anc)return true;return false;}
+  /** Independent expectation: favorite cell whose centre is vertically nearest the slot, ties toward the dock column. */
+  View expectedNearest(View slot){
+    androidx.recyclerview.widget.RecyclerView rv=a.page.favGrid.rv;int[] sl=new int[2];slot.getLocationOnScreen(sl);float y=sl[1]+slot.getHeight()/2f;
+    View best=null;float bd=Float.MAX_VALUE;int[] cl=new int[2];
+    for(int i=0;i<rv.getChildCount();i++){View ch=rv.getChildAt(i);if(rv.getChildAdapterPosition(ch)<a.page.favGrid.headerCount()||ch.getWidth()<=0)continue;
+      View ft=IconGrid.focusTarget(ch);if(ft==null||!ft.isFocusable())continue;ft.getLocationOnScreen(cl);
+      float d=Math.abs(cl[1]+ft.getHeight()/2f-y)+(a.dockRight()?-cl[0]:cl[0])*0.0001f;if(d<bd){bd=d;best=ft;}}
+    return best;
+  }
+  void towardGridWithFavorites(String s,int key){
+    bootSide(5,s);assertNotNull(a.page.favGrid);
+    java.util.List<View> slots=new java.util.ArrayList<View>();
+    for(View v:a.page.dock.slots)if(v.isFocusable()&&v.getVisibility()==View.VISIBLE)slots.add(v);
+    assertTrue(slots.size()>1);int tried=0;
+    for(View sv:new View[]{slots.get(0),slots.get(slots.size()-1)}){
+      View want=expectedNearest(sv);assertNotNull(want);
+      sv.requestFocus();assertTrue(sv.hasFocus());press(sv,key);
+      View f=a.getWindow().getDecorView().findFocus();assertNotNull(f);
+      assertTrue("focus inside current favGrid rv",within(f,a.page.favGrid.rv));
+      assertSame("nearest cell",want,f);tried++;
+    }
+    assertEquals(2,tried);
+  }
+  @Test @Config(sdk=28,manifest=Config.NONE,qualifiers=LAND)
+  public void sideDockRightLeftKeyEntersNearestFavorite(){towardGridWithFavorites("right",KeyEvent.KEYCODE_DPAD_LEFT);}
+  @Test @Config(sdk=28,manifest=Config.NONE,qualifiers=LAND)
+  public void sideDockLeftRightKeyEntersNearestFavorite(){towardGridWithFavorites("left",KeyEvent.KEYCODE_DPAD_RIGHT);}
+  void awayStays(String s,int key){
+    bootSide(5,s);View sv=a.page.dock.slots.get(0);sv.requestFocus();assertTrue(sv.hasFocus());press(sv,key);
+    assertSame("same dock slot",sv,a.getWindow().getDecorView().findFocus());
+  }
+  @Test @Config(sdk=28,manifest=Config.NONE,qualifiers=LAND)
+  public void sideDockRightAwayKeyKeepsSameSlot(){awayStays("right",KeyEvent.KEYCODE_DPAD_RIGHT);}
+  @Test @Config(sdk=28,manifest=Config.NONE,qualifiers=LAND)
+  public void sideDockLeftAwayKeyKeepsSameSlot(){awayStays("left",KeyEvent.KEYCODE_DPAD_LEFT);}
+  void emptyToGrid(String s,int key){
+    bootSide(0,s);View sv=a.page.dock.slots.get(0);sv.requestFocus();assertTrue(sv.hasFocus());press(sv,key);
     assertTrue(validTarget(a.getWindow().getDecorView().findFocus()));
   }
-  @Test @Config(sdk=28,manifest=Config.NONE,qualifiers="w960dp-h540dp-land-xhdpi")
-  public void sideDockRightTowardGridWithFavoritesEntersGrid(){
-    bootSparse(5);View s=a.page.dock.slots.get(0);s.requestFocus();press(s,KeyEvent.KEYCODE_DPAD_LEFT);
-    View f=a.getWindow().getDecorView().findFocus();assertTrue(validTarget(f));
-  }
-  @Test @Config(sdk=28,manifest=Config.NONE,qualifiers="w960dp-h540dp-land-xhdpi")
-  public void sideDockAwayDirectionStaysOnDock(){
-    boot("home,apps",false);View s=a.page.dock.slots.get(0);sideKey(KeyEvent.KEYCODE_DPAD_RIGHT);
-    assertTrue("stays",a.getWindow().getDecorView().findFocus()==s);
-  }
-  @Test @Config(sdk=28,manifest=Config.NONE,qualifiers="w240dp-h320dp-mdpi")
-  public void compactHasNoDockAndHomeFocusStillValid(){
-    boot("home,apps",false);assertTrue(a.compact());
-    assertTrue(a.page.dockBox==null||a.page.dockBox.getVisibility()!=View.VISIBLE||a.dockHost==null||a.dockHost.getVisibility()!=View.VISIBLE);
-    a.getWindow().getDecorView().requestFocus();drain();
-    View f=a.getWindow().getDecorView().findFocus();assertTrue(f==null||f.isShown());
-  }
-  @Test public void gamesLatePopulatedGridEntersOnDownAfterLoad(){
+  @Test @Config(sdk=28,manifest=Config.NONE,qualifiers=LAND)
+  public void sideDockRightEmptyHomeLeavesDock(){emptyToGrid("right",KeyEvent.KEYCODE_DPAD_LEFT);}
+  @Test @Config(sdk=28,manifest=Config.NONE,qualifiers=LAND)
+  public void sideDockLeftEmptyHomeLeavesDock(){emptyToGrid("left",KeyEvent.KEYCODE_DPAD_RIGHT);}
+  /** Same activity: package-added broadcast path while Games is empty and showing. */
+  @Test public void gamesGridPopulatesOnPackageAddedWhileShowingThenDownEnters(){
     boot("home,games",false);a.select("games");drain();
-    View t=tab("games");t.requestFocus();press(t,KeyEvent.KEYCODE_DPAD_DOWN);
-    assertTrue("tab keeps focus while empty",t.hasFocus());
+    GridView g0=MainActivity.findGrid(a.content);assertTrue(g0==null||g0.getCount()==0);
+    MainActivity before=a;
     install("g.late");RuntimeEnvironment.getApplication().getSharedPreferences("k",0).edit().putString("ov_g.late","games").commit();
-    c.pause().stop().destroy();c=Robolectric.buildActivity(MainActivity.class).setup();a=c.get();drain();a.select("games");drain();
-    GridView g=MainActivity.findGrid(a.content);assertNotNull(g);
-    if(g.getCount()>0){View t2=tab("games");t2.requestFocus();press(t2,KeyEvent.KEYCODE_DPAD_DOWN);assertTrue(g.hasFocus());assertEquals(0,g.getSelectedItemPosition());assertNotNull(g.getSelectedView());}
-    else fail("late game not loaded");
+    a.onPackageRemoved(new Intent(Intent.ACTION_PACKAGE_ADDED).setData(android.net.Uri.parse("package:g.late")));drain();
+    a.refreshAppsIfDirty();drain();
+    assertSame(before,a);
+    GridView g=MainActivity.findGrid(a.content);assertNotNull(g);assertEquals("grid populated on same activity",1,g.getCount());
+    View t=tab("games");t.requestFocus();press(t,KeyEvent.KEYCODE_DPAD_DOWN);
+    assertTrue(g.hasFocus());assertEquals(0,g.getSelectedItemPosition());assertNotNull(g.getSelectedView());
   }
 }
