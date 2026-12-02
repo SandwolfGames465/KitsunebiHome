@@ -4,6 +4,9 @@ import shutil
 import subprocess
 import tempfile
 import zipfile
+import time
+import fnmatch
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 repo = Path(__file__).resolve().parents[1]
@@ -64,15 +67,37 @@ with tempfile.TemporaryDirectory(prefix='icon-physics-') as tmp:
                 extracted.write_bytes(archive.read('classes.jar'))
                 jars.append(extracted)
     write_pom()
+    # This workspace is new for every invocation, so reports cannot come from an older run.
+    wanted = {q.stem for q in physics.glob('*.java') if '@Test' in q.read_text() and (q.name not in telemetry_only or has_telemetry)}
+    if os.environ.get('ONLY_TESTS'):
+        patterns = os.environ['ONLY_TESTS'].split(',')
+        wanted = {w for w in wanted if any(fnmatch.fnmatchcase(w, p) for p in patterns)}
+    if not wanted:
+        raise SystemExit('No expected test classes selected')
+    started = time.time()
     try:
         subprocess.check_call([mvn] + ([] if os.environ.get('VERBOSE') else ['-q']) + ['test'] + (['-Dtest=' + os.environ['ONLY_TESTS']] if os.environ.get('ONLY_TESTS') else []), cwd=work, env=test_env)
     finally:
-        reports = sorted((work/'target/surefire-reports').glob('*.txt'))
-        for report in reports:
+        reports_dir = work/'target/surefire-reports'
+        for report in sorted(reports_dir.glob('*.txt')):
             print(report.read_text())
-        # Surefire exits 0 when the disk fills mid-run and silently drops classes: require a report for every test class.
-        ran = {r.name[:-4].rsplit('.', 1)[-1] for r in reports}
-        wanted = {q.stem for q in (package.glob('*.java')) if '@Test' in q.read_text()}
-        if os.environ.get('ONLY_TESTS'): wanted = {w for w in wanted if w in os.environ['ONLY_TESTS'].split(',')}
+        evidence = os.environ.get('TEST_REPORT_DIR')
+        if evidence:
+            target = Path(evidence)
+            target.mkdir(parents=True, exist_ok=False)
+            for report in reports_dir.glob('*'):
+                if report.is_file(): shutil.copy(report, target/report.name)
+        ran = set()
+        for report in reports_dir.glob('TEST-*.xml'):
+            if report.stat().st_mtime < started:
+                raise SystemExit('Stale report: ' + str(report))
+            suite = ET.parse(report).getroot()
+            name = suite.attrib['name'].rsplit('.', 1)[-1]
+            tests = int(suite.attrib['tests'])
+            skipped = int(suite.attrib.get('skipped', '0'))
+            if tests <= skipped or int(suite.attrib.get('failures', '0')) or int(suite.attrib.get('errors', '0')):
+                raise SystemExit('Empty, skipped-only or failing test class: ' + name)
+            ran.add(name)
         if wanted - ran:
-            raise SystemExit('MISSING test reports (disk full or crashed fork?): ' + ', '.join(sorted(wanted - ran)))
+            raise SystemExit('MISSING XML test reports: ' + ', '.join(sorted(wanted - ran)))
+        print('Verified fresh nonempty XML reports for %d expected classes' % len(wanted))
