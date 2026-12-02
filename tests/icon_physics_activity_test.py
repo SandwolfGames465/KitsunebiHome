@@ -36,7 +36,11 @@ with tempfile.TemporaryDirectory(prefix='icon-physics-') as tmp:
     test_resources.mkdir(parents=True, exist_ok=True)
     (test_resources/'robolectric.properties').write_text('application=com.android.cts.kitsunebihome.TabletTestApplication\n')
     package = dst/'com/android/cts/kitsunebihome'
+    telemetry_only = {'VlcFullLogsRobolectricTest.java', 'PerformanceInteractionActivityRobolectricTest.java'}
+    has_telemetry = (repo/'src-temp').is_dir() and os.environ.get('PERFORMANCE_REPORT_TEST') == '1'
     for path in physics.glob('*.java'):
+        if path.name in telemetry_only and not has_telemetry:
+            continue
         shutil.copy(path, package/path.name)
     jars = [Path(os.environ.get('ANDROID_JAR', str(repo/'sdk/android-36/android.jar'))), repo/'libs/classes.jar']
     jars += sorted((repo/'libs/androidx').glob('x/*/classes.jar'))

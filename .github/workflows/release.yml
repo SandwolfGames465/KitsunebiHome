@@ -77,7 +77,7 @@ jobs:
           sh tests/performance_report/run.sh
           sh build.sh
           python3 tests/performance_report/artifact_privacy.py out/KitsunebiHome.apk "$PERFORMANCE_REPORT_TEST"
-          python3 tests/performance_report/robolectric.py
+          if [ "$PERFORMANCE_REPORT_TEST" = 1 ]; then python3 tests/performance_report/robolectric.py; fi
           python3 tests/icon_physics_activity_test.py
           apksigner verify --print-certs out/KitsunebiHome.apk | grep 'SHA-256'
 

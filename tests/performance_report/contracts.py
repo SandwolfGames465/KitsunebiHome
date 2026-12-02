@@ -1,8 +1,8 @@
 from pathlib import Path
 import re
-src=Path("src/com/android/cts/kitsunebihome")
-report=(src/"PerformanceReport.java").read_text()
-post=(src/"PerformanceReportPost.java").read_text()
+src=Path("src/com/android/cts/kitsunebihome"); tmp=Path("src-temp/com/android/cts/kitsunebihome")
+report=(tmp/"PerformanceReport.java").read_text()
+post=(tmp/"PerformanceReportPost.java").read_text()
 joy=(src/"CursorJoystick.java").read_text()
 assert 'if (enabled() && awake && hasController()) s.h.postDelayed(watch,250);' in joy
 assert 'prefs.unregisterOnSharedPreferenceChangeListener(settings)' in joy
@@ -25,6 +25,6 @@ assert 'setInstanceFollowRedirects(false)' in post
 assert 'https' in post and 'disconnect' in post
 for name in ('DataWidgetIp','StatusIp','LiveClock','MainActivity'):
     assert 'VisibleWork.interactive(' in (src/(name+'.java')).read_text()
-assert 'PowerManager' not in (src/'PerformanceProcess.java').read_text()
+assert 'PowerManager' not in (tmp/"PerformanceProcess.java").read_text()
 assert 'newWakeLock' not in report
 print('Privacy, frame hot-path, screen-off and lifecycle contracts passed')
