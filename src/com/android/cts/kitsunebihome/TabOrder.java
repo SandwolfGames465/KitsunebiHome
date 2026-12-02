@@ -3,12 +3,12 @@ package com.android.cts.kitsunebihome;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Pure tab-order policy: fresh defaults and exact, never-customized default migrations. */
+/** Pure tab-order policy: fresh defaults, preserving every persisted order. */
 final class TabOrder {
   static final String LEGACY = "home,books,video,games,apps,music,audiobooks,livetv,widgets";
   static final String LEGACY_NO_WIDGETS = "home,books,video,games,apps,music,audiobooks,livetv";
   static final String PREVIOUS_DEFAULT = "home,apps,livetv,games,books,music,video,audiobooks";
-  static final String DEFAULT = "home,apps,games,livetv,files,books,music,video,audiobooks";
+  static final String DEFAULT = "home,apps,games,livetv,files";
 
   /** saved may be null (fresh install). Returns the ordered tab ids before capability filtering. */
   static List<String> resolve(String saved, boolean customized, boolean recoEnabled, boolean widgetsOk) {
@@ -35,8 +35,6 @@ final class TabOrder {
   static List<String> resolve(String saved, boolean customized, boolean recoEnabled, boolean widgetsOk, boolean recoOk, boolean liveTvOk) {
     String use;
     if (saved == null) use = fresh(recoEnabled);
-    else if (!customized && (saved.equals(LEGACY) || saved.equals(LEGACY_NO_WIDGETS))) use = fresh(recoEnabled);
-    else if (!customized && previousDefault(saved)) use = DEFAULT + saved.substring(PREVIOUS_DEFAULT.length());
     else use = saved;
     List<String> out = new ArrayList<String>();
     for (String s : use.split(",")) {
@@ -46,14 +44,7 @@ final class TabOrder {
     }
     return out;
   }
-  /** Recognize only defaults actually emitted before this migration. A missing customization
-   * marker is NOT permission to normalize arbitrary saved orders, additions or removals.
-   * Keep the exact optional suffix so existing default visibility is not changed. */
-  private static boolean previousDefault(String saved) {
-    return saved.equals(PREVIOUS_DEFAULT) || saved.equals(PREVIOUS_DEFAULT + ",widgets")
-        || saved.equals(PREVIOUS_DEFAULT + ",recommendations")
-        || saved.equals(PREVIOUS_DEFAULT + ",recommendations,widgets");
-  }
+  // A missing customization marker cannot prove a saved layout was never chosen.
   static final String FILES = "files";
   static final String[] ADDABLE = {"books", "documents", "video", "games", "apps", "music", "audiobooks", "livetv", "widgets", "recommendations", "notifications"};
 
