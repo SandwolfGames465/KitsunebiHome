@@ -7,3 +7,6 @@ Setting: Tab Management, "Landscape dock side" (Left or Right, default Right), s
 Behavior: drag hover over the dock beats pager-edge paging; edge autoscroll when the dock overflows; remote Up/Down walks saved order, Left/Right toward the grid transfers focus (gridNear skips the widget header), outward key stays. Glass is drawn by the hosted dock background and refreshed on wallpaper/system-version change.
 
 Tests: tests/fixtures/icon_physics/SideDockRobolectricTest.java (run via tests/icon_physics_activity_test.py). Not covered: portrait open/close dock perf sampling (landscape test now samples reveal only), 320dp phone and TV previews.
+
+## Validation (final)
+Native previews compare 1b8caf6 against HEAD for a 320dp phone (853x480), a TV (uiMode television, 1920x1080), Onn 713 and a 476dp tablet, both dock sides. Measured first-slot bounds equal the shell top padding with no scroll, translation or focus, so there is no top clip or lighter slot. The bottom partial icon is the expected overflow scroll. Portrait bottom-dock open/close perf sampling has its own test, and landscape keeps the drag reveal test.

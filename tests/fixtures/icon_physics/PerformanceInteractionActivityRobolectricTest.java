@@ -53,7 +53,7 @@ public class PerformanceInteractionActivityRobolectricTest {
     layout();assertEquals("fixture window must actually be visible",View.VISIBLE,a.root.getWindowVisibility());p=PerformanceReport.get(a);p.start();
   }
   void advance(int ms){for(int left=ms;left>0;){int step=Math.min(16,left);Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(step));left-=step;}}
-  void layout(){View decor=a.getWindow().getDecorView();decor.measure(View.MeasureSpec.makeMeasureSpec(960,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(640,View.MeasureSpec.EXACTLY));decor.layout(0,0,960,640);advance(40);}
+  void layout(){View decor=a.getWindow().getDecorView();int w=a.getResources().getDisplayMetrics().widthPixels,h=a.getResources().getDisplayMetrics().heightPixels;decor.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));decor.layout(0,0,w,h);advance(40);}
   RecyclerView grid(View v){if(v instanceof RecyclerView)return (RecyclerView)v;if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int n=0;n<g.getChildCount();n++){RecyclerView rv=grid(g.getChildAt(n));if(rv!=null)return rv;}}return null;}
   Object field(String name)throws Exception{Field f=PerformanceReport.class.getDeclaredField(name);f.setAccessible(true);return f.get(p);}
   String result(int kind)throws Exception{return ((PerformanceIntervals[])field("stats"))[kind].report("coverage");}
@@ -103,5 +103,16 @@ public class PerformanceInteractionActivityRobolectricTest {
     assertTrue(a.page.dockVertical);
     advance(250);assertFalse((Boolean)field("posted"));
     for(IconSurface s:a.page.iconSurfaces)if(s instanceof IconDock){((IconDock)s).reveal();advance(60);assertSame(s.root(),field("surface"));sampled(PerformanceReport.DOCK);}
+  }
+  @Test @Config(qualifiers="w360dp-h640dp-port-mdpi") public void portraitDockRemoteOpenCloseUseVisibleOwners()throws Exception{
+    assertFalse("portrait keeps the bottom dock",a.page.dockVertical);
+    a.select("home");layout();
+    View first=a.page.dockRow1.getChildAt(0);first.requestFocus();
+    a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_DOWN));
+    a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_DPAD_DOWN));
+    assertTrue(a.page.dockOpen);advance(100);sampled(PerformanceReport.DOCK);advance(160);
+    a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_UP));
+    a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_DPAD_UP));
+    assertFalse(a.page.dockOpen);advance(60);assertSame(a.page.view,field("surface"));sampled(PerformanceReport.DOCK);
   }
 }
