@@ -117,6 +117,7 @@ final class LauncherControls {
     if (NativeSettings.amlogic(c) != null) m.add(new MenuEntry("AmLogic Settings", "amlogic"));
     m.add(new MenuEntry("Tab Management", "tabs"));
     m.add(new MenuEntry("Live TV Settings", "live"));
+    m.add(new MenuEntry("Closed Captions", "captions"));
     m.add(new MenuEntry("Libraries & Paths", "libraries"));
     if (SoftmodSettings.granted(c)) m.add(new MenuEntry(SoftmodSettings.LABEL, "softmod"));
     return m;
@@ -129,7 +130,7 @@ final class LauncherControls {
     else if ("updater".equals(section)) UpdaterSettings.show(a, UpdaterController.get(a));
     else if ("inputs".equals(section)) { if (!HostInputs.detected(a).isEmpty()) HostInputs.show(a); }
     else if ("amlogic".equals(section)) { Intent aml = NativeSettings.amlogic(a); if (aml != null) NativeSettings.launch(a, aml); }
-    else if ("captions".equals(section)) CaptionSettings.show(a);
+    else if ("captions".equals(section)) SystemCaptionSettings.open(a);
     else if ("tabs".equals(section)) TabManagement.show(a);
     else if ("live".equals(section)) liveSettings(a);
     else if ("libraries".equals(section)) LibrarySettings.show(a);
@@ -247,7 +248,7 @@ final class LauncherControls {
       if (w == 4) LivePlaybackSettings.show(a);
       if (w == 5) ChannelOrder.show(a, null);
       if (w == 6) LiveClock.menu(a);
-      if (w == 7) CaptionSettings.show(a);
+      if (w == 7) SystemCaptionSettings.open(a);
       if (w == 8) { a.getSharedPreferences("k", 0).edit().putBoolean("hideOffAir", !LiveGuide.hideOffAir(a)).apply(); Toast.makeText(a, "Hide Off-Air Channels: " + (LiveGuide.hideOffAir(a) ? "On" : "Off"), Toast.LENGTH_SHORT).show(); LauncherSync.changed(a); }
     }}).setNegativeButton("Cancel", null).show();
   }
