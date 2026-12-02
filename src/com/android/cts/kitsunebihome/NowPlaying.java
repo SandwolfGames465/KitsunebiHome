@@ -63,9 +63,9 @@ final class NowPlaying {
     restore();stock=v;fallback=v.getText();v.setSingleLine(true);v.setMarqueeRepeatLimit(-1);
     render();
   }
-  void unbind(){restore();stock=null;fallback=null;}
+  void unbind(){stop();restore();stock=null;fallback=null;}
   void start(){
-    if(running)return;running=true;
+    if(running||stock==null)return;running=true;
     context.getContentResolver().registerContentObserver(NowPlayingProvider.uri(context),false,observer);
     context.getContentResolver().registerContentObserver(Settings.Secure.getUriFor("enabled_notification_listeners"),false,observer);
     refreshOwn();refreshAccess();
