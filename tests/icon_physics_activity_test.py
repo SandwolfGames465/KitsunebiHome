@@ -65,7 +65,14 @@ with tempfile.TemporaryDirectory(prefix='icon-physics-') as tmp:
                 jars.append(extracted)
     write_pom()
     try:
-        subprocess.check_call([mvn, '-q', 'test'] + (['-Dtest=' + os.environ['ONLY_TESTS']] if os.environ.get('ONLY_TESTS') else []), cwd=work, env=test_env)
+        subprocess.check_call([mvn] + ([] if os.environ.get('VERBOSE') else ['-q']) + ['test'] + (['-Dtest=' + os.environ['ONLY_TESTS']] if os.environ.get('ONLY_TESTS') else []), cwd=work, env=test_env)
     finally:
-        for report in sorted((work/'target/surefire-reports').glob('*.txt')):
+        reports = sorted((work/'target/surefire-reports').glob('*.txt'))
+        for report in reports:
             print(report.read_text())
+        # Surefire exits 0 when the disk fills mid-run and silently drops classes: require a report for every test class.
+        ran = {r.name[:-4].rsplit('.', 1)[-1] for r in reports}
+        wanted = {q.stem for q in (package.glob('*.java')) if '@Test' in q.read_text()}
+        if os.environ.get('ONLY_TESTS'): wanted = {w for w in wanted if w in os.environ['ONLY_TESTS'].split(',')}
+        if wanted - ran:
+            raise SystemExit('MISSING test reports (disk full or crashed fork?): ' + ', '.join(sorted(wanted - ran)))
