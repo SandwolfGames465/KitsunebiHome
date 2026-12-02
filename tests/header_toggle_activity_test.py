@@ -1,0 +1,38 @@
+"""Per-app launcher hiding, full production Activity and fake installed packages.
+No installs, reboots or device access. Staged version must wait for sole build owner.
+Requires Maven, network/cache, and existing generated out/gen R files.
+HOME_TEST_EXTRA_JAR=/path/core-ktx.jar enables the dependency-only control.
+No production source or dependency is changed by this runner.
+"""
+import os, shutil, subprocess, tempfile, zipfile
+from pathlib import Path
+stage=Path(__file__).resolve().parents[1]
+repo=Path(os.environ.get('KITSUNEBI_REPO',str(stage if (stage/'sdk').is_dir() else Path('/home/kit/KitsunebiHome'))))
+fixture=repo/'tests/fixtures/real_home_recycler'
+mvn=os.environ.get('MAVEN',shutil.which('mvn') or '/home/kit/.cache/apache-maven-3.9.9/bin/mvn')
+with tempfile.TemporaryDirectory(prefix='header-toggle-') as tmp:
+    work=Path(tmp); dst=work/'src/test/java'; pkg=dst/'com/android/cts/kitsunebihome'; pkg.mkdir(parents=True)
+    for src in list((repo/'src').rglob('*.java'))+list((repo/'src-prod').rglob('*.java')):
+        q=dst/(src.relative_to(repo/'src') if 'src-prod' not in src.parts[len(repo.parts):][0] else src.relative_to(repo/'src-prod'));q.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copy(src,q)
+    shutil.copy(stage/'tests/fixtures/real_home_recycler/HeaderToggleRobolectricTest.java',pkg)
+    for f in (repo/'out/gen').rglob('R.java'):
+        q=dst/f.relative_to(repo/'out/gen');q.parent.mkdir(parents=True,exist_ok=True);shutil.copy(f,q)
+    def dep(i,p):
+        return '<dependency><groupId>local</groupId><artifactId>jar%d</artifactId><version>1</version><scope>system</scope><systemPath>%s</systemPath></dependency>'%(i,p)
+    jars=[repo/'sdk/android-36/android.jar',repo/'libs/classes.jar']+list((repo/'libs/androidx').glob('x/*/classes.jar'))+list((repo/'libs/androidx/jar').glob('*.jar'))
+    if os.environ.get('HOME_TEST_EXTRA_JAR'): jars.append(Path(os.environ['HOME_TEST_EXTRA_JAR']).resolve())
+    if os.environ.get('HOME_TEST_OMIT_KTX'): jars=[p for p in jars if 'core-ktx' not in str(p)]
+    pom=(fixture/'pom.xml').read_text().replace('</dependencies>',''.join(dep(i,p) for i,p in enumerate(jars))+'</dependencies>')
+    (work/'pom.xml').write_text(pom)
+    subprocess.check_call([mvn,'-q','dependency:resolve'],cwd=work)
+    # Plain Maven does not add AAR classes to the test classpath. Extract real test support jars.
+    for aar in (Path.home()/'.m2/repository/androidx/test').rglob('*.aar'):
+        with zipfile.ZipFile(aar) as z:
+            if 'classes.jar' in z.namelist():
+                p=work/('aar%d.jar'%len(jars));p.write_bytes(z.read('classes.jar'));jars.append(p)
+    if os.environ.get('HOME_TEST_OMIT_KTX'): jars=[p for p in jars if 'core-ktx' not in str(p)]
+    pom=(fixture/'pom.xml').read_text().replace('</dependencies>',''.join(dep(i,p) for i,p in enumerate(jars))+'</dependencies>')
+    (work/'pom.xml').write_text(pom)
+    subprocess.check_call([mvn,'-q','test','-Dtest=HeaderToggleRobolectricTest','-DfailIfNoTests=false']+(['-Dhome.expectMissingKtx=true'] if os.environ.get('HOME_TEST_OMIT_KTX') else []),cwd=work)
+    for report in (work/'target/surefire-reports').glob('*.txt'): print(report.read_text())
