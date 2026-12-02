@@ -12,6 +12,8 @@ public final class ShizukuOperationService extends Binder {
     private final BackendOperationTarget target;
     private final BackendOperationEndpoint endpoint;
     private final BackendOperationBinder operations;
+    private final ShizukuInstallEndpoint installer;
+    private final ShizukuInstallBinder installs;
 
     public ShizukuOperationService(Context context){
         if(android.os.Build.VERSION.SDK_INT<24)throw new UnsupportedOperationException();
@@ -22,13 +24,15 @@ public final class ShizukuOperationService extends Binder {
                 BackendOperations.Capability.SET_OWN_APPOP,
                 BackendOperations.Capability.REBOOT)),target);
         operations=new BackendOperationBinder(target,endpoint);
+        installer=new ShizukuInstallEndpoint(target);
+        installs=new ShizukuInstallBinder(target,installer);
         attachInterface(null,BackendOperationWire.DESCRIPTOR);
     }
     @Override protected boolean onTransact(int code,Parcel data,Parcel reply,int flags)throws RemoteException{
         if(code==DESTROY){
             if(!target.executionIdentityMatches()||Binder.getCallingUid()!=target.executionUid)
                 throw new SecurityException("Shizuku host required for teardown");
-            endpoint.close();
+            endpoint.close();installer.close();
             if(reply!=null)reply.writeNoException();
             // This constructor cannot be used in the ordinary app process.
             android.os.Process.killProcess(android.os.Process.myPid());
@@ -36,6 +40,8 @@ public final class ShizukuOperationService extends Binder {
         }
         if(code==BackendOperationBinder.EXECUTE||code==BackendOperationBinder.CANCEL)
             return operations.onTransact(code,data,reply,flags);
+        if(code==ShizukuInstallBinder.EXECUTE||code==ShizukuInstallBinder.CANCEL)
+            return installs.onTransact(code,data,reply,flags);
         return super.onTransact(code,data,reply,flags);
     }
 }

@@ -23,7 +23,7 @@ final class ShizukuOperationConnection implements ServiceConnection,BackendOpera
         authorization=auth;
         BackendOperationTarget own=BackendOperationTarget.ownProcess(context);
         args=new Shizuku.UserServiceArgs(new ComponentName(context,ShizukuOperationService.class))
-            .tag("kitsunebi-operations-v1-u"+own.userId).version(1)
+            .tag("kitsunebi-operations-v1-u"+own.userId).version(2)
             .daemon(false).debuggable(false).processNameSuffix("privops");
     }
     static ShizukuOperationConnection bindAuthorized(Context context){
