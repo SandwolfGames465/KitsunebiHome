@@ -5,7 +5,7 @@ SDK=${ANDROID_JAR:-$PWD/sdk/android-36/android.jar}
 BT=${BUILD_TOOLS:-/usr/lib/android-sdk/build-tools/debian}
 R8_JAR=${R8_JAR:-$PWD/tools/r8.jar}
 export ANDROID_JAR=$SDK R8_JAR
-AAPT2=./tools/aapt2
+AAPT2=${AAPT2:-./tools/aapt2}
 [ -x "$AAPT2" ] || sh tools/bootstrap-aapt2.sh
 sh tools/bootstrap-androidx-runtime.sh
 sh tools/bootstrap-vlc.sh
