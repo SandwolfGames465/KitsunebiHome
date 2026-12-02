@@ -9,6 +9,10 @@ final class HomeEntry {
     boolean positionAttached(int pos);
     boolean focus(int pos);
     void scrollTo(int pos);
+    /** True while the same page owner/generation is still the active one. */
+    boolean ownerActive();
+    /** Bounded escape out of the source; only called while the source still holds focus. */
+    void escape();
   }
   final FocusPolicy.Pending pending;
   boolean entering;
@@ -26,13 +30,21 @@ final class HomeEntry {
 
   void clear() { pending.clear(); entering = false; }
 
-  /** Called after every layout. */
+  private void fail(Env e) {
+    boolean mine = entering && e.ownerActive() && e.sourceAttached() && e.sourceHasFocus();
+    clear();
+    if (mine) e.escape();
+  }
+
+  /** Called after every layout. Gives up after the bounded tries; escapes only if the user has not moved on. */
   void onLayout(Env e) {
     if (pending.pos < 0) { entering = false; return; }
     boolean ok = e.gridHasFocus() || (entering && e.sourceAttached() && e.sourceHasFocus());
     if (!ok) { clear(); return; }
     if (pending.resolve(e.positionAttached(pending.pos))) {
-      int p = pending.pos; clear(); e.focus(p);
-    }
+      int p = pending.pos;
+      if (!e.focus(p)) { fail(e); return; }
+      clear();
+    } else if (pending.pos < 0) { fail(e); }
   }
 }

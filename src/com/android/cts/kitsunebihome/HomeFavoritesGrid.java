@@ -26,6 +26,8 @@ final class HomeFavoritesGrid {
     public boolean sourceAttached() { return entrySource != null && entrySource.isAttachedToWindow(); }
     public boolean positionAttached(int pos) { return validPosition(pos) && lm.findViewByPosition(adapterPosition(pos)) != null; }
     public boolean focus(int pos) { View v = validPosition(pos) ? lm.findViewByPosition(adapterPosition(pos)) : null; return v != null && IconGrid.focusCell(v); }
+    public boolean ownerActive() { return owner != null && act.page == owner && owner.active; }
+    public void escape() { if (entrySource != null) { View s = entrySource; entrySource = null; act.leaveDockUp(s); } }
     public void scrollTo(int pos) { if (validPosition(pos)) lm.scrollToPosition(adapterPosition(pos)); }
   };
   final MainActivity act;

@@ -70,7 +70,7 @@ final class IconDock extends IconSurface {
   /** True when v is this dock or lives inside it, so a fallback can never land back in the dock. */
   private boolean inDock(View v){if(v==box)return true;for(android.view.ViewParent p=v.getParent();p!=null;p=p.getParent())if(p==box)return true;return false;}
   /** Bounded escape from the dock: one focus search, else the nearest shown tab label. Never lands back in the dock. */
-  private void leaveUp(View w){
+  void leaveUp(View w){
     View up=w.focusSearch(View.FOCUS_UP);
     if(up!=null&&up!=w&&up.isShown()&&up.isEnabled()&&up.isFocusable()&&!inDock(up)&&up.requestFocus())return;
     ViewGroup tabs=a.tabRow;if(tabs==null)return;
