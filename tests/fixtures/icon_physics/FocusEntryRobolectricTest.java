@@ -1,0 +1,67 @@
+package com.android.cts.kitsunebihome;
+
+import android.content.*;
+import android.content.pm.*;
+import android.os.*;
+import android.view.*;
+import android.widget.*;
+import org.junit.*;
+import static org.junit.Assert.*;
+import org.junit.runner.RunWith;
+import org.robolectric.*;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.annotation.*;
+import org.robolectric.shadows.*;
+
+/** Real key dispatch: Games label Down enters the grid, and Up from the Home dock always leaves it. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk=28,manifest=Config.NONE,qualifiers="w411dp-h800dp-xhdpi")
+@LooperMode(LooperMode.Mode.PAUSED)
+public class FocusEntryRobolectricTest {
+  MainActivity a; ActivityController<MainActivity> c;
+  void install(String pkg){
+    Context app=RuntimeEnvironment.getApplication();
+    ApplicationInfo ai=new ApplicationInfo();ai.packageName=pkg;ai.nonLocalizedLabel=pkg;ai.enabled=true;
+    PackageInfo pi=new PackageInfo();pi.packageName=pkg;pi.applicationInfo=ai;
+    ShadowPackageManager pm=Shadows.shadowOf(app.getPackageManager());pm.installPackage(pi);
+    ResolveInfo ri=new ResolveInfo();ri.activityInfo=new ActivityInfo();ri.activityInfo.packageName=pkg;ri.activityInfo.name="Main";ri.activityInfo.applicationInfo=ai;
+    pm.addResolveInfoForIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),ri);
+  }
+  void boot(String tabs,boolean game){
+    Context app=RuntimeEnvironment.getApplication();
+    SharedPreferences.Editor e=app.getSharedPreferences("k",0).edit().clear().putBoolean("permOnboarded",true).putString("tabs",tabs).putBoolean("tabsCustomized",true).putString("homeApps","");
+    if(game){install("g.game");e.putString("ov_g.game","games");}
+    e.commit();
+    c=Robolectric.buildActivity(MainActivity.class).setup();a=c.get();a.getWindow().getDecorView().requestFocus();drain();
+  }
+  void drain(){for(int i=0;i<6;i++){try{Thread.sleep(30);}catch(Exception x){}Shadows.shadowOf(Looper.getMainLooper()).idle();}}
+  @After public void after(){if(c!=null)c.pause().stop().destroy();}
+  View tab(String id){for(int i=0;i<a.tabRow.getChildCount();i++)if(id.equals(a.tabRow.getChildAt(i).getTag()))return a.tabRow.getChildAt(i);return null;}
+  void press(View v,int k){v.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,k));v.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,k));drain();}
+  @Test public void gamesLabelDownEntersLoadedGrid(){
+    boot("home,games",true);a.select("games");drain();
+    GridView g=MainActivity.findGrid(a.content);assertNotNull(g);assertEquals(1,g.getCount());
+    View t=tab("games");t.requestFocus();press(t,KeyEvent.KEYCODE_DPAD_DOWN);
+    assertTrue("grid focused",g.hasFocus());assertEquals(0,g.getSelectedItemPosition());
+  }
+  @Test public void gamesLabelDownOnEmptyGridDoesNotCrashOrLoseFocus(){
+    boot("home,games",false);a.select("games");drain();
+    View t=tab("games");t.requestFocus();press(t,KeyEvent.KEYCODE_DPAD_DOWN);
+    assertNotNull(a.getWindow().getDecorView().findFocus());
+  }
+  boolean inDock(View v){if(v==null)return false;for(android.view.ViewParent q=v.getParent();q!=null;q=q.getParent())if(q==a.page.dockBox)return true;return v==a.page.dockBox;}
+  @Test public void emptyHomeUpFromEveryDockSlotLeavesDock(){
+    boot("home,apps",false);
+    assertNotNull(a.page.dock);int tried=0;
+    for(View s:new java.util.ArrayList<View>(a.page.dock.slots)){
+      if(!s.isFocusable()||s.getVisibility()!=View.VISIBLE)continue;
+      s.requestFocus();if(!s.hasFocus())continue;
+      View top=a.getWindow().getDecorView();
+      int idx=a.page.dock.slots.indexOf(s);
+      press(s,KeyEvent.KEYCODE_DPAD_UP);tried++;
+      View f=top.findFocus();
+      if(idx<a.dockCols())assertFalse("slot "+idx+" still in dock",inDock(f));
+    }
+    assertTrue("no focusable dock slots tried",tried>0);
+  }
+}

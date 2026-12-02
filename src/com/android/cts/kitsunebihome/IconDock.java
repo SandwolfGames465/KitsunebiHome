@@ -49,7 +49,7 @@ final class IconDock extends IconSurface {
         if(k==KeyEvent.KEYCODE_DPAD_DOWN&&slot<columns){if(e.getAction()==KeyEvent.ACTION_DOWN){a.setDock(true);second.getChildAt(column).requestFocus();}return true;}
         if(k==KeyEvent.KEYCODE_DPAD_UP&&slot>=columns){if(e.getAction()==KeyEvent.ACTION_DOWN){first.getChildAt(column).requestFocus();a.setDock(false);}return true;}
         if(k==KeyEvent.KEYCODE_DPAD_UP&&slot<columns&&owner.favGrid!=null){
-          if(e.getAction()==KeyEvent.ACTION_DOWN){int[] p=new int[2];w.getLocationOnScreen(p);owner.favGrid.enterFromBelow(p[0]+w.getWidth()/2f,w);}return true;
+          if(e.getAction()==KeyEvent.ACTION_DOWN){int[] p=new int[2];w.getLocationOnScreen(p);if(!owner.favGrid.enterFromBelow(p[0]+w.getWidth()/2f,w)){View up=w.focusSearch(View.FOCUS_UP);if(up!=null&&up!=w&&up.isShown()&&up.isEnabled()&&up.isFocusable()&&!inDock(up))up.requestFocus();}}return true;
         }
         return false;
       });
@@ -67,4 +67,6 @@ final class IconDock extends IconSurface {
     // One geometry change before hit testing, never a per-frame height animation.
   }
   @Override void destroy(){super.destroy();slots.clear();}
+  /** True when v is this dock or lives inside it, so a fallback can never land back in the dock. */
+  private boolean inDock(View v){if(v==box)return true;for(android.view.ViewParent p=v.getParent();p!=null;p=p.getParent())if(p==box)return true;return false;}
 }

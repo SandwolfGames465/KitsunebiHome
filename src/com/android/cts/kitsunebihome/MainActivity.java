@@ -474,6 +474,11 @@ public class MainActivity extends Activity {
       c.drawRect(l + dp(8), getHeight() - dp(3), r - dp(8), getHeight(), bar);
     }
   }
+  static GridView findGrid(View v) {
+    if (v instanceof GridView) return (GridView) v;
+    if (v instanceof ViewGroup) { ViewGroup g = (ViewGroup) v; for (int i = 0; i < g.getChildCount(); i++) { GridView r = findGrid(g.getChildAt(i)); if (r != null) return r; } }
+    return null;
+  }
   void refreshTabs() {
     if (tabRow instanceof TabRow) ((TabRow) tabRow).centerAfterLayout = false;
     tabRow.removeAllViews();
@@ -495,6 +500,14 @@ public class MainActivity extends Activity {
         select(id);
       }});
       t.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { tabMenu(id); return true; }});
+      if (id.equals("games")) t.setOnKeyListener(new View.OnKeyListener() { public boolean onKey(View v, int k, KeyEvent e) {
+        // Games uses a plain GridView, so geometric search from the label can miss it; enter its first loaded cell explicitly.
+        if (k != KeyEvent.KEYCODE_DPAD_DOWN || !"games".equals(cur)) return false;
+        GridView gv = findGrid(content);
+        if (gv == null || gv.getCount() <= 0 || !gv.isShown()) return false;
+        if (e.getAction() == KeyEvent.ACTION_DOWN) { gv.requestFocus(); gv.setSelection(0); }
+        return true;
+      }});
       tabRow.addView(t);
     }
   }
