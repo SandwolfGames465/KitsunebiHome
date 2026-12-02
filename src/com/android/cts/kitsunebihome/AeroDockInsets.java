@@ -62,8 +62,10 @@ final class AeroDockInsets extends Drawable implements View.OnAttachStateChangeL
       }
       int w = root.getWidth(), h = root.getHeight();
       int il = root.getPaddingLeft(), ir = root.getPaddingRight(), ib = root.getPaddingBottom();
-      int l = Math.max(0, hostLocation[0] - screenX - il);
-      int r = Math.min(w, hostLocation[0] - screenX + host.getWidth() + ir);
+      int hl = hostLocation[0] - screenX, hr = hl + host.getWidth();
+      // Extend into a safe inset only on the edge the host actually touches.
+      int l = hl <= il ? 0 : Math.max(0, hl);
+      int r = hr >= w - ir ? w : Math.min(w, hr);
       int t = Math.max(root.getPaddingTop(), hostLocation[1] - screenY);
       // The side strips stop before the bottom strip so translucent tint is never doubled.
       changed |= region(bottom, l, ib == 0 ? h : h - ib, r, h);
