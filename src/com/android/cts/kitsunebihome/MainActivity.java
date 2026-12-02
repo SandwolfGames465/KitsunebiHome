@@ -371,7 +371,7 @@ public class MainActivity extends Activity {
     LinearLayout.LayoutParams trl = new LinearLayout.LayoutParams(-1, -2);
     if (hideSearch) {
       if (shopButton != null) tr.addView(shopButton);
-      tr.addView(LauncherControls.menuButton(this));
+      if (!compact()) tr.addView(LauncherControls.menuButton(this));
       trl.setMargins(0, dp(10), dp(8), 0);
     }
     root.addView(tr, trl);
@@ -563,11 +563,12 @@ public class MainActivity extends Activity {
   static final String DOCK_SIDE_KEY = "landDockSide";
   /** Landscape dock side, default right. Only the literal "left" selects left. */
   /** Header structure preferences. Defaults are off; an explicit stored value always wins. */
-  boolean headerHideSearch() { return sp.getBoolean(HIDE_SEARCH_KEY, false); }
-  boolean headerHideShop() { return sp.getBoolean(HIDE_SHOP_KEY, false); }
+  boolean compact() { return CompactClass.is(this); }
+  boolean headerHideSearch() { return sp.getBoolean(HIDE_SEARCH_KEY, compact()); }
+  boolean headerHideShop() { return sp.getBoolean(HIDE_SHOP_KEY, compact()); }
   static final String HIDE_SEARCH_KEY = "hideSearch", HIDE_SHOP_KEY = "hideShop";
   String builtHeader = "";
-  String headerSig() { return headerHideSearch() + "/" + headerHideShop(); }
+  String headerSig() { return headerHideSearch() + "/" + headerHideShop() + "/" + compact(); }
   boolean dockRight() { return !"left".equals(sp.getString(DOCK_SIDE_KEY, "right")); }
   /** Dock column width. Only the size tier varies it, placement and behavior are shared. */
   int dockWidth() { int icon = tablet != null ? tablet.icon : dp(56); return Math.max(dp(88), icon + dp(28)); }

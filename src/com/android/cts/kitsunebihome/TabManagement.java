@@ -32,7 +32,7 @@ final class TabManagement {
     items.add("Dock columns: " + s.dockCols() + " (tap to change)");
     final boolean dockRight = !"left".equals(s.sp.getString(MainActivity.DOCK_SIDE_KEY, "right"));
     items.add("Landscape dock side: " + (dockRight ? "Right" : "Left") + " (tap to change)");
-    final boolean hideSearch = s.sp.getBoolean(MainActivity.HIDE_SEARCH_KEY, false), hideShop = s.sp.getBoolean(MainActivity.HIDE_SHOP_KEY, false);
+    final boolean hideSearch = s.sp.getBoolean(MainActivity.HIDE_SEARCH_KEY, CompactClass.is(a)), hideShop = s.sp.getBoolean(MainActivity.HIDE_SHOP_KEY, CompactClass.is(a));
     items.add(hideSearch ? "Hide Search Bar: ON (tap to show)" : "Hide Search Bar: OFF (tap to hide)");
     items.add(hideShop ? "Hide F-Droid Icon: ON (tap to show)" : "Hide F-Droid Icon: OFF (tap to hide)");
     new OsdDialog.Builder(a).setTitle("Tab Management").setItems(items.toArray(new String[0]), new DialogInterface.OnClickListener() {

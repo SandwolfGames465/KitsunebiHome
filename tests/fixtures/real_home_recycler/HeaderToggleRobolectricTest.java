@@ -36,4 +36,10 @@ public class HeaderToggleRobolectricTest {
   @Test public void toggleBackRestores(){start(false,false,-1);assertTrue(searchShown());
     a.sp.edit().putBoolean("hideSearch",true).commit();a.reloadFromPrefs();drain();assertFalse(searchShown());
     a.sp.edit().putBoolean("hideSearch",false).commit();a.reloadFromPrefs();drain();assertTrue(searchShown());}
+  @Test @Config(qualifiers="w240dp-h320dp-mdpi") public void compactDefaultsHideSearchShopAndMenu(){
+    start(null,null,-1);assertTrue(a.compact());assertFalse(searchShown());assertNull(a.shopButton);
+    assertEquals(1,((ViewGroup)a.tabScroll.getParent()).getChildCount());}
+  @Test @Config(qualifiers="w240dp-h320dp-mdpi") public void compactExplicitShopStaysVisibleNoMenu(){
+    start(null,false,-1);assertTrue(a.compact());assertNotNull(a.shopButton);assertEquals(2,((ViewGroup)a.tabScroll.getParent()).getChildCount());}
+  @Test @Config(qualifiers="w360dp-h640dp-mdpi") public void nonCompactSmallPhoneKeepsSearch(){start(null,null,-1);assertFalse(a.compact());assertTrue(searchShown());}
 }
