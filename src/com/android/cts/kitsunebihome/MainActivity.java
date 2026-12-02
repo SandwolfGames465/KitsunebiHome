@@ -87,6 +87,7 @@ public class MainActivity extends Activity {
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
+    PresentationDefaults.ensure(this);
     BackendSetup.snapshot(this);
     SetupPermissionRunner.maybeResume(this);
     watchDisplays();
