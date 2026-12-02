@@ -68,7 +68,7 @@ public final class RebootCountdownService extends Service {
       if(Build.VERSION.SDK_INT>=33)registerReceiver(changes,filter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(changes,filter);
       if(!RebootSchedule.defer(this,clock.wall(),"Checking screen wake locks")){finish("Could not schedule safe retry");return START_NOT_STICKY;}
       // A previous root result can have expired while waiting for the alarm. Always probe afresh.
-      if(backend==RebootAccess.ROOT)RebootAccess.probeRoot(new RebootAccess.Result(){public void done(boolean ok){if(!running||ending)return;if(ok)checkScreen(false);else finish("Root unavailable; occurrence skipped");}});
+      if(backend==RebootAccess.ROOT)RebootAccess.probeRoot(this,new RebootAccess.Result(){public void done(boolean ok){if(!running||ending)return;if(ok)checkScreen(false);else finish("Root unavailable; occurrence skipped");}});
       else if(RebootAccess.ready(this,backend))checkScreen(false);
       else finish("Reboot backend unavailable; occurrence skipped");
     }catch(RuntimeException denied){finish("Countdown unavailable; occurrence skipped");}
@@ -84,7 +84,7 @@ public final class RebootCountdownService extends Service {
     if(!baseValid()||dialog==null||!dialog.isShowing()||dialog.shownType!=OsdWindow.type(this))return false;
     View decor=dialog.getWindow().getDecorView();
     if(!decor.isAttachedToWindow()||!decor.isShown())return false;
-    if(backend==RebootAccess.ROOT?!RebootAccess.root:!RebootAccess.ready(this,backend))return false;
+    if(!RebootAccess.ready(this,backend))return false;
     return Math.abs((clock.wall()-wallBase)-(clock.elapsed()-elapsedBase))<2000;
   }
   void deferScreen(String reason){

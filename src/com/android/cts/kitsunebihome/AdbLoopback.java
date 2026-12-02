@@ -41,7 +41,7 @@ final class AdbLoopback {
     final AtomicBoolean finished=new AtomicBoolean();
     volatile boolean cancelled; volatile Session session; ScheduledFuture<?> deadline;
     Job(Context c,Object owner,Result result){this.c=c;this.owner=owner;this.result=result;}
-    boolean live(){return !cancelled&&enabled(c)&&(rebootGuard==null||rebootGuard.live());}
+    boolean live(){return !cancelled&&enabled(c)&&BackendSetup.matches(c,BackendHandoff.Provider.ADB)&&(rebootGuard==null||rebootGuard.live());}
     boolean command(String cmd)throws Exception{return live()&&(!"reboot".equals(cmd)||(rebootGuard!=null&&rebootGuard.beforeDispatch()&&live()))&&session.command(cmd)&&live();}
     void finish(boolean ok){
       if(!finished.compareAndSet(false,true))return;
@@ -58,6 +58,7 @@ final class AdbLoopback {
   }
   static synchronized boolean submit(Context input,Object owner,Result result,final boolean bootstrap,final int[] motion){return submit(input,owner,result,bootstrap,motion,false,null);}
   private static synchronized boolean submit(Context input,Object owner,Result result,final boolean bootstrap,final int[] motion,final boolean reboot,final RebootAccess.Guard guard){
+    if(!(reboot?BackendSetup.matches(input,BackendHandoff.Provider.ADB):BackendSetup.canStart(input,BackendHandoff.Provider.ADB)))return false;
     final Context c=input.getApplicationContext()!=null?input.getApplicationContext():input;
     if(!enabled(c)||!unlocked(c)||!PACKAGE.equals(c.getPackageName())||current!=null)return false;
     final Job j=new Job(c,owner,result);j.rebootGuard=guard;current=j;

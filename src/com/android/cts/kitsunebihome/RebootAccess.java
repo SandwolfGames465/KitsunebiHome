@@ -22,12 +22,14 @@ final class RebootAccess {
   static volatile long rootUntil;static volatile boolean root;
   interface Guard {boolean live(); default boolean beforeDispatch(){return live();}}
   interface Result {void done(boolean ok);}
-  static boolean system(Context c){return c.checkCallingOrSelfPermission("android.permission.REBOOT")==PackageManager.PERMISSION_GRANTED;}
-  static boolean adb(Context c){return AdbLoopback.enabled(c)&&AdbLoopback.authorized&&AdbLoopback.unlocked(c);}
+  static boolean system(Context c){return BackendSetup.matches(c,BackendHandoff.Provider.SYSTEM)&&c.checkCallingOrSelfPermission("android.permission.REBOOT")==PackageManager.PERMISSION_GRANTED;}
+  static boolean adb(Context c){return BackendSetup.matches(c,BackendHandoff.Provider.ADB)&&AdbLoopback.enabled(c)&&AdbLoopback.authorized&&AdbLoopback.unlocked(c);}
   static boolean root(){return root&&SystemClock.elapsedRealtime()<rootUntil;}
-  static int available(Context c){return system(c)?SYSTEM:adb(c)?ADB:root()?ROOT:NONE;}
-  static boolean ready(Context c,int b){return b==SYSTEM?system(c):b==ADB?adb(c):b==ROOT&&root();}
-  static void probeRoot(final Result result){worker.execute(new Runnable(){public void run(){boolean ok=false;try{ok=shell.run(false);}catch(Exception ignored){}
+  static int available(Context c){return system(c)?SYSTEM:adb(c)?ADB:BackendSetup.matches(c,BackendHandoff.Provider.ROOT)&&root()?ROOT:NONE;}
+  static boolean ready(Context c,int b){return b==SYSTEM?system(c):b==ADB?adb(c):b==ROOT&&BackendSetup.matches(c,BackendHandoff.Provider.ROOT)&&root();}
+  static void probeRoot(final Context c,final Result result){
+    if(!BackendSetup.matches(c,BackendHandoff.Provider.ROOT)){result.done(false);return;}
+    worker.execute(new Runnable(){public void run(){boolean ok=false;try{ok=BackendSetup.matches(c,BackendHandoff.Provider.ROOT)&&shell.run(false);}catch(Exception ignored){}
     root=ok;rootUntil=SystemClock.elapsedRealtime()+60000;final boolean yes=ok;main.post(new Runnable(){public void run(){result.done(yes);}});}});}
   /** Only fixed operations. The owner guard is checked after potentially blocking UID/ADB handshakes. */
   interface Operations {boolean system(Context c);boolean root(boolean reboot)throws Exception;}
@@ -36,14 +38,14 @@ final class RebootAccess {
     public boolean root(boolean reboot)throws Exception{return shell.run(reboot);}
   };
   static boolean reboot(final Context c,final Object owner,final int b,final Guard guard,final Result result){
-    if(!guard.live()||(b==ROOT?!root:!ready(c,b)))return false;
+    if(!guard.live()||!ready(c,b))return false;
     if(b==SYSTEM){worker.execute(new Runnable(){public void run(){boolean ok=false;
       try{ok=guard.live()&&system(c)&&guard.beforeDispatch()&&guard.live()&&system(c)&&operations.system(c);}catch(RuntimeException denied){}
       final boolean yes=ok;main.post(new Runnable(){public void run(){result.done(yes);}});
     }});return true;}
     if(b==ADB)return AdbLoopback.reboot(c,owner,guard,new AdbLoopback.Result(){public void done(boolean ok){result.done(ok);}});
     worker.execute(new Runnable(){public void run(){boolean ok=false;
-      try{if(guard.live()&&operations.root(false)&&guard.beforeDispatch()&&guard.live())ok=operations.root(true);}catch(Exception ignored){}
+      try{if(guard.live()&&BackendSetup.matches(c,BackendHandoff.Provider.ROOT)&&operations.root(false)&&guard.beforeDispatch()&&guard.live()&&BackendSetup.matches(c,BackendHandoff.Provider.ROOT))ok=operations.root(true);}catch(Exception ignored){}
       final boolean yes=ok;main.post(new Runnable(){public void run(){result.done(yes);}});
     }});return true;
   }

@@ -278,7 +278,7 @@ final class UpdaterShellTransport {
         private final Context context;
         Adb(Context c){context=c;}
         public String name(){return "adb";}
-        public boolean allowed(){return !closed&&AdbLoopback.enabled(context)&&AdbLoopback.authorized&&AdbLoopback.unlocked(context);}
+        public boolean allowed(){return !closed&&BackendSetup.matches(context,BackendHandoff.Provider.ADB)&&AdbLoopback.enabled(context)&&AdbLoopback.authorized&&AdbLoopback.unlocked(context);}
         UpdaterShell.Reply run(UpdaterShell.Operation op,InputStream bytes)throws Exception {
             // Existing trusted loopback identity and port only. No discover, tcpip, root or grants.
             final dadb.Dadb adb=dadb.Dadb.create(AdbLoopback.HOST,AdbLoopback.PORT,AdbLoopback.key(context),700,1500,false);
@@ -300,7 +300,7 @@ final class UpdaterShellTransport {
         private final Context context;private final boolean requested;
         Root(Context c,boolean explicit){context=c;requested=explicit;}
         public String name(){return "root";}
-        public boolean allowed(){return !closed&&requested&&RebootAccess.root()&&AdbLoopback.unlocked(context);}
+        public boolean allowed(){return !closed&&BackendSetup.matches(context,BackendHandoff.Provider.ROOT)&&requested&&RebootAccess.root()&&AdbLoopback.unlocked(context);}
         UpdaterShell.Reply run(UpdaterShell.Operation op,InputStream bytes)throws Exception {
             // A successful existing UID-0 capability is required. This never calls probeRoot().
             StringBuilder command=new StringBuilder("pm");for(String arg:scopedArgs(op))command.append(' ').append(arg);

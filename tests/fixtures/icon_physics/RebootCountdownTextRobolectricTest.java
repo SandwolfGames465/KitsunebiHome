@@ -17,18 +17,20 @@ import org.robolectric.shadows.ShadowSettings;
 @LooperMode(LooperMode.Mode.PAUSED)
 public class RebootCountdownTextRobolectricTest {
   RebootCountdownService s;ServiceController<RebootCountdownService> controller;
-  RebootCountdownService.Clock oldClock;boolean oldRoot;long elapsed=100000,wall=200000;
+  RebootCountdownService.Clock oldClock;boolean oldRoot;long oldRootUntil;long elapsed=100000,wall=200000;
   static String expected(int n){return "The satellite receiver will restart in "+n+" seconds. Press Cancel to keep using the receiver.";}
   @Before public void before(){
-    ShadowSettings.setCanDrawOverlays(true);oldClock=RebootCountdownService.clock;oldRoot=RebootAccess.root;
+    ShadowSettings.setCanDrawOverlays(true);oldClock=RebootCountdownService.clock;oldRoot=RebootAccess.root;oldRootUntil=RebootAccess.rootUntil;
     RebootCountdownService.clock=new RebootCountdownService.Clock(){public long elapsed(){return elapsed;}public long wall(){return wall;}};
+    // Countdown rendering assumes an explicitly selected, cached root capability.
+    BackendSetup.select(RuntimeEnvironment.getApplication(),BackendHandoff.Mode.ROOT);
     controller=Robolectric.buildService(RebootCountdownService.class).create();s=controller.get();
-    s.running=true;s.revision="test";s.zone=java.util.TimeZone.getDefault().getID();s.backend=RebootAccess.ROOT;RebootAccess.root=true;
+    s.running=true;s.revision="test";s.zone=java.util.TimeZone.getDefault().getID();s.backend=RebootAccess.ROOT;RebootAccess.root=true;RebootAccess.rootUntil=Long.MAX_VALUE;
     RebootSchedule.prefs(s).edit().clear().putBoolean(RebootSchedule.ENABLED,true).putString(RebootSchedule.REVISION,"test").commit();
     s.barrier=new UpdateRebootBarrier(new java.io.File(s.getCacheDir(),"countdown-"+java.util.UUID.randomUUID()));s.reservation=s.barrier.reserveCountdown();assertNotNull(s.reservation);
     s.checking=true; // No screen/backend requests: only tick rendering and deadline branch under test.
   }
-  @After public void close(){controller.destroy();OsdDialog.dismissAll();RebootCountdownService.clock=oldClock;RebootAccess.root=oldRoot;}
+  @After public void close(){controller.destroy();OsdDialog.dismissAll();RebootCountdownService.clock=oldClock;RebootAccess.root=oldRoot;RebootAccess.rootUntil=oldRootUntil;}
   void boot(){s.begin();Shadows.shadowOf(Looper.getMainLooper()).idle();assertNotNull(s.dialog);assertTrue(s.valid());}
   @Test public void exactTemplateFor23OneZeroNoInsertedNewline(){for(int n:new int[]{23,1,0}){assertEquals(expected(n),RebootCountdownService.countdownText(n));assertFalse(RebootCountdownService.countdownText(n).contains("\n"));}}
   @Test public void realTickChangesLiveIntegerAndExistingZeroBranchIsUnchanged(){

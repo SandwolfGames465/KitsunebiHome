@@ -68,7 +68,7 @@ final class RebootScreenGuardAccess {
         public boolean allowed(){
             if(closed)return false;
             if(backend==RebootAccess.ADB)return RebootAccess.adb(c);
-            if(backend==RebootAccess.ROOT)return RebootAccess.root&&AdbLoopback.unlocked(c);
+            if(backend==RebootAccess.ROOT)return BackendSetup.matches(c,BackendHandoff.Provider.ROOT)&&RebootAccess.root&&AdbLoopback.unlocked(c);
             return backend==RebootAccess.SYSTEM&&RebootAccess.system(c)
                 &&c.checkCallingOrSelfPermission("android.permission.DUMP")==PackageManager.PERMISSION_GRANTED;
         }

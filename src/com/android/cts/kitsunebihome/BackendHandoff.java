@@ -8,9 +8,9 @@ import java.util.UUID;
 /** Durable single-operation journal. No provider calls, UX, or migration inference. */
 final class BackendHandoff {
     enum Mode { UNSELECTED, LEGACY_UNSELECTED, NORMAL, ADB_HELPER, ROOT }
-    enum Provider { SHIZUKU, ADB, ROOT }
+    enum Provider { SHIZUKU, ADB, ROOT, APP, SYSTEM }
     enum Choice { APPLIED, PENDING, ALREADY_PENDING }
-    enum Evidence { VERIFIED_SUCCESS, VERIFIED_CANCELLED, VERIFIED_ERROR, VERIFIED_DENIED }
+    enum Evidence { VERIFIED_SUCCESS, VERIFIED_CANCELLED, VERIFIED_ERROR, VERIFIED_DENIED, VERIFIED_TERMINAL }
     static final class Snapshot {
         final Mode effective,requested;
         final String operation;
@@ -47,16 +47,16 @@ final class BackendHandoff {
         return active&&s.effective!=chosen?Choice.PENDING:Choice.APPLIED;
     }}
     /** Journal commit precedes dispatch. Returned token owns the entire operation lifetime. */
-    String begin(Provider backend){ synchronized(LOCK){
+    String begin(Provider backend){return begin(backend,UUID.randomUUID().toString());}
+    String begin(Provider backend,String durableToken){ synchronized(LOCK){
+        if(durableToken==null||!UUID.fromString(durableToken).toString().equals(durableToken))
+            throw new IllegalArgumentException("Invalid operation token");
         if(backend==null)throw new NullPointerException();
         Snapshot s=read();
         if(s.operation!=null||s.pending())throw new IllegalStateException("Operation reconciliation required");
-        boolean permitted=s.effective==Mode.LEGACY_UNSELECTED
-            ||s.effective==Mode.NORMAL&&backend==Provider.SHIZUKU
-            ||s.effective==Mode.ADB_HELPER&&backend==Provider.ADB
-            ||s.effective==Mode.ROOT&&backend==Provider.ROOT;
+        boolean permitted=permits(s.effective,backend);
         if(!permitted)throw new SecurityException("Backend is not selected");
-        String token=UUID.randomUUID().toString();
+        String token=durableToken;
         write(new Snapshot(s.effective,s.requested,token,backend,s.answered));
         return token;
     }}
@@ -67,6 +67,13 @@ final class BackendHandoff {
         if(token==null||!token.equals(s.operation))throw new IllegalStateException("Stale operation");
         write(new Snapshot(s.requested,s.requested,null,null,s.answered));
     }}
+    static boolean permits(Mode mode,Provider provider){
+        return mode==Mode.LEGACY_UNSELECTED
+            ||mode!=Mode.UNSELECTED&&provider==Provider.APP
+            ||mode==Mode.NORMAL&&provider==Provider.SHIZUKU
+            ||mode==Mode.ADB_HELPER&&provider==Provider.ADB
+            ||mode==Mode.ROOT&&provider==Provider.ROOT;
+    }
     private Snapshot read(){
         if(FAULTS.containsKey(prefs))throw new IllegalStateException("Backend storage requires recovery");
         String raw=prefs.getString(KEY,null);
@@ -81,10 +88,7 @@ final class BackendHandoff {
             Provider pinned=j.isNull("provider")?null:Provider.valueOf(j.getString("provider"));
             boolean answered=j.getBoolean("answered");
             if(op!=null&&!UUID.fromString(op).toString().equals(op))throw new IllegalArgumentException();
-            if(pinned!=null && !(effective==Mode.LEGACY_UNSELECTED
-                ||effective==Mode.NORMAL&&pinned==Provider.SHIZUKU
-                ||effective==Mode.ADB_HELPER&&pinned==Provider.ADB
-                ||effective==Mode.ROOT&&pinned==Provider.ROOT))throw new IllegalArgumentException();
+            if(pinned!=null && !permits(effective,pinned))throw new IllegalArgumentException();
             if((op==null)!=(pinned==null)||(op!=null&&op.length()!=36)
                 ||(effective!=requested&&op==null)
                 ||(answered&&(requested==Mode.UNSELECTED||requested==Mode.LEGACY_UNSELECTED))

@@ -15,7 +15,8 @@ final class RebootSettings {
     row.setOnClickListener(new View.OnClickListener(){public void onClick(View v){parent.childAction(new Runnable(){public void run(){show(c);}});}});
     if(RebootAccess.available(c)!=RebootAccess.NONE){rows.addView(row);return;}
     // A successful UID probe is evidence of root; existence of su alone is not.
-    RebootAccess.probeRoot(new RebootAccess.Result(){public void done(boolean ok){
+    if(!BackendSetup.canStart(c,BackendHandoff.Provider.ROOT))return;
+    RebootAccess.probeRoot(c,new RebootAccess.Result(){public void done(boolean ok){
       if(ok&&parent.isShowing()&&row.getParent()==null)rows.addView(row);
     }});
   }

@@ -87,6 +87,7 @@ public class MainActivity extends Activity {
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
+    BackendSetup.snapshot(this);
     watchDisplays();
     UpdaterController.get(this);
     Accent.refresh(this); Accent.watch(this, new Accent.Changed() { public void run() { if (!isFinishing() && !isDestroyed()) accentChanged(); }});
@@ -105,7 +106,7 @@ public class MainActivity extends Activity {
     build();
     Intent launch = getIntent();
     if (launch != null && (launch.hasExtra("showOsd") || launch.hasExtra(GlobalOsd.EXTRA_SECTION) || launch.hasExtra("showInputs") || launch.hasExtra("openTab"))) onNewIntent(launch);
-    if (!sp.getBoolean("permOnboarded", false)) { sp.edit().putBoolean("permOnboarded", true).apply(); startActivity(new Intent(this, PermActivity.class).putExtra("first", true)); }
+    if (!sp.getBoolean("permOnboarded", false) || !BackendSetup.snapshot(this).answered) { sp.edit().putBoolean("permOnboarded", true).apply(); startActivity(new Intent(this, PermActivity.class).putExtra("first", true)); }
   }
 
   boolean detectWidgets() {

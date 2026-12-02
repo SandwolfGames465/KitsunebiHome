@@ -21,12 +21,14 @@ public class PermActivity extends Activity {
   List<Item> items = new ArrayList<Item>();
   Set<String> skipped = new HashSet<String>();
   LinearLayout list; int seq = -1; boolean waiting, first;
+  boolean chooseMode;
   Handler h = new Handler(Looper.getMainLooper());
 
   int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
+    BackendSetup.snapshot(this);
     first = getIntent().getBooleanExtra("first", false);
     items = permissionItems(this);
     list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); list.setPadding(dp(16), dp(20), dp(16), dp(20));
@@ -107,6 +109,13 @@ public class PermActivity extends Activity {
 
   void render() {
     list.removeAllViews();
+    BackendHandoff.Snapshot setup=BackendSetup.snapshot(this);
+    if(!setup.answered||chooseMode){renderModes(setup);return;}
+    TextView mode=new TextView(this);mode.setTextColor(0xffffffff);
+    mode.setText(setup.pending()?"Setup mode pending: "+modeName(setup.requested)+"\nStill active: "+modeName(setup.effective):"Setup mode: "+modeName(setup.effective));
+    list.addView(mode);
+    list.addView(btn("Change setup mode",ORANGE,new View.OnClickListener(){public void onClick(View v){chooseMode=true;render();}}));
+
     TextView title = new TextView(this); title.setText("Permissions"); title.setTextSize(26); title.setTextColor(0xffffffff); list.addView(title);
     TextView intro = new TextView(this); intro.setTextColor(0xffdddddd); intro.setTextSize(15); intro.setPadding(0, dp(6), 0, dp(12));
     intro.setText("KitsunebiHome only asks for what it uses, and everything here is optional. Skip anything you don't want. Nothing breaks, you just lose the feature described. You can come back here from the + menu at any time.");
@@ -141,6 +150,30 @@ public class PermActivity extends Activity {
     if (!allDone) bar.addView(btn("Continue (ask one by one)", ORANGE, new View.OnClickListener() { public void onClick(View v) { seq = -1; next(); }}));
     bar.addView(btn(first ? "Done" : "Close", 0xffffffff, new View.OnClickListener() { public void onClick(View v) { finish(); }}));
     list.addView(bar);
+  }
+
+  static String modeName(BackendHandoff.Mode mode){
+    switch(mode){case NORMAL:return "Normal";case ADB_HELPER:return "ADB Helper";case ROOT:return "Root";
+      case LEGACY_UNSELECTED:return "Previous setup (not yet selected)";default:return "Not selected";}
+  }
+  void renderModes(BackendHandoff.Snapshot setup){
+    TextView title=new TextView(this);title.setText("Setup mode");title.setTextSize(26);title.setTextColor(0xffffffff);list.addView(title);
+    TextView info=new TextView(this);info.setTextColor(0xffdddddd);info.setPadding(0,dp(8),0,dp(12));
+    info.setText(setup.pending()?"Pending: "+modeName(setup.requested)+". Still active: "+modeName(setup.effective)+". The choice applies automatically after the current operation is confirmed finished.":
+      setup.effective==BackendHandoff.Mode.LEGACY_UNSELECTED?"Your previous grants and automation stay in place until you choose. Opening or closing this page does not choose a mode.":"Choose which privileged backend KitsunebiHome may use. This does not authorize Shizuku, enable ADB, or request root by itself.");
+    list.addView(info);
+    if(!setup.pending()){
+      modeButton("Normal (Shizuku only, when authorized)",BackendHandoff.Mode.NORMAL);
+      modeButton("ADB Helper (local ADB only)",BackendHandoff.Mode.ADB_HELPER);
+      modeButton("Root (su only)",BackendHandoff.Mode.ROOT);
+    }
+    list.addView(btn("Close",0xffffffff,new View.OnClickListener(){public void onClick(View v){finish();}}));
+  }
+  void modeButton(String title,final BackendHandoff.Mode mode){
+    list.addView(btn(title,ORANGE,new View.OnClickListener(){public void onClick(View v){
+      try{BackendSetup.select(PermActivity.this,mode);chooseMode=false;render();}
+      catch(RuntimeException unavailable){Toast.makeText(PermActivity.this,"Setup state unavailable. Existing operation remains unchanged.",Toast.LENGTH_LONG).show();}
+    }}));
   }
 
   void next() {

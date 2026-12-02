@@ -14,7 +14,7 @@ import java.util.concurrent.locks.ReentrantLock;
  * No session may be created before reserveInstall succeeds.
  */
 final class UpdateRebootBarrier {
-    enum Kind { IDLE, INSTALL, COUNTDOWN, UNKNOWN }
+    enum Kind { IDLE, INSTALL, COUNTDOWN, PREPARED, UNKNOWN }
     static final class State {
         final Kind kind;
         final String token, backend, packageName;
@@ -29,10 +29,12 @@ final class UpdateRebootBarrier {
     // any descriptor for this inode closes, even an overlapping tryLock failure.
     private static final ReentrantLock JVM_GATE = new ReentrantLock();
     private final File directory;
+    private android.content.Context context;
     UpdateRebootBarrier(File directory) { this.directory=directory; }
 
     static UpdateRebootBarrier forContext(android.content.Context c) {
-        return new UpdateRebootBarrier(new File(c.getNoBackupFilesDir(),"updater-barrier"));
+        UpdateRebootBarrier b=new UpdateRebootBarrier(new File(c.getNoBackupFilesDir(),"updater-barrier"));
+        b.context=c.getApplicationContext()==null?c:c.getApplicationContext();return b;
     }
 
     State read() {
@@ -54,7 +56,44 @@ final class UpdateRebootBarrier {
     String reserveCountdown() {
         return reserve(new State(Kind.COUNTDOWN,UUID.randomUUID().toString(),"","",0,-1));
     }
-    private String reserve(State requested) {
+    private String reserve(State requested) { synchronized(BackendSetup.LOCK){
+        if(context==null)return reserveOwned(requested);
+        // Resolve a prior pre-dispatch interruption before accepting another operation.
+        recoverSetup();
+        if(read().busy())return null;
+        BackendSetup.journal(context); // Initialize origin before taking the OS lock.
+        if(JVM_GATE.isHeldByCurrentThread() || !JVM_GATE.tryLock())return null;
+        try(RandomAccessFile lock=lock();FileLock held=lock.getChannel().tryLock()) {
+            if(held==null || load().busy())return null;
+            // PREPARED is durable proof that dispatch has not been authorized.
+            save(new State(Kind.PREPARED,requested.token,requested.backend,requested.packageName,requested.version,-1));
+            crash("prepared");
+            if(!BackendSetup.reserve(context,requested)){save(terminal(requested.token));return null;}
+            crash("journal");
+            save(requested);
+            crash("active");
+            return requested.token;
+        }catch(Exception unavailable){return null;}
+        finally{JVM_GATE.unlock();}
+    }}
+    // Package-private injection point. Production has no hook and never catches simulated process death.
+    interface CrashPoint { void at(String point); }
+    static CrashPoint crashPoint;
+    private static void crash(String point){if(crashPoint!=null)crashPoint.at(point);}
+    /** Recover only durable non-dispatch or terminal receipts, never an active/unknown operation. */
+    void recoverSetup(){synchronized(BackendSetup.LOCK){
+        if(context==null || JVM_GATE.isHeldByCurrentThread() || !JVM_GATE.tryLock())return;
+        try(RandomAccessFile lock=lock();FileLock held=lock.getChannel().tryLock()){
+            if(held==null)return;
+            State s=load();
+            if(s.kind==Kind.PREPARED){
+                save(terminal(s.token));
+                BackendSetup.terminal(context,s.token);
+            }else if(s.kind==Kind.IDLE && !s.token.isEmpty())BackendSetup.terminal(context,s.token);
+        }catch(Exception unavailable){/* Preserve pinned state on unreadable storage. */}
+        finally{JVM_GATE.unlock();}
+    }}
+    private String reserveOwned(State requested) {
         if(JVM_GATE.isHeldByCurrentThread() || !JVM_GATE.tryLock()) return null;
         try {
             try(RandomAccessFile lock=lock();FileLock held=lock.getChannel().tryLock()) {
@@ -83,7 +122,12 @@ final class UpdateRebootBarrier {
     /** Only a confirmed terminal installer result may call this, never timeout/null session. */
     boolean finishInstall(String token) { return release(token,Kind.INSTALL); }
     /** Compare the complete durable snapshot when reconciling a journal. */
-    boolean finishInstall(State expected) {
+    boolean finishInstall(State expected) { synchronized(BackendSetup.LOCK){
+        boolean done=finishInstallOwned(expected);
+        if(done&&context!=null)BackendSetup.terminal(context,expected.token);
+        return done;
+    }}
+    private boolean finishInstallOwned(State expected) {
         if(expected==null || expected.kind!=Kind.INSTALL)return false;
         if(JVM_GATE.isHeldByCurrentThread() || !JVM_GATE.tryLock()) return false;
         try {
@@ -94,7 +138,7 @@ final class UpdateRebootBarrier {
                     || !actual.backend.equals(expected.backend)
                     || !actual.packageName.equals(expected.packageName)
                     || actual.version!=expected.version || actual.session!=expected.session)return false;
-            save(idle());return true;
+            save(terminal(actual.token));crash("terminal");return true;
         }catch(Exception unavailable){return false;}
         } finally { JVM_GATE.unlock(); }
     }
@@ -102,14 +146,19 @@ final class UpdateRebootBarrier {
     boolean ownsCountdown(String token) {
         State s=read(); return s.kind==Kind.COUNTDOWN && same(s.token,token);
     }
-    private boolean release(String token,Kind expected) {
+    private boolean release(String token,Kind expected) { synchronized(BackendSetup.LOCK){
+        boolean done=releaseOwned(token,expected);
+        if(done&&context!=null)BackendSetup.terminal(context,token);
+        return done;
+    }}
+    private boolean releaseOwned(String token,Kind expected) {
         if(JVM_GATE.isHeldByCurrentThread() || !JVM_GATE.tryLock()) return false;
         try {
             try(RandomAccessFile lock=lock();FileLock held=lock.getChannel().tryLock()) {
                 if(held==null) return false;
                 State s=load();
                 if(s.kind!=expected || !same(s.token,token)) return false;
-                save(idle()); return true;
+                save(terminal(s.token));crash("terminal"); return true;
             } catch(Exception e) { return false; }
         } finally { JVM_GATE.unlock(); }
     }
@@ -134,8 +183,12 @@ final class UpdateRebootBarrier {
         try {
             if(!"1".equals(p.getProperty("schema"))) throw new IOException("barrier schema");
             Kind k=Kind.valueOf(p.getProperty("kind","UNKNOWN"));
-            if(k==Kind.IDLE) return idle();
-            if(k!=Kind.INSTALL && k!=Kind.COUNTDOWN) return unknown();
+            if(k==Kind.IDLE) {
+                String receipt=p.getProperty("token","");
+                if(!receipt.isEmpty()&&!receipt.matches("[a-f0-9-]{36}"))return unknown();
+                return terminal(receipt);
+            }
+            if(k!=Kind.INSTALL && k!=Kind.COUNTDOWN && k!=Kind.PREPARED) return unknown();
             String token=p.getProperty("token","");
             if(!token.matches("[a-f0-9-]{36}")) return unknown();
             String backend=p.getProperty("backend",""), pkg=p.getProperty("package","");
@@ -164,6 +217,7 @@ final class UpdateRebootBarrier {
         try { return b!=null && MessageDigest.isEqual(a.getBytes("UTF-8"),b.getBytes("UTF-8")); }
         catch(UnsupportedEncodingException e) { throw new AssertionError(e); }
     }
+    private static State terminal(String token) { return new State(Kind.IDLE,token,"","",0,-1); }
     private static State idle() { return new State(Kind.IDLE,"","","",0,-1); }
     private static State unknown() { return new State(Kind.UNKNOWN,"","","",0,-1); }
 }

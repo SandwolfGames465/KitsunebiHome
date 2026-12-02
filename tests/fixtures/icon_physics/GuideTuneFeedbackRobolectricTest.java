@@ -23,6 +23,8 @@ public class GuideTuneFeedbackRobolectricTest {
     Context app=RuntimeEnvironment.getApplication();
     app.getSharedPreferences("k",0).edit().clear().putBoolean("permOnboarded",true)
       .putString("tabs","home,apps").putBoolean("tabsCustomized",true).putString("homeApps","").commit();
+    // This fixture exercises post-setup interaction, not the upgrade setup prompt.
+    BackendSetup.select(app,BackendHandoff.Mode.NORMAL);
     controller=Robolectric.buildActivity(MainActivity.class).setup();a=controller.get();owner=a.page;
     list=new ArrayList<>();
     for(int i=0;i<3;i++){LiveData.Channel ch=new LiveData.Channel();ch.id="duplicate";ch.url="https://example.invalid/"+i;

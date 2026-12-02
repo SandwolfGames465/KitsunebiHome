@@ -33,6 +33,8 @@ public class IconDragActivityRobolectricTest {
       ResolveInfo ri=new ResolveInfo();ri.activityInfo=new ActivityInfo();ri.activityInfo.name="Main";ri.activityInfo.packageName=pkg;ri.activityInfo.applicationInfo=ai;ri.activityInfo.nonLocalizedLabel="App"+n;
       pm.addResolveInfoForIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),ri);
     }
+    // This fixture exercises post-setup interaction, not the upgrade setup prompt.
+    BackendSetup.select(app,BackendHandoff.Mode.NORMAL);
     controller=Robolectric.buildActivity(MainActivity.class).setup().visible();a=controller.get();
     for(int n=0;n<3;n++){a.catalog().worker.submit(()->{}).get(10,java.util.concurrent.TimeUnit.SECONDS);Shadows.shadowOf(Looper.getMainLooper()).idle();}
     a.select("home");layout();
