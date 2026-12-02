@@ -51,6 +51,7 @@ final class UpdaterController implements UpdaterSettings.Controller {
             new UpdaterInstaller(context).reconcile();UpdaterShellTransport.reconcile(context);
             UpdaterAvailability.reconcileInstalled(context,store);
             UpdaterStore.State state=store.read();UpdateRebootBarrier.State barrier=UpdateRebootBarrier.forContext(context).read();
+            List<UpdaterPending.Item> pending=new UpdaterPending(context).list();
             List<UpdaterSettings.AppRow> rows=new ArrayList<>();
             for(UpdaterStore.Entry entry:state.entries.values()){
                 String label=entry.packageName,pins="",rowStatus=entry.status+"\n"+entry.availabilityStatus;boolean play=false;
@@ -69,8 +70,15 @@ final class UpdaterController implements UpdaterSettings.Controller {
                     rowStatus="Waiting for approval or unknown installer result. Reservation remains busy";
                 String source=entry.type==UpdaterStore.Type.GITHUB?entry.owner+"/"+entry.repo:entry.url;
                 // PackageInstaller currently persists a notification PendingIntent, not an approval
-                // Intent capability readable here. Never fabricate or launch an installer intent.
-                rows.add(new UpdaterSettings.AppRow(entry.packageName,label,source,rowStatus,pins,play,false));
+                // App-owned downloaded candidates require an explicit per-item action.
+                boolean canReview=false;
+                for(UpdaterPending.Item item:pending)if(item.packageName.equals(entry.packageName)){
+                    if(item.revision.equals(entry.revision)){
+                        rowStatus+="\nPending update "+item.version+". Downloaded, not installed";
+                        canReview=!barrier.busy()&&!BackendSetup.snapshot(context).needsReconciliation();
+                    }else rowStatus+="\nDownloaded candidate has an outdated source. Update to replace it";
+                }
+                rows.add(new UpdaterSettings.AppRow(entry.packageName,label,source,rowStatus,pins,play,canReview));
             }
             String access="app".equals(state.backend)?"Android decides whether approval is needed":
                 "adb".equals(state.backend)?"Uses only your existing authorized ADB loopback. No fallback":
@@ -127,7 +135,26 @@ final class UpdaterController implements UpdaterSettings.Controller {
     public void setAutomaticMode(final UpdaterAutomaticPolicy.Mode mode){enqueue(new Action(){public void run()throws Exception{
         UpdaterSchedule.setMode(context,mode);message="Automatic updates "+mode.label;
     }});}
-    public void approve(String pkg){message="Use Android's existing update approval notification";refresh();}
+    public void approve(final String pkg){enqueue(new Action(){public void run()throws Exception{
+        idle();
+        try(UpdaterRunner.PassGate gate=UpdaterRunner.PassGate.acquire(context)){
+            if(gate==null)throw new IOException("Update pass is busy");
+            BackendHandoff.Snapshot mode=BackendSetup.snapshot(context);
+            if(mode.pending()||mode.needsReconciliation())throw new IOException("Backend operation pending");
+            UpdaterStore.Entry entry=new UpdaterStore(context).read().entries.get(pkg);
+            if(entry==null)throw new IOException("Update source removed");
+            UpdaterPending queue=new UpdaterPending(context);
+            UpdaterPending.Item selected=null;
+            for(UpdaterPending.Item item:queue.list())if(item.packageName.equals(pkg))selected=item;
+            if(selected==null)throw new IOException("No downloaded candidate pending");
+            try(UpdaterCandidate candidate=queue.verify(context,selected.id,entry.revision)){
+                // No root/ADB fallback. This explicit action uses Android's standard session.
+                new UpdaterInstaller(context).install(candidate);
+            }
+            queue.remove(selected.id);
+            message="Handed to Android installer. Await its result or approval notification";
+        }
+    }});}
     private void idle()throws IOException{
         if(checking.get()||UpdaterRunner.running||UpdateRebootBarrier.forContext(context).read().busy())throw new IOException("Updater or reboot is busy");
     }

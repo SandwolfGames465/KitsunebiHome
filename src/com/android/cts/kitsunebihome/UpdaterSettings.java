@@ -252,7 +252,7 @@ final class UpdaterSettings {
             d.back(); parent.refresh();
         }});
         update.setEnabled(canUpdate(s, app));
-        if (app.canApprove && !app.play) action(c, body, "Review Android install approval", new Runnable() { public void run() {
+        if (app.canApprove && !app.play) action(c, body, "Review downloaded update with Android installer", new Runnable() { public void run() {
             AppRow now = find(controller.snapshot(), pkg);
             if (now != null && now.canApprove && !now.play) controller.approve(pkg);
             d.back(); parent.refresh();

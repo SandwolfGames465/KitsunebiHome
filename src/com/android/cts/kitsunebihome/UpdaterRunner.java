@@ -167,8 +167,8 @@ final class UpdaterRunner {
         }});
     }
     private static final class Owned implements Verified {
-        final UpdaterCandidate candidate;final Context context;
-        Owned(Context c,UpdaterCandidate v){context=c;candidate=v;}
+        final UpdaterCandidate candidate;final Context context;final String revision;
+        Owned(Context c,UpdaterCandidate v,String r){context=c;candidate=v;revision=r;}
         public void recheck()throws Exception{candidate.recheckInstalled(context);}
         public void close()throws IOException{candidate.close();}
     }
@@ -184,11 +184,19 @@ final class UpdaterRunner {
         public boolean busy(){return UpdateRebootBarrier.forContext(context).read().busy();}
         public Verified verify(File file,UpdaterStore.Entry e,UpdaterSources.Candidate source)throws Exception{
             try(InputStream in=new FileInputStream(file)){
-                return new Owned(context,UpdaterCandidate.verify(context,in,e.packageName,source.size,source.sha256));
+                return new Owned(context,UpdaterCandidate.verify(context,in,e.packageName,source.size,source.sha256),e.revision);
             }
         }
         public String install(Verified verified,String backend)throws Exception {
             Owned owned=(Owned)verified;
+            // Normal never dispatches a standard installer from an automatic/download pass.
+            // Explicit per-item review owns the later app-installer handoff.
+            BackendHandoff.Snapshot mode=BackendSetup.snapshot(context);
+            if(mode.pending()||mode.needsReconciliation())return "Deferred. Backend operation pending";
+            if(mode.effective==BackendHandoff.Mode.NORMAL){
+                new UpdaterPending(context).enqueue(owned.candidate,owned.revision,now());
+                return "Downloaded. Pending explicit Android installer review";
+            }
             int capability="adb".equals(backend)?RebootAccess.ADB:
                 ("root".equals(backend)?RebootAccess.ROOT:RebootAccess.NONE);
             if(capability!=RebootAccess.NONE){

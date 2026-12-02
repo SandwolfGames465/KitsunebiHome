@@ -34,6 +34,9 @@ public class UpdaterInstallerTest {
  @Before public void setup()throws Exception {
   context=RuntimeEnvironment.getApplication();
   delete(context.getNoBackupFilesDir());context.getNoBackupFilesDir().mkdirs();
+  // Existing installer tests model an upgraded installation, not unanswered fresh setup.
+  context.getSharedPreferences("backend_setup",0).edit().clear().commit();
+  context.getSharedPreferences("k",0).edit().putBoolean("permOnboarded",true).commit();
   engine=new UpdaterInstaller(context);
   PackageInfo p=new PackageInfo();p.packageName="org.example.target";p.versionCode=1;
   p.applicationInfo=new ApplicationInfo();p.applicationInfo.packageName=p.packageName;
@@ -93,6 +96,9 @@ public class UpdaterInstallerTest {
  @Test public void createLostAndCommitLostStayBusy()throws Exception {
   for(String point:new String[]{"create","commit"}){
    delete(context.getNoBackupFilesDir());context.getNoBackupFilesDir().mkdirs();
+  // Existing installer tests model an upgraded installation, not unanswered fresh setup.
+  context.getSharedPreferences("backend_setup",0).edit().clear().commit();
+  context.getSharedPreferences("k",0).edit().putBoolean("permOnboarded",true).commit();
    Fake backend=new Fake();backend.fail=point;
    try{engine.install(candidate(),backend);fail();}catch(IOException expected){}
    assertTrue(engine.barrier.read().busy());assertFalse(backend.abandoned);assertFalse(engine.reconcile());

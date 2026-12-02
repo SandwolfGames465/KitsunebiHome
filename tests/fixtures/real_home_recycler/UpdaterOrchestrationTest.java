@@ -20,6 +20,10 @@ public class UpdaterOrchestrationTest {
     @Before public void setup()throws Exception {
         context=RuntimeEnvironment.getApplication();
         delete(context.getNoBackupFilesDir());context.getNoBackupFilesDir().mkdirs();
+  // Existing installer tests model an upgraded installation, not unanswered fresh setup.
+  context.getSharedPreferences("backend_setup",0).edit().clear().commit();
+  context.getSharedPreferences("k",0).edit().putBoolean("permOnboarded",true).commit();
+        RebootSchedule.prefs(context).edit().putInt(RebootSchedule.BACKEND,RebootAccess.ROOT).commit();
         store=new UpdaterStore(context);
     }
     static void delete(File f){if(f.isDirectory()){File[] files=f.listFiles();if(files!=null)for(File c:files)delete(c);}f.delete();}
