@@ -154,6 +154,7 @@ public final class RebootCountdownService extends Service {
     }catch(RuntimeException unavailable){finish("Countdown unavailable; occurrence skipped");}
   }
   final Runnable notVisible=new Runnable(){public void run(){finish("Countdown not visible; occurrence skipped");}};
+  static String countdownText(int seconds){return "The satellite receiver will restart in "+seconds+" seconds. Press Cancel to keep using the receiver.";}
   final Runnable tick=new Runnable(){public void run(){
     if(!valid()){finish("Countdown canceled; occurrence skipped");return;}
     long left=deadline-clock.elapsed();
@@ -161,7 +162,7 @@ public final class RebootCountdownService extends Service {
       if(!executing)checkScreen(true);
     }else{
       int remain=(int)((left+999)/1000);
-      if(seconds!=remain){seconds=remain;label.setText("Rebooting in "+remain+"s");}
+      if(seconds!=remain){seconds=remain;label.setText(countdownText(remain));}
       if(!checking&&clock.elapsed()-lastSample>=2000)checkScreen(false);
       if(!ending)handler.postDelayed(this,250);
     }
