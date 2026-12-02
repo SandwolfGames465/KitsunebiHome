@@ -13,6 +13,22 @@ final class UpdaterShell {
     static final class Operation {
         final Kind kind; final long size; final int session;
         private Operation(Kind k,long n,int id){kind=k;size=n;session=id;}
+        /** Fixed IPC operation IDs. Never accept argv, command strings or filesystem paths. */
+        static Operation decode(int id,long size,int session) {
+            final Kind kind;
+            switch(id){case 0:kind=Kind.HELP;break;case 1:kind=Kind.CREATE;break;
+                case 2:kind=Kind.WRITE;break;case 3:kind=Kind.COMMIT;break;
+                default:throw new IllegalArgumentException("Unknown install operation");}
+            boolean sized=kind==Kind.CREATE||kind==Kind.WRITE;
+            boolean sessioned=kind==Kind.WRITE||kind==Kind.COMMIT;
+            if(sized?(size<1||size>MAX_BYTES):size!=0)
+                throw new IllegalArgumentException("Invalid install size");
+            if(sessioned?session<0:session!=-1)
+                throw new IllegalArgumentException("Invalid install session");
+            return new Operation(kind,size,session);
+        }
+        int wireId(){switch(kind){case HELP:return 0;case CREATE:return 1;
+            case WRITE:return 2;case COMMIT:return 3;default:throw new AssertionError();}}
         String[] args() {
             switch(kind) {
                 case HELP:return new String[]{"help"};
