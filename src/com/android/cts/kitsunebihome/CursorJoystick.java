@@ -80,7 +80,7 @@ final class CursorJoystick {
   };
   final Runnable watch=new Runnable() { public void run() {
     if (!running) return;
-    PerformanceReport.note(PerformanceProcess.JOYSTICK_WATCH);
+    LauncherProbe.note(LauncherProbe.JOYSTICK_WATCH);
     rearm();
   }};
   void detach() {

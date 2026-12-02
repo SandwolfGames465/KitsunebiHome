@@ -90,7 +90,7 @@ public class OsdDialog extends Dialog {
     }
     return super.dispatchKeyEvent(e);
   }
-  @Override public void dismiss() { if (panel != null) PerformanceReport.get(getContext()).stop(panel); OPEN.remove(this); shownType = OsdWindow.NONE; super.dismiss(); }
+  @Override public void dismiss() { if (panel != null) LauncherProbe.get(getContext()).stop(panel); OPEN.remove(this); shownType = OsdWindow.NONE; super.dismiss(); }
 
 
   static int dpx(Context c, int v) { return (int) (v * c.getResources().getDisplayMetrics().density + 0.5f); }
@@ -126,11 +126,11 @@ public class OsdDialog extends Dialog {
   static class Panel extends LinearLayout {
     int maxHeight;
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
-      PerformanceReport.get(getContext()).overlayInput(this, e.getActionMasked());
+      LauncherProbe.get(getContext()).overlayInput(this, e.getActionMasked());
       return super.dispatchTouchEvent(e);
     }
     @Override public boolean dispatchKeyEvent(android.view.KeyEvent e) {
-      PerformanceReport.get(getContext()).pulse(PerformanceReport.OSD, this, 220);
+      LauncherProbe.get(getContext()).pulse(LauncherProbe.OSD, this, 220);
       return super.dispatchKeyEvent(e);
     }
     Panel(Context c, int maxHeight) { super(c); setOrientation(VERTICAL); this.maxHeight = maxHeight; }
@@ -327,7 +327,7 @@ public class OsdDialog extends Dialog {
     getWindow().setType(t);
     shownType = t; OPEN.add(this);
     try { super.show(); } catch (RuntimeException e) { OPEN.remove(this); shownType = OsdWindow.NONE; OsdWindow.fail(owner, "dialog add failed: " + e); return; }
-    if (panel != null) PerformanceReport.get(getContext()).pulse(PerformanceReport.OSD, panel, 230);
+    if (panel != null) LauncherProbe.get(getContext()).pulse(LauncherProbe.OSD, panel, 230);
     Window w = getWindow();
     w.setBackgroundDrawableResource(android.R.color.transparent);
     w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); w.setDimAmount(0.5f);

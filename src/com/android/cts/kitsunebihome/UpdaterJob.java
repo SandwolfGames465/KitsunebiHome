@@ -9,7 +9,7 @@ public final class UpdaterJob extends JobService {
     private volatile Thread worker;
     private final AtomicBoolean stopped=new AtomicBoolean();
     @Override public boolean onStartJob(final JobParameters parameters) {
-        PerformanceReport.note(PerformanceProcess.UPDATER_JOB);
+        LauncherProbe.note(LauncherProbe.UPDATER_JOB);
         if(worker!=null)return false;
         stopped.set(false);
         worker=new Thread(new Runnable(){public void run(){

@@ -16,12 +16,12 @@ final class PlaybackPresence {
     active = true;
     try { binder.linkToDeath(death, 0); }
     catch (RemoteException gone) { clear(binder); }
-    PerformanceReport.playbackChanged();
+    LauncherProbe.playbackChanged();
   }
   static synchronized void clear(IBinder binder) {
     if (owner != binder) return;
     if (owner != null && death != null) owner.unlinkToDeath(death, 0);
     owner = null; death = null; active = false;
-    PerformanceReport.playbackChanged();
+    LauncherProbe.playbackChanged();
   }
 }

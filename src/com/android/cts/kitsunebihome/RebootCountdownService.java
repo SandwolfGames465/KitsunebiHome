@@ -62,7 +62,7 @@ public final class RebootCountdownService extends Service {
       PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE);
       wake=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,getPackageName()+":auto-reboot");
       wake.setReferenceCounted(false);wake.acquire(75000);
-      PerformanceReport.note(PerformanceProcess.REBOOT_ACQUIRE);
+      LauncherProbe.note(LauncherProbe.REBOOT_ACQUIRE);
       changes=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent in){finish("Occurrence canceled");}};
       IntentFilter filter=new IntentFilter();filter.addAction(Intent.ACTION_SCREEN_OFF);filter.addAction(Intent.ACTION_TIME_CHANGED);filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
       if(Build.VERSION.SDK_INT>=33)registerReceiver(changes,filter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(changes,filter);
@@ -178,7 +178,7 @@ public final class RebootCountdownService extends Service {
     handler.removeCallbacksAndMessages(null);AdbLoopback.cancel(this);
     if(dialog!=null){OsdDialog old=dialog;dialog=null;old.dismiss();}
     if(changes!=null){try{unregisterReceiver(changes);}catch(RuntimeException ignored){}changes=null;}
-    if(wake!=null){if(wake.isHeld()){wake.release();PerformanceReport.note(PerformanceProcess.REBOOT_RELEASE);}wake=null;}
+    if(wake!=null){if(wake.isHeld()){wake.release();LauncherProbe.note(LauncherProbe.REBOOT_RELEASE);}wake=null;}
     try{stopForeground(true);}catch(RuntimeException ignored){}
     stopSelf();
   }

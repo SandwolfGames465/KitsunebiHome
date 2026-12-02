@@ -55,7 +55,7 @@ final class StatusIp {
     update();
   }
   void update() {
-    PerformanceReport.note(PerformanceProcess.STATUS_IP);
+    LauncherProbe.note(LauncherProbe.STATUS_IP);
     if (!VisibleWork.interactive(a)) { a.h.removeCallbacks(tick); unregister(); return; }
     String ip="";
     if (started && enabled() && manager!=null) {

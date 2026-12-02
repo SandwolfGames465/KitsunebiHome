@@ -106,7 +106,7 @@ public class ChannelHealthJob extends JobService {
   private static Network jobNetwork(JobParameters p) { return Build.VERSION.SDK_INT >= 28 ? Api28.network(p) : null; }
 
   @Override public boolean onStartJob(JobParameters params) {
-    PerformanceReport.note(PerformanceProcess.HEALTH_JOB);
+    LauncherProbe.note(LauncherProbe.HEALTH_JOB);
     Context c = getApplicationContext();
     final boolean event = params.getJobId() == HealthProbePolicy.KICK_JOB_ID;
     HealthProbePolicy.Env env = snapshot(c, jobNetwork(params));
@@ -166,7 +166,7 @@ public class ChannelHealthJob extends JobService {
       return ok;
     }
     public URLConnection open(URL url) throws IOException {
-      PerformanceReport.note(PerformanceProcess.HEALTH_REQUEST);
+      LauncherProbe.note(LauncherProbe.HEALTH_REQUEST);
       // Fresh, uncached check before every request; fail closed.
       if (cancelled || !gate(snapshotSafe())) { cancelled = true; throw new IOException("blocked"); }
       return net != null ? net.openConnection(url) : url.openConnection();

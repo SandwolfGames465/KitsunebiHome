@@ -26,6 +26,6 @@ public class RecoListener extends NotificationListenerService {
   }
   @Override public void onListenerDisconnected() { live = null; STORE.replaceAll(new ArrayList<NotifStore.Item>()); }
   @Override public void onListenerConnected() { live = this; items.clear(); STORE.replaceAll(new ArrayList<NotifStore.Item>()); try { for (StatusBarNotification s : getActiveNotifications()) add(s); } catch (Exception e) {} }
-  @Override public void onNotificationPosted(StatusBarNotification sb) { PerformanceReport.note(PerformanceProcess.NOTIFICATION); add(sb); }
-  @Override public void onNotificationRemoved(StatusBarNotification sb) { PerformanceReport.note(PerformanceProcess.NOTIFICATION); STORE.remove(sb.getKey()); synchronized (items) { Iterator<Item> it = items.iterator(); while (it.hasNext()) if (it.next().key.equals(sb.getKey())) it.remove(); } }
+  @Override public void onNotificationPosted(StatusBarNotification sb) { LauncherProbe.note(LauncherProbe.NOTIFICATION); add(sb); }
+  @Override public void onNotificationRemoved(StatusBarNotification sb) { LauncherProbe.note(LauncherProbe.NOTIFICATION); STORE.remove(sb.getKey()); synchronized (items) { Iterator<Item> it = items.iterator(); while (it.hasNext()) if (it.next().key.equals(sb.getKey())) it.remove(); } }
 }

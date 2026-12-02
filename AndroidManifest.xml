@@ -65,6 +65,4 @@
 <activity android:name=".SearchAccessActivity" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar" />
 <service android:name=".SearchIndexJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
 <provider android:name=".SearchFilesProvider" android:authorities="com.android.cts.kitsunebihome.searchfiles" android:exported="false" android:grantUriPermissions="true" />
-<service android:name=".PerformanceReportJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
-<provider android:name=".PerformanceReportFile" android:authorities="com.android.cts.kitsunebihome.performance" android:exported="false" android:grantUriPermissions="true" />
 </application></manifest>

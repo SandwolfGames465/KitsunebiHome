@@ -21,7 +21,7 @@ final class LiveClock implements ViewTreeObserver.OnGlobalLayoutListener {
   final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
   final Runnable tick=new Runnable(){public void run(){updateTime();}};
   void updateTime(){
-    PerformanceReport.note(PerformanceProcess.CLOCK);
+    LauncherProbe.note(LauncherProbe.CLOCK);
     handler.removeCallbacks(tick);
     if(!started || corner==0 || clock.getVisibility()!=View.VISIBLE || !VisibleWork.interactive(a))return;
     clock.setText(ClockFormat.time(a,System.currentTimeMillis()));

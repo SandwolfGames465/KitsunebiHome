@@ -513,7 +513,7 @@ public class MainActivity extends Activity {
     int oldFocus = root.getDescendantFocusability();
     if (fromTab) root.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
     try {
-    if (page != null && !cur.equals(id)) PerformanceReport.get(this).pulse(PerformanceReport.PAGING, pager, 220);
+    if (page != null && !cur.equals(id)) LauncherProbe.get(this).pulse(LauncherProbe.PAGING, pager, 220);
     pager.abort();
     PageRecord old = page;
     if (old != null) { pager.removeView(old.view); releaseRecord(old, !old.id.equals(id)); }
@@ -725,7 +725,7 @@ public class MainActivity extends Activity {
         if (!open) r.setVisibility(View.GONE);
       }
     });
-    PerformanceReport.get(this).pulse(PerformanceReport.DOCK, rec.view, 250);
+    LauncherProbe.get(this).pulse(LauncherProbe.DOCK, rec.view, 250);
     an.start();
   }
   class DockBox extends LinearLayout {
@@ -1485,7 +1485,7 @@ public class MainActivity extends Activity {
     stopTick(r);
     if (!r.active || r.destroyed || !windowStarted || !VisibleWork.interactive(MainActivity.this)) return;
     r.dataTick = new Runnable() { public void run() {
-      PerformanceReport.note(PerformanceProcess.WIDGET_TICK);
+      LauncherProbe.note(LauncherProbe.WIDGET_TICK);
       if (!r.active || r.destroyed || !windowStarted || !VisibleWork.interactive(MainActivity.this)) return;
       long now = SystemClock.elapsedRealtime(); long b = TrafficStats.getTotalRxBytes() + TrafficStats.getTotalTxBytes();
       if (r.dataTv != null && b >= 0 && r.lastBytes >= 0) {
@@ -1556,7 +1556,7 @@ public class MainActivity extends Activity {
   NowPlaying nowPlaying;
   @Override protected void onStart() { super.onStart(); if(nowPlaying!=null)nowPlaying.start(); windowStarted=true; if(page!=null && page.dataIp!=null)page.dataIp.start(); registerRemoved(); if (syncReceiver == null) syncReceiver = LauncherSync.register(this, new Runnable() { public void run() { reloadFromPrefs(); }}); try { host.startListening(); } catch (Exception e) {} }
   @Override protected void onStop() { if(nowPlaying!=null)nowPlaying.stop(); windowStarted=false; if(page!=null && page.dataIp!=null)page.dataIp.stop(); if (statusIp != null) statusIp.stop(); super.onStop(); if (syncReceiver != null) { try { unregisterReceiver(syncReceiver); } catch (RuntimeException e) {} syncReceiver = null; } try { host.stopListening(); } catch (Exception e) {} stopTick(); }
-  @Override protected void onPause() { PerformanceReport.get(this).stopLauncher(); if(updaterSetup!=null)updaterSetup.pause(); if (iconDrag != null) iconDrag.cancel(); if(statusIp!=null)statusIp.stop(); if (foreground == this) foreground = null; super.onPause(); }
+  @Override protected void onPause() { LauncherProbe.get(this).stopLauncher(); if(updaterSetup!=null)updaterSetup.pause(); if (iconDrag != null) iconDrag.cancel(); if(statusIp!=null)statusIp.stop(); if (foreground == this) foreground = null; super.onPause(); }
   @Override protected void onDestroy() { unwatchDisplays(); if (iconDrag != null) { iconDrag.cancel(); iconDrag.close(); } if (appCatalog != null) appCatalog.close(); CarrierReapply.detach(this); Accent.stop(this);
     if (statusIp != null) statusIp.stop();
     if (pager != null) pager.abort(); if (page != null) page.destroy(this); discardRetainedHome(); unregisterRemoved(); super.onDestroy(); }

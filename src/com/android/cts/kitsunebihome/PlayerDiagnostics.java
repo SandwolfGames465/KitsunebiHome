@@ -12,10 +12,10 @@ final class PlayerDiagnostics extends Binder {
   @Override protected boolean onTransact(int code,Parcel in,Parcel out,int flags) throws RemoteException {
     if(Binder.getCallingUid()!=android.os.Process.myUid())throw new SecurityException();
     in.enforceInterface(NAME);
-    if(code==STOP){VlcFullLogs.configure(context,0,0,true);PlayerLog.diagnosticsConfigure(0,0);PlayerSurfaces.configureObservations(0,0);return true;}
+    if(code==STOP){LauncherProbe.vlcConfigure(context,0,0,true);PlayerLog.diagnosticsConfigure(0,0);PlayerSurfaces.configureObservations(0,0);return true;}
     if(code==CONFIG) {
       long session=in.readLong(),remaining=in.readLong();
-      VlcFullLogs.configure(context,session,remaining, false);
+      LauncherProbe.vlcConfigure(context,session,remaining, false);
       PlayerLog.diagnosticsConfigure(session,remaining);PlayerSurfaces.configureObservations(session,remaining);
       out.writeNoException();return true;
     }

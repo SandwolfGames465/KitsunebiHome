@@ -180,11 +180,13 @@ final class LauncherControls {
       DataWidgetVisibility.setShown(sp(a), !dataShown); LauncherSync.changed(a);
     }});
     labels.add("Data usage widget settings"); acts.add(new Runnable() { public void run() { data(a); }});
-    final PerformanceReport perf = PerformanceReport.get(a);
-    labels.add("Performance report: " + perf.status());
-    acts.add(() -> perf.menu(a));
-    labels.add("Share or copy saved performance report");
-    acts.add(() -> perf.shareMenu(a));
+    final LauncherProbe.Probe perf = LauncherProbe.get(a);
+    if (LauncherProbe.AVAILABLE) {
+      labels.add("Performance report: " + perf.status());
+      acts.add(() -> perf.menu(a));
+      labels.add("Share or copy saved performance report");
+      acts.add(() -> perf.shareMenu(a));
+    }
     labels.add("About / version"); acts.add(new Runnable() { public void run() { about(a); }});
     new OsdDialog.Builder(a).setTitle("General Settings").setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) { acts.get(w).run(); }

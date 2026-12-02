@@ -253,7 +253,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     terminalReason = reason;
     h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck);
     if (action == LiveFailurePolicy.AUTO_RETUNE) { autoRetune(); return; }
-    if(action==LiveFailurePolicy.SHOW_CARD)VlcFullLogs.event("Subscription card shown");
+    if(action==LiveFailurePolicy.SHOW_CARD)LauncherProbe.vlcEvent("Subscription card shown");
     setStatus(action == LiveFailurePolicy.SHOW_CARD ? PlayerRetry.CARD_MESSAGE : LiveFailurePolicy.ACQUIRE_ERROR, true);
     showInfo();
   }
@@ -278,7 +278,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
   void autoRetune() {
     if (destroyed || !active) return;
-    VlcFullLogs.event("Silent retune requested");
+    LauncherProbe.vlcEvent("Silent retune requested");
     resetBannerTiming();
     software = false; pendingTune = true; hasDisplayedFrame = false; countdownStarted = false;
     acq.reset(SystemClock.elapsedRealtime(), SystemClock.elapsedRealtime());
@@ -508,7 +508,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     try {
       mp.setEventListener(null); mp.stop(); closeDescriptor(); PlayerLog.clear();
       final LiveData.Channel ch = channels[index];
-      VlcFullLogs.tune(ch==null?"":ch.name,ch==null?"":ch.id);
+      LauncherProbe.vlcTune(ch==null?"":ch.name,ch==null?"":ch.id);
       PlaybackRequest request = new PlaybackRequest(uris[index], ch);
       playlistWarning = request.warning(); hasDisplayedFrame = false; countdownStarted = false;
       if (!request.drm.isEmpty()) {
@@ -629,11 +629,11 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (e.type == MediaPlayer.Event.Playing || e.type == MediaPlayer.Event.ESAdded || e.type == MediaPlayer.Event.ESDeleted || e.type == MediaPlayer.Event.ESSelected) { captions.apply(); refreshMenu(); }
     if (error || netDown) return;
     switch (e.type) {
-      case MediaPlayer.Event.Opening: VlcFullLogs.event("Opening"); setStatus("Tuning..." + (software ? " (software decoder)" : ""), false); break;
+      case MediaPlayer.Event.Opening: LauncherProbe.vlcEvent("Opening"); setStatus("Tuning..." + (software ? " (software decoder)" : ""), false); break;
       case MediaPlayer.Event.Buffering:
         boolean alreadyBuffering=bufferingSeen&&nativePct<100,wasComplete=bufferingSeen&&nativePct==100;
         int percent = Math.max(0,Math.min(100,Math.round(e.getBuffering()))); nativePct = percent; bufferingSeen = true; if (percent > 0) nonzeroSeen = true;
-        if(percent==100?!wasComplete:!alreadyBuffering)VlcFullLogs.event(percent==100?"Buffering complete":"Buffering");
+        if(percent==100?!wasComplete:!alreadyBuffering)LauncherProbe.vlcEvent(percent==100?"Buffering complete":"Buffering");
         if (live && !userPaused && !holdActive && !netDown && hasDisplayedFrame && liveBuffer.buffering(percent,SystemClock.elapsedRealtime())) {
           bufStore.saveChannel(channels[index].slot, channels[index].id, channels[index].tvgId, liveBuffer.cacheMs, 0);
           ChannelHealth.noteStall(this, channels[index]); sessionStalls++;
@@ -658,14 +658,14 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       case MediaPlayer.Event.Vout: if (e.getVoutCount() > 0) voutSeen = true; else { videoWidth = videoHeight = 0; videoRatio = 0; FormatMetadata.applyLayout(streamFormat, 0, 0, 0, 0); updateFormatBadge(); } break;
       case MediaPlayer.Event.ESDeleted: case MediaPlayer.Event.ESSelected: case MediaPlayer.Event.ESAdded:
         inspectVideoTrack(); inspectAudioTrack(); break;
-      case MediaPlayer.Event.EncounteredError: VlcFullLogs.event("EncounteredError"); fail("VLC could not play this stream"); break;
+      case MediaPlayer.Event.EncounteredError: LauncherProbe.vlcEvent("EncounteredError"); fail("VLC could not play this stream"); break;
       case MediaPlayer.Event.Stopped:
-        VlcFullLogs.event("Stopped");
+        LauncherProbe.vlcEvent("Stopped");
         publishNowPlaying();
         liveEvent(LiveFailurePolicy.STOPPED, "Live stream stopped");
         break;
       case MediaPlayer.Event.EndReached:
-        VlcFullLogs.event("EndReached");
+        LauncherProbe.vlcEvent("EndReached");
         publishNowPlaying();
         if (live) liveEvent(LiveFailurePolicy.END_REACHED, "Live stream ended");
         else if (index + 1 < uris.length) h.post(new Runnable() { public void run() { go(1); }});

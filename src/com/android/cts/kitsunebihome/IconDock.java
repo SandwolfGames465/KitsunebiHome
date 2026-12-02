@@ -60,7 +60,7 @@ final class IconDock extends IconSurface {
     animateAfter(old);
   }
   void reveal(){
-    PerformanceReport.get(a).pulse(PerformanceReport.DOCK, box, 140);
+    LauncherProbe.get(a).pulse(LauncherProbe.DOCK, box, 140);
     if(owner.dockAnimator!=null){owner.dockAnimator.cancel();owner.dockAnimator=null;a.dockAnimator=null;}
     owner.dockOpen=true;a.dockOpen=true;second.setVisibility(View.VISIBLE);
     ViewGroup.LayoutParams p=second.getLayoutParams();p.height=ViewGroup.LayoutParams.WRAP_CONTENT;second.setLayoutParams(p);

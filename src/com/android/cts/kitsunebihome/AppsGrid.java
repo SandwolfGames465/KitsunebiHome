@@ -12,7 +12,7 @@ import java.util.*;
 final class AppsGrid {
   static View build(final MainActivity a, final List<ApplicationInfo> apps, final int cols) {
     final RecyclerView rv = new RecyclerView(a);
-    PerformanceReport.get(a).watchScroll(rv, PerformanceReport.APPS);
+    LauncherProbe.get(a).watchScroll(rv, LauncherProbe.APPS);
     final FocusPolicy.Pending pending = new FocusPolicy.Pending();
     final GridLayoutManager lm = new GridLayoutManager(a, cols) {
       @Override public View onInterceptFocusSearch(View focused, int dir) {

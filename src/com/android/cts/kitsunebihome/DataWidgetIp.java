@@ -26,7 +26,7 @@ final class DataWidgetIp {
   void stop(){started=false;cancelFlight();unregister();show("");}
   void unregister(){if(manager!=null && callback!=null)try{manager.unregisterNetworkCallback(callback);}catch(RuntimeException ignored){}callback=null;}
   void refresh(){
-    PerformanceReport.note(PerformanceProcess.WIDGET_IP);
+    LauncherProbe.note(LauncherProbe.WIDGET_IP);
     a.h.removeCallbacks(retry);
     final int mode=mode();
     if(!started || !a.windowStarted || !owner.active || owner.destroyed || !VisibleWork.interactive(a) || mode==0){cancelFlight();unregister();show("");return;}
