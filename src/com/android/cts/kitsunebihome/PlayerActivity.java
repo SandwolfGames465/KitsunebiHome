@@ -236,8 +236,8 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     terminalReason = reason;
     h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck);
     if (action == LiveFailurePolicy.AUTO_RETUNE) { autoRetune(); return; }
-    if(action==LiveFailurePolicy.SHOW_CARD)LauncherProbe.vlcEvent("Subscription card shown");
-    setStatus(action == LiveFailurePolicy.SHOW_CARD ? PlayerRetry.CARD_MESSAGE : LiveFailurePolicy.ACQUIRE_ERROR, true);
+    if(action==LiveFailurePolicy.SHOW_CARD)LauncherProbe.vlcEvent("Live end failure card shown");
+    setStatus(action == LiveFailurePolicy.SHOW_CARD ? (event == LiveFailurePolicy.END_REACHED ? PlayerRetry.END_REACHED_MESSAGE : PlayerRetry.CARD_MESSAGE) : LiveFailurePolicy.ACQUIRE_ERROR, true);
     showInfo();
   }
   void terminalFailure(String reason) {

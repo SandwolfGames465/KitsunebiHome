@@ -17,6 +17,7 @@ final class PlayerRetry {
     return repeat == 0 && error && isRetryKey(key) && (live || key == KeyEvent.KEYCODE_MEDIA_PLAY || key == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
   }
   static final String CARD_MESSAGE = "Your subscription card may be invalid.\nIf it continues to fail: re-insert it and tune again.";
+  static final String END_REACHED_MESSAGE = "The server side connection stalled. Press OK or Play to retry.\nYour satellite TV provider may be having technical difficulties.";
   /** Unexpected live stream end/stop only. Not VOD, not while tuning (manual retune), not already failed. */
   static boolean liveStreamEnded(boolean live, boolean endedOrStopped, boolean pendingTune, boolean error) {
     return live && endedOrStopped && !pendingTune && !error;
