@@ -22,7 +22,7 @@ class PlayerBanner {
   final TextView backBtn, infoBtn; final LinearLayout stationBox; boolean touchButtons;
   final ProgressBar progress;
   final Activity activity;
-  final boolean wide; final float scale;
+  final boolean wide, narrowPortrait; final float scale;
   String logoUrl = "", lastVideo = "", lastAudio = "";
   boolean live;
   static final String SAT_LABEL = "SAT over IP";
@@ -33,6 +33,7 @@ class PlayerBanner {
     activity = a; android.content.res.Configuration cfg = a.getResources().getConfiguration();
     scale = BannerScale.factor(cfg.screenWidthDp, cfg.screenHeightDp);
     wide = cfg.screenWidthDp >= 600 || BannerScale.landscape(cfg.screenWidthDp, cfg.screenHeightDp);
+    narrowPortrait = !wide;
     view = new LinearLayout(a); view.setOrientation(LinearLayout.VERTICAL);
     view.setBackgroundColor(0xe6101c2b);
     View accent = new View(a); accent.setBackgroundColor(Accent.get());
@@ -54,7 +55,8 @@ class PlayerBanner {
     clock = text(wide ? 14 : 12, false); clock.setTextColor(0xffc4c4c4); clock.setSingleLine();
     station.addView(clock);
     stationBox = station;
-    row.addView(station, new LinearLayout.LayoutParams(dp(wide ? 205 : 112), -2));
+    row.addView(station, narrowPortrait ? new LinearLayout.LayoutParams(0, -2, 1)
+        : new LinearLayout.LayoutParams(dp(wide ? 205 : 112), -2));
     infoBtn = touchButton("i", "Program info"); infoBtn.setVisibility(View.GONE);
     LinearLayout.LayoutParams ilp2 = new LinearLayout.LayoutParams(dp(44), dp(44)); ilp2.leftMargin = dp(4);
     row.addView(infoBtn, ilp2);
@@ -69,7 +71,11 @@ class PlayerBanner {
     next = text(wide ? 15 : 12, false); next.setMaxLines(2); middle.addView(next);
     status = text(wide ? 14 : 12, false); status.setTextColor(0xffffc56e); status.setMaxLines(3);
     LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2); slp.topMargin = dp(6); middle.addView(status, slp);
-    row.addView(middle, new LinearLayout.LayoutParams(0, -2, 1));
+    if (narrowPortrait) {
+      // Programme text must not compete with fixed station, touch controls and badges.
+      middle.setPadding(dp(10), 0, dp(10), dp(12));
+      view.addView(middle, new LinearLayout.LayoutParams(-1, -2));
+    } else row.addView(middle, new LinearLayout.LayoutParams(0, -2, 1));
     format = formatText();
     formatSlot = new FrameLayout(a);
     formatSlot.addView(format, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.RIGHT));
@@ -98,7 +104,8 @@ class PlayerBanner {
     int v = on ? View.VISIBLE : View.GONE;
     backBtn.setVisibility(v); infoBtn.setVisibility(v);
     ViewGroup.LayoutParams lp = stationBox.getLayoutParams();
-    lp.width = dp(wide ? 205 : 112) + (on ? dp(50) : 0); stationBox.setLayoutParams(lp);
+    if (!narrowPortrait) lp.width = dp(wide ? 205 : 112) + (on ? dp(50) : 0);
+    stationBox.setLayoutParams(lp);
   }
   static final int BADGE_DP = 20;
   /** Vertical right-aligned chip: SAT over IP, audio flag, video tier last, each BADGE_DP tall. */
