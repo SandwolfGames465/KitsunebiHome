@@ -2,7 +2,7 @@ name: Build and release
 
 on:
   push:
-    branches: [main, perf-report-temp, test/v0.2.0-rc1]
+    branches: [main, perf-report-temp, 'test/**']
   workflow_dispatch:
     inputs:
       tag:
