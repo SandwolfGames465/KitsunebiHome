@@ -24,6 +24,8 @@ final class TabManagement {
     final boolean files = s.tabs.contains(FILES), recents = s.sp.getBoolean("showRecents", false);
     final boolean hideDock = s.sp.getBoolean("hideDock", false);
     final List<String> items = new ArrayList<String>();
+    if (DeviceClassification.kind(a) == DeviceFormFactor.Kind.HYBRID)
+      items.add("Device presentation: " + (DevicePresentation.television(a) ? "TV" : "Tablet") + " (tap to change)");
     items.add("Add tab"); items.add("Remove or reorder tabs");
     if (s.widgetsOk) items.add("Add fullscreen widget tab");
     items.add(files ? "Files tab: ON (tap to disable)" : "Files tab: OFF (tap to enable)");
@@ -38,7 +40,8 @@ final class TabManagement {
     new OsdDialog.Builder(a).setTitle("Tab Management").setItems(items.toArray(new String[0]), new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
         String c = items.get(w);
-        if (c.equals("Add tab")) addTab(a);
+        if (c.startsWith("Device presentation:")) HybridPresentationPrompt.choose(a, null);
+        else if (c.equals("Add tab")) addTab(a);
         else if (c.startsWith("Remove")) manage(a);
         else if (c.startsWith("Add fullscreen")) pickWidget(a, true);
         else if (c.startsWith("Files")) {
