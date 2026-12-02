@@ -13,7 +13,7 @@ mvn = os.environ.get('MAVEN', shutil.which('mvn') or '/home/kit/.cache/apache-ma
 with tempfile.TemporaryDirectory(prefix='icon-physics-') as tmp:
     work = Path(tmp)
     dst = work / 'src/test/java'
-    for source in (repo/'src', repo/'out/gen'):
+    for source in (repo/'src', repo/'src-prod', repo/'out/gen'):
         for path in source.rglob('*.java'):
             target = dst/path.relative_to(source)
             target.parent.mkdir(parents=True, exist_ok=True)

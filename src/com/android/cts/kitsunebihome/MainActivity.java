@@ -325,6 +325,22 @@ public class MainActivity extends Activity {
     ClearableHost(Context c, int id) { super(c, id); }
     void dropRetainedViews() { clearViews(); }
   }
+  /** Pads v by the CURRENT visible system insets (bars shown now, cutout, IME). Hidden bars contribute zero, so no empty strip
+   * is reserved. Never uses stable or ignoring-visibility values, which stay non-zero while bars are hidden. */
+  static void fitVisibleInsets(final View v) {
+    v.setFitsSystemWindows(false);
+    v.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+      @Override public WindowInsets onApplyWindowInsets(View view, WindowInsets in) {
+        int l, tp, r, b;
+        if (Build.VERSION.SDK_INT >= 30) {
+          android.graphics.Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+          l = i.left; tp = i.top; r = i.right; b = i.bottom;
+        } else { l = in.getSystemWindowInsetLeft(); tp = in.getSystemWindowInsetTop(); r = in.getSystemWindowInsetRight(); b = in.getSystemWindowInsetBottom(); }
+        if (view.getPaddingLeft() != l || view.getPaddingTop() != tp || view.getPaddingRight() != r || view.getPaddingBottom() != b) view.setPadding(l, tp, r, b);
+        return Build.VERSION.SDK_INT >= 30 ? WindowInsets.CONSUMED : in.consumeSystemWindowInsets();
+      }
+    });
+  }
   void build() {
     if (iconDrag != null) iconDrag.cancel();
     boolean restartStatusIp = statusIp != null && statusIp.started;
@@ -336,7 +352,7 @@ public class MainActivity extends Activity {
     tablet = tabletDimensions();
     root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
     root.setBackgroundColor(0);
-    root.setFitsSystemWindows(true);
+    fitVisibleInsets(root);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
     // header: search bar (optional), shop (optional), menu, tabs
     final boolean hideSearch = headerHideSearch(), hideShop = headerHideShop();
@@ -395,7 +411,7 @@ public class MainActivity extends Activity {
     if (land) {
       // The shell owns the system-bar padding so the dock spans the safe height beside search, tabs, content and status.
       root.setFitsSystemWindows(false);
-      shell = new LinearLayout(this); shell.setOrientation(LinearLayout.HORIZONTAL); shell.setBackgroundColor(0); shell.setFitsSystemWindows(true);
+      shell = new LinearLayout(this); shell.setOrientation(LinearLayout.HORIZONTAL); shell.setBackgroundColor(0); fitVisibleInsets(shell);
       dockHost = new FrameLayout(this); dockHost.setVisibility(View.GONE); dockHost.setClipChildren(true);
       LinearLayout.LayoutParams hostLp = new LinearLayout.LayoutParams(dockWidth(), -1);
       LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(0, -1, 1);
