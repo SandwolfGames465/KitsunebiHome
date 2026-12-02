@@ -3,11 +3,10 @@ package com.android.cts.kitsunebihome;
 import android.content.Context;
 import android.os.Looper;
 import com.topjohnwu.superuser.Shell;
-import java.io.Closeable;
 import java.util.concurrent.*;
 
 /** Worker-only explicit root command adapter. No setup/caller routing, discovery or fallback. */
-final class RootOperationConnection implements Closeable {
+final class RootOperationConnection implements BackendOperationConnection {
     interface Driver {
         boolean valid();
         Future<Shell.Result> start(BackendOperations.Request request,BackendOperationTarget target);
@@ -36,7 +35,7 @@ final class RootOperationConnection implements Closeable {
                 ||!t.executionIdentityMatches())throw new SecurityException("Own app target required");
         driver=d;target=t;deadline=limit;
     }
-    BackendOperations.Reply execute(BackendOperations.Request request){
+    public BackendOperations.Reply execute(BackendOperations.Request request){
         workerOnly();
         if(request==null)return reply(BackendOperations.Outcome.REFUSED,false,null);
         long ms=Math.min(request.timeoutMs(),deadline.milliseconds(request));
