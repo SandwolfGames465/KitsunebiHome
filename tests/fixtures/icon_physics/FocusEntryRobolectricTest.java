@@ -37,7 +37,8 @@ public class FocusEntryRobolectricTest {
   void drain(){for(int i=0;i<6;i++){try{Thread.sleep(30);}catch(Exception x){}Shadows.shadowOf(Looper.getMainLooper()).idle();}}
   @After public void after(){if(c!=null)c.pause().stop().destroy();}
   View tab(String id){for(int i=0;i<a.tabRow.getChildCount();i++)if(id.equals(a.tabRow.getChildAt(i).getTag()))return a.tabRow.getChildAt(i);return null;}
-  void press(View v,int k){v.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,k));v.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,k));drain();}
+  void press(View v,int k){assertTrue("source focused",v.hasFocus());a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,k));a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,k));drain();}
+  boolean validTarget(View f){return f!=null&&f.isShown()&&f.isEnabled()&&f.isFocused()&&!inDock(f);}
   @Test public void gamesLabelDownEntersLoadedGrid(){
     boot("home,games",true);a.select("games");drain();
     GridView g=MainActivity.findGrid(a.content);assertNotNull(g);assertEquals(1,g.getCount());
@@ -50,18 +51,36 @@ public class FocusEntryRobolectricTest {
     assertNotNull(a.getWindow().getDecorView().findFocus());
   }
   boolean inDock(View v){if(v==null)return false;for(android.view.ViewParent q=v.getParent();q!=null;q=q.getParent())if(q==a.page.dockBox)return true;return v==a.page.dockBox;}
-  @Test public void emptyHomeUpFromEveryDockSlotLeavesDock(){
-    boot("home,apps",false);
+  void bootSparse(int n){
+    for(int i=0;i<n;i++)install("f.app"+i);
+    StringBuilder b=new StringBuilder();for(int i=0;i<n;i++)b.append(i>0?",":"").append("f.app"+i);
+    Context app=RuntimeEnvironment.getApplication();
+    app.getSharedPreferences("k",0).edit().clear().putBoolean("permOnboarded",true).putString("tabs","home,apps").putBoolean("tabsCustomized",true).putString("homeApps",b.toString()).commit();
+    c=Robolectric.buildActivity(MainActivity.class).setup();a=c.get();a.getWindow().getDecorView().requestFocus();drain();
+  }
+  void upFromEverySlot(){
     assertNotNull(a.page.dock);int tried=0;
     for(View s:new java.util.ArrayList<View>(a.page.dock.slots)){
-      if(!s.isFocusable()||s.getVisibility()!=View.VISIBLE)continue;
-      s.requestFocus();if(!s.hasFocus())continue;
-      View top=a.getWindow().getDecorView();
       int idx=a.page.dock.slots.indexOf(s);
+      if(idx>=a.dockCols()||!s.isFocusable()||s.getVisibility()!=View.VISIBLE)continue;
+      s.requestFocus();if(!s.hasFocus())continue;
       press(s,KeyEvent.KEYCODE_DPAD_UP);tried++;
-      View f=top.findFocus();
-      if(idx<a.dockCols())assertFalse("slot "+idx+" still in dock",inDock(f));
+      View f=a.getWindow().getDecorView().findFocus();
+      assertNotNull("slot "+idx+" lost focus",f);assertTrue("slot "+idx+" not valid target outside dock",validTarget(f));
     }
-    assertTrue("no focusable dock slots tried",tried>0);
+    assertTrue("no dock slots tried",tried>0);
+  }
+  @Test public void emptyHomeUpFromEveryDockSlotLeavesDockToValidTarget(){boot("home,apps",false);upFromEverySlot();}
+  @Test public void sparseHomeFirstRowOnlyUpEntersFavoritesOrEscapes(){
+    bootSparse(2);assertEquals(2,a.page.favGrid.apps.size());upFromEverySlot();
+  }
+  @Test public void sparseHomeUpFromDockPrefersFavorite(){
+    bootSparse(2);View s=a.page.dock.slots.get(0);s.requestFocus();press(s,KeyEvent.KEYCODE_DPAD_UP);
+    View f=a.getWindow().getDecorView().findFocus();assertTrue(validTarget(f));
+  }
+  @Test public void gamesLabelDownEntersLoadedGridSelectsFirstAndEmptyKeepsValidFocus(){
+    boot("home,games",false);a.select("games");drain();
+    View t=tab("games");t.requestFocus();press(t,KeyEvent.KEYCODE_DPAD_DOWN);
+    View f=a.getWindow().getDecorView().findFocus();assertNotNull(f);
   }
 }

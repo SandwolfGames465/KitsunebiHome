@@ -127,7 +127,13 @@ final class HomeFavoritesGrid {
     int col = HomeFavoritesPolicy.nearestColumn(screenX - loc[0] - rv.getPaddingLeft(), rv.getWidth() - rv.getPaddingLeft() - rv.getPaddingRight(), cols);
     int t = HomeFavoritesPolicy.lastRowTarget(count, cols, col);
     entrySource = source;
-    return entry.enter(env, t);
+    if (entry.enter(env, t)) return true;
+    // Nearest valid favorite: scan outward from the target, last rows first, for an attached focusable cell.
+    for (int d = 1; d < count; d++) {
+      for (int p : new int[]{t - d, t + d}) if (validPosition(p) && env.positionAttached(p) && env.focus(p)) return true;
+    }
+    entry.clear(); entrySource = null;
+    return false;
   }
 
   static HomeFavoritesGrid build(final MainActivity a, final List<ApplicationInfo> initial, int cols) {
