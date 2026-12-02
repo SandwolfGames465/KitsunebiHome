@@ -127,4 +127,40 @@ public class FocusEntryRobolectricTest {
     g.entry.abandon(g.env);
     assertTrue(validTarget(a.getWindow().getDecorView().findFocus()));assertTrue(g.pending.pos<0);
   }
+  void sideKey(int k){
+    View s=a.page.dock.slots.get(0);s.requestFocus();assertTrue(s.hasFocus());press(s,k);
+  }
+  @Test @Config(sdk=28,manifest=Config.NONE,qualifiers="w960dp-h540dp-land-xhdpi")
+  public void sideDockRightTowardGridOnEmptyHomeLeavesToValidTarget(){
+    boot("home,apps",false);assertTrue(a.dockRight());assertTrue(a.page.dockVertical);
+    sideKey(KeyEvent.KEYCODE_DPAD_LEFT);
+    assertTrue(validTarget(a.getWindow().getDecorView().findFocus()));
+  }
+  @Test @Config(sdk=28,manifest=Config.NONE,qualifiers="w960dp-h540dp-land-xhdpi")
+  public void sideDockRightTowardGridWithFavoritesEntersGrid(){
+    bootSparse(5);View s=a.page.dock.slots.get(0);s.requestFocus();press(s,KeyEvent.KEYCODE_DPAD_LEFT);
+    View f=a.getWindow().getDecorView().findFocus();assertTrue(validTarget(f));
+  }
+  @Test @Config(sdk=28,manifest=Config.NONE,qualifiers="w960dp-h540dp-land-xhdpi")
+  public void sideDockAwayDirectionStaysOnDock(){
+    boot("home,apps",false);View s=a.page.dock.slots.get(0);sideKey(KeyEvent.KEYCODE_DPAD_RIGHT);
+    assertTrue("stays",a.getWindow().getDecorView().findFocus()==s);
+  }
+  @Test @Config(sdk=28,manifest=Config.NONE,qualifiers="w240dp-h320dp-mdpi")
+  public void compactHasNoDockAndHomeFocusStillValid(){
+    boot("home,apps",false);assertTrue(a.compact());
+    assertTrue(a.page.dockBox==null||a.page.dockBox.getVisibility()!=View.VISIBLE||a.dockHost==null||a.dockHost.getVisibility()!=View.VISIBLE);
+    a.getWindow().getDecorView().requestFocus();drain();
+    View f=a.getWindow().getDecorView().findFocus();assertTrue(f==null||f.isShown());
+  }
+  @Test public void gamesLatePopulatedGridEntersOnDownAfterLoad(){
+    boot("home,games",false);a.select("games");drain();
+    View t=tab("games");t.requestFocus();press(t,KeyEvent.KEYCODE_DPAD_DOWN);
+    assertTrue("tab keeps focus while empty",t.hasFocus());
+    install("g.late");RuntimeEnvironment.getApplication().getSharedPreferences("k",0).edit().putString("ov_g.late","games").commit();
+    c.pause().stop().destroy();c=Robolectric.buildActivity(MainActivity.class).setup();a=c.get();drain();a.select("games");drain();
+    GridView g=MainActivity.findGrid(a.content);assertNotNull(g);
+    if(g.getCount()>0){View t2=tab("games");t2.requestFocus();press(t2,KeyEvent.KEYCODE_DPAD_DOWN);assertTrue(g.hasFocus());assertEquals(0,g.getSelectedItemPosition());assertNotNull(g.getSelectedView());}
+    else fail("late game not loaded");
+  }
 }

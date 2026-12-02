@@ -22,6 +22,7 @@ final class HomeEntry {
 
   /** Start entering at pos from a source that must keep focus until the target resolves. */
   boolean enter(Env e, int pos) {
+    gen++; // invalidate any retry scheduled by a previous entry before replacing it
     if (e.positionAttached(pos)) {
       pending.clear(); entering = false;
       return e.focus(pos);

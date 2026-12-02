@@ -41,7 +41,7 @@ final class IconDock extends IconSurface {
           // Explicit saved-order mapping: Up/Down walk the stack (scroll follows focus), edges stay put, Left/Right use normal traversal into content.
           boolean toGrid=k==(a.dockRight()?KeyEvent.KEYCODE_DPAD_LEFT:KeyEvent.KEYCODE_DPAD_RIGHT);
           boolean away=k==(a.dockRight()?KeyEvent.KEYCODE_DPAD_RIGHT:KeyEvent.KEYCODE_DPAD_LEFT);
-          if(toGrid||away){if(e.getAction()==KeyEvent.ACTION_DOWN&&toGrid){View g=a.gridNear(owner,w);if(g!=null)g.requestFocus();}return true;}
+          if(toGrid||away){if(e.getAction()==KeyEvent.ACTION_DOWN&&toGrid){View g=a.gridNear(owner,w);if(g==null||!g.requestFocus())leaveUp(w);}return true;}
           if(k!=KeyEvent.KEYCODE_DPAD_UP&&k!=KeyEvent.KEYCODE_DPAD_DOWN)return false;
           if(e.getAction()==KeyEvent.ACTION_DOWN){View t=focusable(k==KeyEvent.KEYCODE_DPAD_UP?slot-1:slot+1,k==KeyEvent.KEYCODE_DPAD_UP?-1:1);if(t!=null)t.requestFocus();}
           return true;

@@ -70,5 +70,13 @@ class HomeEntryTest {
   f=new Fake();en=new HomeEntry(new FocusPolicy.Pending());en.enter(f,9);en.abandon(f);ok(f.escaped==1&&en.pending.pos<0);
   // stale retry from a cleared entry is ignored
   f=new Fake();en=new HomeEntry(new FocusPolicy.Pending());en.enter(f,9);Runnable old=f.q.get(0);en.clear();old.run();ok(f.escaped==0);
+  // replaced entry: A's captured retry must not act on B
+  f=new Fake();en=new HomeEntry(new FocusPolicy.Pending());en.enter(f,9);Runnable ra=f.q.get(0);
+  en.enter(f,7);int triesB=en.pending.tries;ra.run();
+  ok(en.pending.pos==7&&en.pending.tries==triesB&&f.escaped==0&&f.focused==-1);
+  Runnable rb=f.q.get(f.q.size()-1);rb.run();ok(en.pending.tries==triesB+1);
+  // direct attached enter also invalidates earlier retry
+  f=new Fake();en=new HomeEntry(new FocusPolicy.Pending());en.enter(f,9);Runnable rc=f.q.get(0);f.have.add(4);en.enter(f,4);
+  rc.run();ok(f.escaped==0&&f.focused==4);
   System.out.println("home entry: "+n+" checks passed");
  }}
