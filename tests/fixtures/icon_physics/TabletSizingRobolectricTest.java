@@ -167,7 +167,9 @@ public class TabletSizingRobolectricTest {
     config.uiMode=Configuration.UI_MODE_TYPE_NORMAL;a.getResources().updateConfiguration(config,a.getResources().getDisplayMetrics());
     Shadows.shadowOf(app.getPackageManager()).setSystemFeature(PackageManager.FEATURE_TELEVISION,true);a.onConfigurationChanged(config);assertNull(a.tablet);
     Shadows.shadowOf(app.getPackageManager()).setSystemFeature(PackageManager.FEATURE_TELEVISION,false);
-    Shadows.shadowOf(app.getPackageManager()).setSystemFeature(PackageManager.FEATURE_LEANBACK,true);a.onConfigurationChanged(config);assertNotNull(a.tablet);
+    // Approved classifier policy treats leanback as strong TV evidence too.
+    Shadows.shadowOf(app.getPackageManager()).setSystemFeature(PackageManager.FEATURE_LEANBACK,true);a.onConfigurationChanged(config);assertNull(a.tablet);
+    Shadows.shadowOf(app.getPackageManager()).setSystemFeature(PackageManager.FEATURE_LEANBACK,false);
     stop();start(713,180,true,1280,800,false);assertEquals(TabletLayout.HD10,a.tablet.profile);assertEquals(8,a.homeAppsCols());assertEquals(a.dp(64),firstCell().getChildAt(0).getWidth());
   }
   @Test public void dpChangesRebuildBothActiveAndDetachedHome() throws Exception {
