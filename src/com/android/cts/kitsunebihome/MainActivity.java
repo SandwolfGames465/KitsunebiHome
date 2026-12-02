@@ -577,7 +577,7 @@ public class MainActivity extends Activity {
     boolean towardGrid = dockRight();
     View best = null; float bd = Float.MAX_VALUE; int[] cl = new int[2]; Rect vis = new Rect();
     for (int i = 0; i < rv.getChildCount(); i++) {
-      View c = rv.getChildAt(i); if (c.getWidth() <= 0 || !c.getGlobalVisibleRect(vis)) continue; c = IconGrid.focusTarget(c);
+      View c = rv.getChildAt(i); if (c.getWidth() <= 0 || rv.getChildAdapterPosition(c) < r.favGrid.headerCount() || !c.getGlobalVisibleRect(vis)) continue; c = IconGrid.focusTarget(c); if (c == null || !c.isFocusable()) continue;
       c.getLocationOnScreen(cl); float d = Math.abs(cl[1] + c.getHeight() / 2f - y);
       // tie-break toward the column nearest the dock
       float xr = dockRight() ? -cl[0] : cl[0]; d += xr * 0.0001f;

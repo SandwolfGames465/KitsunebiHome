@@ -100,7 +100,7 @@ final class IconDrag {
       if(active||settling)cancel();
       eatStream=false;clearCandidate();
       if(a.page==null||a.pager==null||a.pager.busy())return false;
-      View v=findTouch(a.page.view,e.getRawX(),e.getRawY());IconSurface.Binding b=v==null?null:binding(v);
+      View v=findTouch(a.page.view,e.getRawX(),e.getRawY());if(v==null&&a.dockHost!=null&&a.dockHost.isShown())v=findTouch(a.dockHost,e.getRawX(),e.getRawY());IconSurface.Binding b=v==null?null:binding(v);
       if(b==null||b.item==null||!b.surface.active())return false;
       if(IconLayout.APPS.equals(b.surface.container)&&!layout().custom)return false;
       candidate=b;candidateView=v;pointer=e.getPointerId(0);downTime=e.getDownTime();

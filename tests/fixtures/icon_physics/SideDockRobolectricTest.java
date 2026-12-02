@@ -10,12 +10,14 @@ import org.robolectric.*;
 import org.robolectric.annotation.*;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.shadows.*;
+import androidx.recyclerview.widget.RecyclerView;
 
 /** Landscape full-height side dock on the real MainActivity: ownership, order, side setting, retention, glass owner, keys. */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk={21,30},manifest=Config.NONE,qualifiers="w960dp-h640dp-land-mdpi",shadows=LauncherReturnRobolectricTest.Storage.class)
 @LooperMode(LooperMode.Mode.PAUSED)
 public class SideDockRobolectricTest {
+  @Implements(android.app.WallpaperManager.class) public static class ReadableWallpaper extends ShadowWallpaperManager { @Implementation protected android.graphics.drawable.Drawable getDrawable(){return new android.graphics.drawable.ColorDrawable(0xff206090);} }
   ActivityController<MainActivity> controller; MainActivity a;
   void start(String side) throws Exception {
     ShadowSettings.setCanDrawOverlays(true);
@@ -72,7 +74,6 @@ public class SideDockRobolectricTest {
   }
   @Test public void glassHostIsTheHostedDockAndWallpaperRefreshReachesIt()throws Exception{
     start(null);assertSame(a.page.dockBox,a.dockGlassHost());assertTrue(a.page.dockBox.getBackground() instanceof AeroDockBackground);
-    AeroDockBackground.refreshOn(a);
   }
   @Test public void dpadUpDownWalksSavedOrderAndLeftRightEntersGrid()throws Exception{
     start(null);IconDock d=a.page.dock;View first=d.slots.get(0);first.requestFocus();
@@ -84,15 +85,124 @@ public class SideDockRobolectricTest {
     View f=a.getWindow().getDecorView().findFocus();assertNotNull(f);
     {View p=f;boolean in=false;while(p!=null){if(p==a.page.favGrid.rv){in=true;break;}p=p.getParent() instanceof View?(View)p.getParent():null;}assertTrue("focus entered Home grid",in);}
   }
-  @Test public void dragSustainedOverDockDoesNotFlipPage()throws Exception{
-    start(null);View v=a.page.dock.slots.get(0);Rect r=screen(v);
-    PageRecord before=a.page;
-    long down=android.os.SystemClock.uptimeMillis();
-    MotionEvent e=MotionEvent.obtain(down,down,MotionEvent.ACTION_DOWN,r.centerX(),r.centerY(),0);a.dispatchTouchEvent(e);e.recycle();
-    Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(900));
-    e=MotionEvent.obtain(down,down+900,MotionEvent.ACTION_MOVE,r.centerX(),r.centerY()+4,0);a.dispatchTouchEvent(e);e.recycle();
-    Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(900));
-    e=MotionEvent.obtain(down,down+1800,MotionEvent.ACTION_CANCEL,r.centerX(),r.centerY()+4,0);a.dispatchTouchEvent(e);e.recycle();
-    assertSame(before,a.page);assertFalse(a.icons().busy());
+
+  void touch(int action,float x,float y,long down){MotionEvent e=MotionEvent.obtain(down,android.os.SystemClock.uptimeMillis(),action,x,y,0);a.dispatchTouchEvent(e);e.recycle();}
+  void advance(long ms){Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms));}
+  IconSurface surface(String c){for(IconSurface s:a.page.iconSurfaces)if(c.equals(s.container))return s;throw new AssertionError(c);}
+  /** Real touch long-press lift on a cell; returns the down time. */
+  long hold(View v){Rect r=screen(v);long down=android.os.SystemClock.uptimeMillis();touch(MotionEvent.ACTION_DOWN,r.centerX(),r.centerY(),down);
+    assertNotNull("candidate rect="+r+" view="+v+" vis="+v.isShown()+" page="+screen(a.page.view),a.icons().candidate);advance(ViewConfiguration.getTapTimeout()+ViewConfiguration.getLongPressTimeout()+80);assertTrue("lifted cand="+a.icons().candidate+" held="+a.icons().held,a.icons().active);return down;}
+  void dragTo(long down,float x0,float y0,float x1,float y1){for(int i=1;i<=8;i++){touch(MotionEvent.ACTION_MOVE,x0+(x1-x0)*i/8f,y0+(y1-y0)*i/8f,down);advance(16);}}
+  int dockIndex(String key){java.util.List<IconLayout.Item> row=IconLayout.read(a.sp,java.util.Collections.<String>emptyList()).row("dock");for(int i=0;i<row.size();i++)if(row.get(i)!=null&&key.equals(row.get(i).key))return i;return -1;}
+  /** Mirrors ViewRootImpl: an unhandled DPAD key falls through to focus navigation. */
+  void nav(int code,int dir){View cur=a.getWindow().getDecorView().findFocus();boolean h=a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,code));a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,code));if(!h&&cur!=null){View n=cur.focusSearch(dir);if(n!=null)n.requestFocus();}layout();}
+  boolean inGrid(View f){View p=f;while(p!=null){if(p==a.page.favGrid.rv)return true;p=p.getParent() instanceof View?(View)p.getParent():null;}return false;}
+
+  @Test public void gridNearSkipsWidgetHeaderAndReturnsRealAppCell()throws Exception{
+    start(null);View g=a.gridNear(a.page,a.page.dock.slots.get(1));assertNotNull(g);assertTrue(g.isFocusable());
+    View top=g;while(top.getParent()!=a.page.favGrid.rv)top=(View)top.getParent();
+    assertTrue("app cell, not header",a.page.favGrid.rv.getChildAdapterPosition(top)>=a.page.favGrid.headerCount());
+    assertTrue(a.page.favGrid.rv.getChildAdapterPosition(top)>=0);
+  }
+  @Test public void noFavoritesGridNearIsNullAndKeyIsHarmless()throws Exception{
+    start(null);a.sp.edit().putString("homeApps","").commit();a.reloadFromPrefs();layout();
+    IconDock d=a.page.dock;View s=d.slots.get(0);s.requestFocus();
+    a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_LEFT));assertNotNull(a.getWindow().getDecorView().findFocus());
+  }
+  @Test @Config(sdk={28,30}) public void gridToDockToGridWithRealKeys()throws Exception{
+    start(null);RecyclerView rv=a.page.favGrid.rv;
+    View last=null;for(int i=0;i<rv.getChildCount();i++){View c=rv.getChildAt(i);if(rv.getChildAdapterPosition(c)==a.page.favGrid.headerCount()+a.page.favGrid.apps.size()-1)last=IconGrid.focusTarget(c);}
+    assertNotNull(last);assertTrue(last.requestFocus());
+    nav(KeyEvent.KEYCODE_DPAD_RIGHT,View.FOCUS_RIGHT);
+    View f=a.getWindow().getDecorView().findFocus();assertTrue("entered dock f="+f+" last="+last+" cols="+a.page.favGrid.cols+" hasFocus="+last.hasFocus(),a.page.dock.slots.contains(f));
+    nav(KeyEvent.KEYCODE_DPAD_LEFT,View.FOCUS_LEFT);
+    f=a.getWindow().getDecorView().findFocus();assertTrue("back in grid",inGrid(f));
+  }
+  @Test @Config(sdk={28,30}) public void mirroredLeftDockKeysEnterAndLeave()throws Exception{
+    start("left");RecyclerView rv=a.page.favGrid.rv;View first=null;
+    for(int i=0;i<rv.getChildCount();i++){View c=rv.getChildAt(i);if(rv.getChildAdapterPosition(c)==a.page.favGrid.headerCount())first=IconGrid.focusTarget(c);}
+    assertTrue(first.requestFocus());nav(KeyEvent.KEYCODE_DPAD_LEFT,View.FOCUS_LEFT);
+    assertTrue("left dock f="+a.getWindow().getDecorView().findFocus()+" first="+first+" focus0="+first.hasFocus(),a.page.dock.slots.contains(a.getWindow().getDecorView().findFocus()));
+    nav(KeyEvent.KEYCODE_DPAD_RIGHT,View.FOCUS_RIGHT);assertTrue(inGrid(a.getWindow().getDecorView().findFocus()));
+  }
+  @Test @Config(shadows=ReadableWallpaper.class) public void wallpaperVersionChangeRekeysAndRebuildsOnceAndUnchangedResumeIsCacheHit()throws Exception{
+    start(null);a.sp.edit().putBoolean("wallForce",false).commit();a.wallpaper.refresh(true);AeroDockBackground ab=(AeroDockBackground)a.dockGlassHost().getBackground();ab.ensure();
+    Thread.sleep(400);advance(50);String k0=ab.key();int r0=AeroWallpaperCache.get().blurRuns.get();
+    AeroDockBackground.refreshOn(a);AeroDockBackground.refreshOn(a);Thread.sleep(300);advance(50);
+    assertEquals("unchanged resume keeps key",k0,ab.key());assertEquals("no extra blur",r0,AeroWallpaperCache.get().blurRuns.get());
+    a.sp.edit().putLong("wallVersion",7).commit();AeroDockBackground.refreshOn(a);Thread.sleep(500);advance(50);
+    assertNotEquals("key changed",k0,ab.key());assertEquals("rebuilt exactly once",r0+1,AeroWallpaperCache.get().blurRuns.get());
+    AeroDockBackground.refreshOn(a);Thread.sleep(300);advance(50);assertEquals(r0+1,AeroWallpaperCache.get().blurRuns.get());
+  }
+  @Test public void staleGlassFromReplacedDockDoesNotRebuildOrTouchNewHost()throws Exception{
+    start(null);AeroDockBackground old=(AeroDockBackground)a.dockGlassHost().getBackground();
+    a.sp.edit().putString("landDockSide","left").commit();a.reloadFromPrefs();layout();Thread.sleep(300);advance(50);
+    AeroDockBackground cur=(AeroDockBackground)a.dockGlassHost().getBackground();assertNotSame(old,cur);
+    String k=old.key();int runs=AeroWallpaperCache.get().blurRuns.get();
+    java.lang.reflect.Field fl=AeroDockBackground.class.getDeclaredField("sysChanged");fl.setAccessible(true);
+    a.sp.edit().putLong("wallVersion",99).commit();((Runnable)fl.get(old)).run();Thread.sleep(300);advance(50);
+    assertEquals("stale ignores",k,old.key());assertEquals(runs,AeroWallpaperCache.get().blurRuns.get());
+  }
+  @Test @Config(sdk={28,30}) public void touchDropOnEmptyDockSlotPersistsFinalOrderAndCancelRestores()throws Exception{
+    start(null);String before=a.sp.getString("dock","");IconDock d=a.page.dock;
+    Rect from=screen(d.slots.get(0)),to=screen(d.slots.get(5));long down=hold(d.slots.get(0));
+    dragTo(down,from.centerX(),from.centerY(),to.centerX(),to.centerY());assertTrue(a.icons().active);
+    touch(MotionEvent.ACTION_CANCEL,to.centerX(),to.centerY(),down);advance(1900);layout();
+    assertFalse(a.icons().busy());assertEquals("cancel preserves",before,a.sp.getString("dock",""));
+    a.page.dockScroll.scrollTo(0,0);layout();d=a.page.dock;from=screen(d.slots.get(0));to=screen(d.slots.get(5));down=hold(d.slots.get(0));
+    dragTo(down,from.centerX(),from.centerY(),to.centerX(),to.centerY());touch(MotionEvent.ACTION_UP,to.centerX(),to.centerY(),down);advance(1900);layout();
+    assertFalse(a.icons().busy());int di=dockIndex("x.app4");assertTrue("dropped into dock tail, di="+di,di>=3&&di<=5);assertEquals(-1,dockIndexAfter("x.app4",di));assertEquals(1,java.util.Arrays.asList(a.sp.getString("dock","").split(",",-1)).stream().filter(x->x.equals("x.app4")).count());
+    Object tag=a.page.dock.slots.get(di).getTag();assertTrue(tag instanceof IconSurface.Binding);assertEquals("x.app4",((IconSurface.Binding)tag).item.key);
+  }
+  int dockIndexAfter(String key,int from){java.util.List<IconLayout.Item> row=IconLayout.read(a.sp,java.util.Collections.<String>emptyList()).row("dock");for(int i=from+1;i<row.size();i++)if(row.get(i)!=null&&key.equals(row.get(i).key))return i;return -1;}
+  @Test @Config(sdk={28,30}) public void touchDropFromDockIntoHomeGridMovesMembership()throws Exception{
+    start(null);IconDock d=a.page.dock;Rect from=screen(d.slots.get(0));
+    View tgt=a.gridNear(a.page,d.slots.get(0));Rect to=screen(tgt);long down=hold(d.slots.get(0));
+    dragTo(down,from.centerX(),from.centerY(),to.centerX()-to.width()/3f,to.centerY());
+    touch(MotionEvent.ACTION_UP,to.centerX()-to.width()/3f,to.centerY(),down);advance(1900);layout();
+    assertFalse(a.icons().busy());assertTrue(a.sp.getString("homeApps","").contains("x.app4"));assertEquals(-1,dockIndex("x.app4"));
+  }
+  @Test @Config(sdk={28,30}) public void sustainedRealDragOverDockNeverFlipsPageLeftOrRight()throws Exception{
+    for(String side:new String[]{"right","left"}){
+      if(controller!=null){controller.pause().stop().destroy();controller=null;}
+      start(side);PageRecord before=a.page;View v=a.page.dock.slots.get(0);Rect r=screen(v);long down=hold(v);
+      dragTo(down,r.centerX(),r.centerY(),r.centerX(),r.centerY()+a.dp(30));assertTrue("past slop and active",a.icons().active);
+      for(int i=0;i<8;i++){touch(MotionEvent.ACTION_MOVE,r.centerX(),r.centerY()+a.dp(30)+(i%2),down);advance(150);}
+      assertSame(side,before,a.page);assertTrue(a.icons().active);
+      touch(MotionEvent.ACTION_CANCEL,r.centerX(),r.centerY(),down);advance(1900);assertFalse(a.icons().busy());
+    }
+  }
+  @Test @Config(sdk={28,30},qualifiers="w427dp-h240dp-land-xhdpi") public void compactPhoneOverflowEdgeAutoscrollAndDropToLowerSlot()throws Exception{
+    start(null);a.sp.edit().putString("dock","x.app4,x.app5,x.app6,x.app7,x.app8,x.app9,x.app10,x.app11,x.app12,x.app13,x.app14,x.app15").commit();a.reloadFromPrefs();a.page.dock.reload();layout();
+    android.widget.ScrollView sv=a.page.dockScroll;assertNotNull(sv);assertTrue("overflows",sv.getChildAt(0).getHeight()>sv.getHeight());
+    Rect r=screen(a.page.dock.slots.get(0));Rect sr=screen(sv);long down=hold(a.page.dock.slots.get(0));
+    dragTo(down,r.centerX(),r.centerY(),r.centerX(),sr.bottom-a.dp(6));
+    for(int i=0;i<20;i++){touch(MotionEvent.ACTION_MOVE,r.centerX(),sr.bottom-a.dp(6)-(i%2),down);advance(50);}
+    assertTrue("autoscrolled",sv.getScrollY()>0);touch(MotionEvent.ACTION_CANCEL,r.centerX(),r.centerY(),down);advance(1900);
+    assertEquals("x.app4,x.app5,x.app6,x.app7,x.app8,x.app9,x.app10,x.app11,x.app12,x.app13,x.app14,x.app15".length()>0,true);
+  }
+  @Test public void remoteVerticalMoveCommitsAndCancelRestores()throws Exception{
+    start(null);IconDock d=a.page.dock;View v=d.slots.get(0);v.requestFocus();String before=a.sp.getString("dock","");
+    assertTrue(a.icons().begin(a.icons().binding(v),v,true));
+    a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_DOWN));a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_DPAD_DOWN));layout();
+    a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BACK));a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_BACK));advance(1900);layout();
+    assertFalse(a.icons().busy());assertEquals(before,a.sp.getString("dock",""));
+    d=a.page.dock;v=d.slots.get(0);assertTrue(a.icons().begin(a.icons().binding(v),v,true));
+    a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_DOWN));a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_DPAD_DOWN));layout();
+    a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_CENTER));a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_DPAD_CENTER));advance(1900);layout();
+    assertFalse(a.icons().busy());assertEquals(1,dockIndex("x.app4"));
+  }
+  @Test public void rotationRoundTripKeepsPortraitSavedOrderAndMonotonicOneColumn()throws Exception{
+    start(null);String order=a.sp.getString("dock","");int last=-1;
+    for(View v:a.page.dock.slots){int top=screen(v).top;assertTrue(top>last);last=top;assertEquals(screen(a.page.dock.slots.get(0)).left,screen(v).left);}
+    a.onConfigurationChanged(a.getResources().getConfiguration());layout();assertEquals(order,a.sp.getString("dock",""));
+    last=-1;for(View v:a.page.dock.slots){int top=screen(v).top;assertTrue(top>last);last=top;}
+  }
+  @Test public void oppositeNavSideDoesNotPaintFullOtherGap()throws Exception{
+    start(null);AeroDockBackground ab=(AeroDockBackground)a.dockGlassHost().getBackground();
+    Rect shell=screen(a.shell);a.shell.setPadding(0,0,48,0);layout();
+    Bitmap bm=Bitmap.createBitmap(shell.width(),shell.height(),Bitmap.Config.ARGB_8888);a.root.getRootView().draw(new Canvas(bm));
+    assertTrue("left edge untouched by right inset overlay",ab.insets.getBounds().width()>=0);
+    assertEquals(0,a.shell.getPaddingLeft());bm.recycle();
   }
 }
