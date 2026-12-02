@@ -155,8 +155,7 @@ final class GuideRows extends RecyclerView.Adapter<GuideRows.Holder> {
     h.number.setText(ch.number.isEmpty()?"":ch.number);h.name.setText((favorites.contains(ch.id)?"\u2605 ":"")+ch.name);
     final View.OnClickListener play=new View.OnClickListener(){public void onClick(View v){
       if(h.position!=ix||!owner.active||!owner.alive())return;
-      int n=full.size(),at=0;String[] fu=new String[n],fi=new String[n],ft=new String[n],fs=new String[n];for(int k=0;k<n;k++){LiveData.Channel c=full.get(k);fu[k]=c.url;fi[k]=c.id;ft[k]=c.name;fs[k]=LiveData.nowNextText(a,c.id);if(c==ch)at=k;}
-      Intent in=new Intent(a,PlayerActivity.class);in.putExtra("uris",fu);in.putExtra("channel_ids",fi);in.putExtra("titles",ft);in.putExtra("subs",fs);in.putExtra("index",at);in.putExtra("live",true);a.startActivity(in);
+      if(a.guideTune==null)a.guideTune=new GuideTuneFeedback(a,owner,ch,full);
     }};
     final View.OnLongClickListener fav=new View.OnLongClickListener(){public boolean onLongClick(View v){
       if(h.position!=ix||!owner.active||!owner.alive())return true;

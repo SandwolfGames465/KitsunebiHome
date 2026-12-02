@@ -1583,8 +1583,10 @@ public class MainActivity extends Activity {
   ImmersiveBars immersive;
   void immersiveHint(boolean shown) { if (immersive == null) immersive = new ImmersiveBars(this); immersive.set(shown); }
   @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f && immersive != null) immersive.reapply(); if (f && page != null && page.active && page.guideReturn != null) page.guideReturn.run(); }
+  GuideTuneFeedback guideTune;
   @Override public boolean dispatchKeyEvent(KeyEvent e) {
     LastInput.note(this, e);
+    if (guideTune != null) return guideTune.key(e);
     if (iconDrag != null && iconDrag.key(e)) return true;
     if (RemoteActions.dispatch(this,e)) return true;
     if (GuidePager.dispatch(e)) return true;
@@ -1600,6 +1602,7 @@ public class MainActivity extends Activity {
     return super.onKeyDown(k, e);
   }
   @Override public void onBackPressed() {
+    if (guideTune != null) { guideTune.cancel(); return; }
     if (iconDrag != null && iconDrag.busy()) { iconDrag.cancel(); return; }
     if (filesPage != null && filesPage.back()) return;
     if (page != null && page.dockOpen) { setDock(false); return; }
@@ -1614,11 +1617,11 @@ public class MainActivity extends Activity {
   NowPlaying nowPlaying;
   @Override protected void onStart() { super.onStart(); if(nowPlaying!=null)nowPlaying.start(); windowStarted=true; if(page!=null && page.dataIp!=null)page.dataIp.start(); registerRemoved(); if (syncReceiver == null) syncReceiver = LauncherSync.register(this, new Runnable() { public void run() { reloadFromPrefs(); }}); try { host.startListening(); } catch (Exception e) {} }
   @Override protected void onStop() { if(nowPlaying!=null)nowPlaying.stop(); windowStarted=false; if(page!=null && page.dataIp!=null)page.dataIp.stop(); if (statusIp != null) statusIp.stop(); super.onStop(); if (syncReceiver != null) { try { unregisterReceiver(syncReceiver); } catch (RuntimeException e) {} syncReceiver = null; } try { host.stopListening(); } catch (Exception e) {} stopTick(); }
-  @Override protected void onPause() { LauncherProbe.get(this).stopLauncher(); if(updaterSetup!=null)updaterSetup.pause(); if (iconDrag != null) iconDrag.cancel(); if(statusIp!=null)statusIp.stop(); if (foreground == this) foreground = null; super.onPause(); }
-  @Override protected void onDestroy() { unwatchDisplays(); if (iconDrag != null) { iconDrag.cancel(); iconDrag.close(); } if (appCatalog != null) appCatalog.close(); CarrierReapply.detach(this); Accent.stop(this);
+  @Override protected void onPause() { if (guideTune != null && !guideTune.handedOff) guideTune.cancel(); LauncherProbe.get(this).stopLauncher(); if(updaterSetup!=null)updaterSetup.pause(); if (iconDrag != null) iconDrag.cancel(); if(statusIp!=null)statusIp.stop(); if (foreground == this) foreground = null; super.onPause(); }
+  @Override protected void onDestroy() { if (guideTune != null) guideTune.cancel(); unwatchDisplays(); if (iconDrag != null) { iconDrag.cancel(); iconDrag.close(); } if (appCatalog != null) appCatalog.close(); CarrierReapply.detach(this); Accent.stop(this);
     if (statusIp != null) statusIp.stop();
     if (pager != null) pager.abort(); if (page != null) page.destroy(this); discardRetainedHome(); unregisterRemoved(); super.onDestroy(); }
-  @Override protected void onResume() { super.onResume(); if(updaterSetup==null)updaterSetup=new UpdaterSetup(this); updaterSetup.resume(); CarrierReapply.attach(this, this); if (Accent.refresh(this)) accentChanged(); if(statusIp!=null)statusIp.start(); reloadFromPrefs(); SecureSettingsAccess.ensure(this); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); ChannelHealthJob.kick(this); ChannelHealthJob.watchNetwork(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); AeroDockBackground.refreshOn(this); ensureDirs(); updateHint(); if (page != null) {
+  @Override protected void onResume() { super.onResume(); if (guideTune != null) guideTune.cancel(); if(updaterSetup==null)updaterSetup=new UpdaterSetup(this); updaterSetup.resume(); CarrierReapply.attach(this, this); if (Accent.refresh(this)) accentChanged(); if(statusIp!=null)statusIp.start(); reloadFromPrefs(); SecureSettingsAccess.ensure(this); foreground = this; refreshAppsIfDirty(); ChannelHealthJob.schedule(this); ChannelHealthJob.kick(this); ChannelHealthJob.watchNetwork(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); AeroDockBackground.refreshOn(this); ensureDirs(); updateHint(); if (page != null) {
       if (page.wantsTick && page.dataTick == null) startTick(page);
     } }
   @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {
