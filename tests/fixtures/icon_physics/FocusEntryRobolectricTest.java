@@ -107,4 +107,24 @@ public class FocusEntryRobolectricTest {
     a.getWindow().getDecorView().measure(View.MeasureSpec.makeMeasureSpec(1356,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(847,View.MeasureSpec.EXACTLY));
     drain();upFromEverySlot();
   }
+  @Test public void realGridPendingNeverAttachingEscapesDockWhileSourceFocused(){
+    bootSparse(5);View s=a.page.dock.slots.get(0);s.requestFocus();assertTrue(s.hasFocus());
+    HomeFavoritesGrid g=a.page.favGrid;g.entrySource=s;g.entry.enter(g.env,99);
+    for(int i=0;i<12;i++){Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(60));drain();}
+    View f=a.getWindow().getDecorView().findFocus();
+    assertTrue("escaped to valid outside target",validTarget(f));assertTrue(g.pending.pos<0);
+  }
+  @Test public void realGridPendingDroppedQuietlyWhenSourceLostFocus(){
+    bootSparse(5);View s=a.page.dock.slots.get(0);s.requestFocus();
+    HomeFavoritesGrid g=a.page.favGrid;g.entrySource=s;g.entry.enter(g.env,99);
+    View tabv=tab("apps");tabv.requestFocus();
+    for(int i=0;i<12;i++){Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(60));drain();}
+    assertTrue("user focus kept",tabv.hasFocus());assertTrue(g.pending.pos<0);
+  }
+  @Test public void realGridModelShrinkWithPendingEscapes(){
+    bootSparse(5);View s=a.page.dock.slots.get(0);s.requestFocus();
+    HomeFavoritesGrid g=a.page.favGrid;g.entrySource=s;g.entry.enter(g.env,99);
+    g.entry.abandon(g.env);
+    assertTrue(validTarget(a.getWindow().getDecorView().findFocus()));assertTrue(g.pending.pos<0);
+  }
 }

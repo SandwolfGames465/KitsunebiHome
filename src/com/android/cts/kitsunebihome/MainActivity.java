@@ -644,12 +644,6 @@ public class MainActivity extends Activity {
     return best;
   }
   /** Dock slot whose centre is nearest the item's vertical centre, for key traversal into the side dock. Null when none. */
-  /** Escape from a dock slot upward (bounded; used when a pending Home entry gives up). */
-  void leaveDockUp(View from) {
-    View up = from.focusSearch(View.FOCUS_UP);
-    if (up != null && up != from && up.isShown() && up.isEnabled() && up.isFocusable() && up.requestFocus()) return;
-    if (tabRow != null) for (int i = 0; i < tabRow.getChildCount(); i++) { View c = tabRow.getChildAt(i); if (c.isShown() && c.isFocusable() && c.isEnabled() && c.requestFocus()) return; }
-  }
   View dockSlotNear(PageRecord r, View from) {
     if (r == null || r.dock == null || r.dockBox == null || !r.dockVertical || r.dockBox.getParent() != dockHost) return null;
     int[] fl = new int[2]; from.getLocationOnScreen(fl); float y = fl[1] + from.getHeight() / 2f;

@@ -27,7 +27,8 @@ final class HomeFavoritesGrid {
     public boolean positionAttached(int pos) { return validPosition(pos) && lm.findViewByPosition(adapterPosition(pos)) != null; }
     public boolean focus(int pos) { View v = validPosition(pos) ? lm.findViewByPosition(adapterPosition(pos)) : null; return v != null && IconGrid.focusCell(v); }
     public boolean ownerActive() { return owner != null && act.page == owner && owner.active; }
-    public void escape() { if (entrySource != null) { View s = entrySource; entrySource = null; act.leaveDockUp(s); } }
+    public void escape() { if (entrySource != null) { View s = entrySource; entrySource = null; if (owner != null && owner.dock != null) owner.dock.leaveUp(s); } }
+    public void retryLater(long ms, Runnable r) { rv.postDelayed(r, ms); }
     public void scrollTo(int pos) { if (validPosition(pos)) lm.scrollToPosition(adapterPosition(pos)); }
   };
   final MainActivity act;
@@ -92,7 +93,7 @@ final class HomeFavoritesGrid {
       @Override public View onFocusSearchFailed(View focused, int dir, RecyclerView.Recycler r, RecyclerView.State s) { return null; }
       @Override public void onLayoutCompleted(RecyclerView.State state) {
         super.onLayoutCompleted(state);
-        if (self.pending.pos >= self.apps.size()) self.entry.clear();
+        if (self.pending.pos >= self.apps.size()) self.entry.abandon(self.env);
         self.entry.onLayout(self.env);
         if (self.headerSource != null) {
           View source = self.headerSource; self.headerSource = null;

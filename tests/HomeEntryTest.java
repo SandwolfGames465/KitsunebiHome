@@ -7,7 +7,7 @@ class HomeEntryTest {
   public boolean positionAttached(int p){return have.contains(p);}
   public boolean focus(int p){if(refuse)return false;focused=p;grid=true;src=false;return true;}
   public void scrollTo(int p){scrolled=p;}
-  public boolean ownerActive(){return active;} public void escape(){escaped++;}
+  public boolean ownerActive(){return active;} public void escape(){escaped++;} java.util.List<Runnable> q=new java.util.ArrayList<>(); public void retryLater(long ms,Runnable r){q.add(r);}
  }
  public static void main(String[] x){
   HomeEntry en;Fake f;
@@ -55,5 +55,20 @@ class HomeEntryTest {
   // target attaches but refuses focus: escape once
   f=new Fake();f.refuse=true;en=new HomeEntry(new FocusPolicy.Pending());en.enter(f,9);f.have.add(9);
   en.onLayout(f);ok(f.escaped==1&&en.pending.pos<0);
+  // no further layout: scheduled retries alone reach bounded failure and escape once, then stop scheduling
+  f=new Fake();en=new HomeEntry(new FocusPolicy.Pending());en.enter(f,9);
+  for(int i=0;i<20&&!f.q.isEmpty();i++){Runnable r=f.q.remove(0);r.run();}
+  ok(f.escaped==1&&f.q.isEmpty()&&en.pending.pos<0);
+  // retry after owner change does nothing and does not escape
+  f=new Fake();en=new HomeEntry(new FocusPolicy.Pending());en.enter(f,9);f.active=false;
+  for(int i=0;i<20&&!f.q.isEmpty();i++){Runnable r=f.q.remove(0);r.run();}
+  ok(f.escaped==0&&f.focused==-1&&f.q.isEmpty());
+  // success path with replaced owner never focuses the old owner
+  f=new Fake();en=new HomeEntry(new FocusPolicy.Pending());en.enter(f,9);f.have.add(9);f.active=false;en.onLayout(f);
+  ok(f.focused==-1&&f.escaped==0&&en.pending.pos<0);
+  // target removed by model shrink
+  f=new Fake();en=new HomeEntry(new FocusPolicy.Pending());en.enter(f,9);en.abandon(f);ok(f.escaped==1&&en.pending.pos<0);
+  // stale retry from a cleared entry is ignored
+  f=new Fake();en=new HomeEntry(new FocusPolicy.Pending());en.enter(f,9);Runnable old=f.q.get(0);en.clear();old.run();ok(f.escaped==0);
   System.out.println("home entry: "+n+" checks passed");
  }}
