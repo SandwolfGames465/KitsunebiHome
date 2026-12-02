@@ -2,7 +2,7 @@ name: Build and release
 
 on:
   push:
-    branches: [main, perf-report-temp]
+    branches: [main, perf-report-temp, test/v0.2.0-rc1]
   workflow_dispatch:
     inputs:
       tag:
@@ -22,7 +22,7 @@ jobs:
     env:
       NDK_VERSION: 25.2.9519653
       BUILD_TOOLS_VERSION: 36.0.0
-      PERFORMANCE_REPORT_TEST: ${{ github.ref == 'refs/heads/perf-report-temp' && '1' || '0' }}
+      PERFORMANCE_REPORT_TEST: "0"
     steps:
       - name: Validate tag input
         env:
