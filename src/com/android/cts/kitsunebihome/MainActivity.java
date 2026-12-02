@@ -134,6 +134,7 @@ public class MainActivity extends Activity {
     TabState t = TabState.load(this);
     boolean dirty = prefsDirty();
     if (shell != null && builtRight != dockRight()) { build(); return; }
+    if (!builtHeader.equals(headerSig())) { build(); return; }
     if (t.tabs.equals(tabs) && !dirty) return;
     tabs.clear(); tabs.addAll(t.tabs); fullTabs = new ArrayList<String>(t.full);
     if (!tabs.contains(cur)) cur = "home";
@@ -331,30 +332,43 @@ public class MainActivity extends Activity {
     root.setBackgroundColor(0);
     root.setFitsSystemWindows(true);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
-    // search bar
-    TextView search = new TextView(this);
-    search.setText("  Search Device, Web...");
-    if (nowPlaying == null) nowPlaying = new NowPlaying(this);
-    nowPlaying.bind(search);
-    if (windowStarted) nowPlaying.start();
-    search.setTextColor(0xffffffff); shadow(search); search.setTextSize(16);
-    search.setGravity(Gravity.CENTER_VERTICAL); search.setPadding(dp(14), 0, dp(14), 0);
-    search.setBackground(searchPill(0x66000000)); search.setFocusable(true); search.setFocusableInTouchMode(false); search.setClickable(true);
-    search.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { openSearch(); }});
-    LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, dp(land ? 56 : 44));
-    sl.setMargins(dp(16), dp(10), dp(16), dp(6));
-    LinearLayout sr = new LinearLayout(this); sr.setGravity(Gravity.CENTER_VERTICAL);
-    sl = new LinearLayout.LayoutParams(0, tablet == null || land ? dp(48) : tablet.search, 1); sl.gravity = Gravity.CENTER_VERTICAL; sl.setMargins(0, 0, dp(4), 0); sr.addView(searchSlot(search), sl);
-    shopButton = LauncherControls.shopButton(this); sr.addView(shopButton);
-    sr.addView(LauncherControls.menuButton(this));
-    LinearLayout.LayoutParams srl = new LinearLayout.LayoutParams(-1, -2); srl.setMargins(dp(12), dp(10), dp(8), dp(6)); root.addView(sr, srl);
+    // header: search bar (optional), shop (optional), menu, tabs
+    final boolean hideSearch = headerHideSearch(), hideShop = headerHideShop();
+    builtHeader = headerSig();
+    LinearLayout.LayoutParams sl;
+    if (!hideSearch) {
+      TextView search = new TextView(this);
+      search.setText("  Search Device, Web...");
+      if (nowPlaying == null) nowPlaying = new NowPlaying(this);
+      nowPlaying.bind(search);
+      if (windowStarted) nowPlaying.start();
+      search.setTextColor(0xffffffff); shadow(search); search.setTextSize(16);
+      search.setGravity(Gravity.CENTER_VERTICAL); search.setPadding(dp(14), 0, dp(14), 0);
+      search.setBackground(searchPill(0x66000000)); search.setFocusable(true); search.setFocusableInTouchMode(false); search.setClickable(true);
+      search.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { openSearch(); }});
+      LinearLayout sr = new LinearLayout(this); sr.setGravity(Gravity.CENTER_VERTICAL);
+      sl = new LinearLayout.LayoutParams(0, tablet == null || land ? dp(48) : tablet.search, 1); sl.gravity = Gravity.CENTER_VERTICAL; sl.setMargins(0, 0, dp(4), 0); sr.addView(searchSlot(search), sl);
+      shopButton = hideShop ? null : LauncherControls.shopButton(this); if (shopButton != null) sr.addView(shopButton);
+      sr.addView(LauncherControls.menuButton(this));
+      LinearLayout.LayoutParams srl = new LinearLayout.LayoutParams(-1, -2); srl.setMargins(dp(12), dp(10), dp(8), dp(6)); root.addView(sr, srl);
+    } else {
+      // Hidden search: no custom widget host view is inflated, and the old stock text view is released.
+      if (nowPlaying != null) nowPlaying.unbind();
+      shopButton = hideShop ? null : LauncherControls.shopButton(this);
+    }
     // tab row
     LinearLayout tr = new LinearLayout(this); tr.setOrientation(LinearLayout.HORIZONTAL);
     tr.setGravity(Gravity.CENTER_VERTICAL);
     HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false); tabScroll = hs;
     tabRow = new TabRow(this); hs.addView(tabRow);
     tr.addView(hs, new LinearLayout.LayoutParams(0, -2, 1));
-    root.addView(tr, new LinearLayout.LayoutParams(-1, -2));
+    LinearLayout.LayoutParams trl = new LinearLayout.LayoutParams(-1, -2);
+    if (hideSearch) {
+      if (shopButton != null) tr.addView(shopButton);
+      tr.addView(LauncherControls.menuButton(this));
+      trl.setMargins(0, dp(10), dp(8), 0);
+    }
+    root.addView(tr, trl);
     content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL);
     content.setClipChildren(true);
     content.addOnLayoutChangeListener(new View.OnLayoutChangeListener() { public void onLayoutChange(View x, int l, int t, int r, int b, int ol, int ot, int or, int ob) { x.setClipBounds(new Rect(0, 0, r - l, b - t)); }});
@@ -542,6 +556,12 @@ public class MainActivity extends Activity {
   static final int DOCK_MAX = 16;
   static final String DOCK_SIDE_KEY = "landDockSide";
   /** Landscape dock side, default right. Only the literal "left" selects left. */
+  /** Header structure preferences. Defaults are off; an explicit stored value always wins. */
+  boolean headerHideSearch() { return sp.getBoolean(HIDE_SEARCH_KEY, false); }
+  boolean headerHideShop() { return sp.getBoolean(HIDE_SHOP_KEY, false); }
+  static final String HIDE_SEARCH_KEY = "hideSearch", HIDE_SHOP_KEY = "hideShop";
+  String builtHeader = "";
+  String headerSig() { return headerHideSearch() + "/" + headerHideShop(); }
   boolean dockRight() { return !"left".equals(sp.getString(DOCK_SIDE_KEY, "right")); }
   /** Dock column width. Only the size tier varies it, placement and behavior are shared. */
   int dockWidth() { int icon = tablet != null ? tablet.icon : dp(56); return Math.max(dp(88), icon + dp(28)); }
