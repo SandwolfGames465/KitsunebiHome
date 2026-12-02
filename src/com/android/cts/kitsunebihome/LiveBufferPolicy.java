@@ -6,8 +6,8 @@ package com.android.cts.kitsunebihome;
  * Pure Java 8, no Android types.
  */
 final class LiveBufferPolicy {
-  static final int[] CHOICES = {1000, 3000, 5000, 10000};
-  static final int DEFAULT = 3000;
+  static final int[] CHOICES = {1000, 3000, 5000, 7500, 10000};
+  static final int DEFAULT = 7500;
   static final int STEP_MS = 4000, CAP_MS = 30000;
   /** Stalls closer together than this are one episode (percent flapping). */
   static final long MIN_GAP_MS = 2000;

@@ -13,7 +13,12 @@ public final class LiveBufferTest {
   static boolean stall(LiveBufferPolicy p,long now) { p.buffering(100,now); return p.buffering(0,now+1); }
   public static void main(String[] args) throws Exception {
     // policy
-    ok(LiveBufferPolicy.DEFAULT == 3000);
+    ok(LiveBufferPolicy.DEFAULT == 7500);
+    ok(java.util.Arrays.equals(LiveBufferPolicy.CHOICES,new int[]{1000,3000,5000,7500,10000}));
+    for(int v:LiveBufferPolicy.CHOICES)ok(LiveBufferPolicy.valid(v)==v);
+    LiveBufferPolicy newer=new LiveBufferPolicy(7500);newer.buffering(100,0);ok(newer.buffering(10,1000)&&newer.cacheMs==11500);
+    for(long t=3000;t<50000;t+=3000){newer.buffering(100,t);newer.buffering(10,t+1000);}
+    ok(newer.cacheMs==30000);
     LiveBufferPolicy p = new LiveBufferPolicy(3000);
     for (int i=0;i<500;i++) ok(!p.buffering(i%100,i));
     ok(p.stalls == 0 && p.cacheMs == 3000);
@@ -29,7 +34,7 @@ public final class LiveBufferTest {
     p = new LiveBufferPolicy(3000, 11000); ok(p.cacheMs == 11000);
     p = new LiveBufferPolicy(10000, 5000); ok(p.cacheMs == 10000 && !p.bumped);
     p = new LiveBufferPolicy(3000, 99999); ok(p.cacheMs == 30000);
-    p = new LiveBufferPolicy(7); ok(p.cacheMs == 3000);
+    p = new LiveBufferPolicy(7); ok(p.cacheMs == 7500);
     // flapping within 2s counts once
     p = new LiveBufferPolicy(3000); p.buffering(100,0);
     ok(p.buffering(0,10000)); p.buffering(100,10100); ok(!p.buffering(0,10500)); ok(p.stalls == 1);
