@@ -1,0 +1,11 @@
+Explicit root operation adapter
+
+RootOperationConnection opens su only from its explicit worker-thread entry point after verifying the own-app Context/PackageManager target. It uses a dedicated RootBackendSession, not a libsu global shell, automatic probe, Sui, ADB or unprivileged sh fallback. RootBackendSession still verifies the shell is live and root.
+
+Root Java code is not pretended to run inside the app process. The target is explicitly OWN_PROCESS; typed arguments use the verified app UID's user, not root user zero. Commands are built exclusively from fixed BackendOperations requests, each argument shell-quoted. No arbitrary package, user, path, shell text or caller-controlled deadline is admitted through the adapter.
+
+Only own permission grants, own app-op allow operations and reboot commands exist in this protocol. libsu 6.0.0 Shell.newJob().add().enqueue() is used on the dedicated shell, without .to(): upstream documents that no output is collected without a destination. Replies therefore contain zero captured bytes. Read-only command/readback/install features are not added.
+
+One command may be active per connection; callers receive BUSY rather than queued work. Waiting is bounded by the fixed request maximum. Timeout, lost transport, negative/missing result, cancellation and dispatch exceptions invalidate the connection and report unknown outcome when dispatch may have happened. Future cancellation is not claimed to terminate the actual privileged child. Cleanup starts only once, on a daemon thread, because Shell.close can itself wait. No automatic reopen/retry/fallback. Callers must still use the durable journal and actual reconciliation before switching a pinned mode.
+
+A bounded command exit is only command-level evidence. Neither zero exit nor root session identity proves an installed permission/app-op readback or completed reboot. This slice does not claim actual device root execution, capability readiness, wired setup modes, installer support or caller integration. Tests use a fake driver and exercise API21 class loading, target Android user, command result mapping, main-thread refusal, timeout invalidation/no retry, missing exit and dispatch exceptions. Full-suite/compile evidence is recorded separately after completion.
