@@ -83,4 +83,20 @@ public class FocusEntryRobolectricTest {
     View t=tab("games");t.requestFocus();press(t,KeyEvent.KEYCODE_DPAD_DOWN);
     View f=a.getWindow().getDecorView().findFocus();assertNotNull(f);
   }
+  @Test public void retainedHomeReturnFiveIconsUpFromDockLeavesToValidTarget(){
+    bootSparse(5);
+    PageRecord first=a.page;assertNotNull(first.favGrid);
+    a.select("apps");drain();a.select("home");drain();
+    assertNotNull(a.page.favGrid);assertSame("favGrid bound to current page",a.page,a.page.favGrid.owner);
+    assertEquals(5,a.page.favGrid.apps.size());
+    a.getWindow().getDecorView().measure(View.MeasureSpec.makeMeasureSpec(1356,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(847,View.MeasureSpec.EXACTLY));
+    drain();upFromEverySlot();
+  }
+  @Test public void gamesLabelDownLoadedGridHasFocusAndSelectsFirst(){
+    boot("home,games",true);a.select("games");drain();
+    GridView g=MainActivity.findGrid(a.content);assertNotNull(g);assertEquals(1,g.getCount());
+    View t=tab("games");t.requestFocus();press(t,KeyEvent.KEYCODE_DPAD_DOWN);
+    assertTrue("grid has focus",g.hasFocus());assertEquals(0,g.getSelectedItemPosition());
+    View f=a.getWindow().getDecorView().findFocus();assertNotNull(f);assertTrue(f.isShown()&&f.isEnabled());
+  }
 }
