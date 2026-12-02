@@ -19,8 +19,9 @@ final class TabState {
     this.c = c; sp = c.getSharedPreferences("k", 0);
     widgetsOk = detectWidgets(c); recoOk = detectReco(c); liveTvOk = detectLiveTv(c);
     String saved = sp.getString("tabs", null); boolean custom = sp.getBoolean("tabsCustomized", false), recoOn = sp.getBoolean("recoEnabled", false);
-    full = new ArrayList<String>(TabOrder.resolve(saved, custom, recoOn, true, true));
-    tabs = new ArrayList<String>(TabOrder.resolve(saved, custom, recoOn, widgetsOk, recoOk, liveTvOk));
+    boolean televisionDefaults = DevicePresentation.television(c);
+    full = new ArrayList<String>(TabOrder.resolve(saved, custom, recoOn, true, true, true, televisionDefaults));
+    tabs = new ArrayList<String>(TabOrder.resolve(saved, custom, recoOn, widgetsOk, recoOk, liveTvOk, televisionDefaults));
   }
   static TabState load(Context c) { return new TabState(c); }
 

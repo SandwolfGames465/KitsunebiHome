@@ -101,8 +101,9 @@ public class MainActivity extends Activity {
     widgetsOk = detectWidgets();
     recoOk = detectReco();
     String savedTabs = sp.getString("tabs", null); boolean custom = sp.getBoolean("tabsCustomized", false), recoOn = sp.getBoolean("recoEnabled", false);
-    fullTabs.addAll(TabOrder.resolve(savedTabs, custom, recoOn, true, true));
-    tabs.addAll(TabOrder.resolve(savedTabs, custom, recoOn, widgetsOk, recoOk, TabState.detectLiveTv(this)));
+    boolean televisionDefaults = DevicePresentation.television(this);
+    fullTabs.addAll(TabOrder.resolve(savedTabs, custom, recoOn, true, true, true, televisionDefaults));
+    tabs.addAll(TabOrder.resolve(savedTabs, custom, recoOn, widgetsOk, recoOk, TabState.detectLiveTv(this), televisionDefaults));
     loadGameList();
     build();
     Intent launch = getIntent();

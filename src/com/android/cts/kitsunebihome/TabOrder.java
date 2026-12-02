@@ -33,8 +33,14 @@ final class TabOrder {
 
   /** Live TV is hidden by configuration only, without modifying the saved order. */
   static List<String> resolve(String saved, boolean customized, boolean recoEnabled, boolean widgetsOk, boolean recoOk, boolean liveTvOk) {
+    return resolve(saved, customized, recoEnabled, widgetsOk, recoOk, liveTvOk, false);
+  }
+
+  /** TV-only Notifications default. Persisted orders, even without provenance, stay untouched. */
+  static List<String> resolve(String saved, boolean customized, boolean recoEnabled, boolean widgetsOk,
+      boolean recoOk, boolean liveTvOk, boolean television) {
     String use;
-    if (saved == null) use = fresh(recoEnabled);
+    if (saved == null) use = fresh(recoEnabled, television);
     else use = saved;
     List<String> out = new ArrayList<String>();
     for (String s : use.split(",")) {
@@ -94,5 +100,9 @@ final class TabOrder {
     return tabs.remove(FILES);
   }
 
-  static String fresh(boolean recoEnabled) { return DEFAULT + (recoEnabled ? ",recommendations" : "") + ",widgets"; }
+  static String fresh(boolean recoEnabled) { return fresh(recoEnabled, false); }
+  static String fresh(boolean recoEnabled, boolean television) {
+    String base = television ? "home,apps,games,livetv,notifications,files" : DEFAULT;
+    return base + (recoEnabled ? ",recommendations" : "") + ",widgets";
+  }
 }
