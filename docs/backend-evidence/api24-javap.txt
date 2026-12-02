@@ -1,0 +1,22 @@
+Compiled from "BackendShizukuProvider.java"
+final class com.android.cts.kitsunebihome.BackendShizukuProvider$Api24 {
+  private com.android.cts.kitsunebihome.BackendShizukuProvider$Api24();
+    Code:
+         0: aload_0
+         1: invokespecial #1                  // Method java/lang/Object."<init>":()V
+         4: return
+
+  static android.content.ContentProvider create(android.content.Context, android.content.pm.ProviderInfo);
+    Code:
+         0: invokestatic  #7                  // Method rikka/shizuku/ShizukuProvider.disableAutomaticSuiInitialization:()V
+         3: new           #8                  // class rikka/shizuku/ShizukuProvider
+         6: dup
+         7: invokespecial #12                 // Method rikka/shizuku/ShizukuProvider."<init>":()V
+        10: astore_2
+        11: aload_2
+        12: aload_0
+        13: aload_1
+        14: invokevirtual #13                 // Method android/content/ContentProvider.attachInfo:(Landroid/content/Context;Landroid/content/pm/ProviderInfo;)V
+        17: aload_2
+        18: areturn
+}

@@ -1,0 +1,64 @@
+{
+  "libsu": {
+    "sha256": "03ed627f6acdc24359a379395462ad170e861a83b246faf0aa73100f427c8256",
+    "minSdk": "19"
+  },
+  "api": {
+    "sha256": "6b0484748475434f1d83ffd2956125161af59de969a9b770be9e14499eed866b",
+    "minSdk": "24"
+  },
+  "aidl": {
+    "sha256": "5a0397e58cd75ceabc72aace100a631a7a6e0e399ddf0ff039fe88dea1e3d158",
+    "minSdk": "23"
+  },
+  "shared": {
+    "sha256": "52404f868f474b3d4c18c9cceb588128b92a507aabf57554c2429bf69666d96c",
+    "minSdk": "23"
+  },
+  "provider": {
+    "sha256": "67806025f91d4b342546dcc7485ad8a7fcfe932e6a29cbf8c8d4baf2f1c3fe45",
+    "minSdk": "23"
+  },
+  "application": {
+    "minSdk": "build.sh --min-sdk-version 21",
+    "requestedPermissions": [
+      "android.permission.ACCESS_NETWORK_STATE",
+      "android.permission.MODIFY_AUDIO_SETTINGS",
+      "android.permission.ACCESS_WIFI_STATE",
+      "android.permission.CHANGE_WIFI_STATE",
+      "android.permission.QUERY_ALL_PACKAGES",
+      "android.permission.INTERNET",
+      "android.permission.READ_TV_LISTINGS",
+      "android.permission.PACKAGE_USAGE_STATS",
+      "android.permission.READ_PHONE_STATE",
+      "android.permission.WRITE_SETTINGS",
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.WRITE_EXTERNAL_STORAGE",
+      "android.permission.MANAGE_EXTERNAL_STORAGE",
+      "android.permission.REQUEST_INSTALL_PACKAGES",
+      "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION",
+      "android.permission.POST_NOTIFICATIONS",
+      "android.permission.READ_MEDIA_VIDEO",
+      "android.permission.READ_MEDIA_AUDIO",
+      "android.permission.REQUEST_DELETE_PACKAGES",
+      "android.permission.WRITE_SECURE_SETTINGS",
+      "android.permission.DUMP",
+      "android.permission.REBOOT",
+      "android.permission.SCHEDULE_EXACT_ALARM",
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.WAKE_LOCK",
+      "android.permission.SYSTEM_ALERT_WINDOW",
+      "android.permission.RECEIVE_BOOT_COMPLETED",
+      "com.android.cts.kitsunebihome.permission.REMOTE_CONTROL",
+      "moe.shizuku.manager.permission.API_V23"
+    ],
+    "provider": {
+      "{http://schemas.android.com/apk/res/android}name": ".BackendShizukuProvider",
+      "{http://schemas.android.com/apk/res/android}authorities": "com.android.cts.kitsunebihome.shizuku",
+      "{http://schemas.android.com/apk/res/android}enabled": "@bool/backend_shizuku_enabled",
+      "{http://schemas.android.com/apk/res/android}multiprocess": "false",
+      "{http://schemas.android.com/apk/res/android}exported": "true",
+      "{http://schemas.android.com/apk/res/android}permission": "android.permission.INTERACT_ACROSS_USERS_FULL"
+    }
+  }
+}

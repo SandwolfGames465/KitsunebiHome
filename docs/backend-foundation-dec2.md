@@ -1,0 +1,23 @@
+Independent backend session foundation checkpoint
+
+This slice is not wired into any existing caller, preferences, migration, setup, authorization UI, Softmod menu, updater, reboot or legacy automation. It stores no selected mode. No migration inference is made. The upgrade-only LEGACY_UNSELECTED decision remains separate.
+
+BackendSessions construction and snapshot never start root or local ADB. The only production root entry is authorizeRootExplicitly through a worker-only factory. It uses libsu's explicit setCommands("su"), not the default builder's fallback to sh. Root denial is not a reason to contact another provider. The owned shell closes on replacement or disposal. Ten seconds is libsu's shell verification timeout, not a claim of a universal hard authorization deadline.
+
+Shizuku establishment uses only already granted permission, pins the actual server binder, validates shell/root server UID, listens for binder death, checks identity/binder/Android authorization on use and invalidates stale sessions. It never calls requestPermission, Sui.init or deprecated remote newProcess. No command mutation, installer, reboot, UserService or operation-specific grant capability is advertised. The sole capability currently exposed is identity; a ready identity is not authorization for arbitrary privileged operations.
+
+The modern Shizuku 13.1.5 API AAR actually declares minSdk 24. API21/22/23 return unsupported before invoking the isolated leaf class. The application baseline remains 21. The exported provider is an app-owned ContentProvider shim whose superclass, fields and method signatures contain no Shizuku types. It is disabled by the default bool resource and enabled by values-v24 only. Even if instantiated directly pre24, onCreate and call return before accessing the API24-only nested delegate. The delegate disables automatic Sui before constructing/attaching the upstream provider. Android enforces INTERACT_ACROSS_USERS_FULL on the exported component. No root process is started by the provider.
+
+Actual dependency manifest copies and hash inventory live in docs/backend-evidence. The application adds exactly the upstream API_V23 request and V3_SUPPORT=true metadata plus the protected shim provider. There is no minSdk increase or additional application/service. Full upstream license text is packaged by the preceding library commit. These additions do not close the outstanding consolidated About/native-source release gate.
+
+Fresh focused Robolectric evidence on android: /home/kit/backend-foundation-focused2-xml-dec2, 21 tests, zero failures/errors/skips. It exercises API21/22/23 unsupported factory and direct provider guards, API21 through 24 inert construction, denied/unknown/dead transport identities, ownership, explicit-only root and no provider fallback. Real privilege approval is not exercised by fakes.
+
+Fresh complete production Java compilation and D8 --min-api 21 both passed on android under /home/kit/backend-foundation-proof-dec2, with javac.log, d8.log and emitted DEX. Resource-only resources.ap_ is not an application delivery. No emulator was connected for actual ART API21/22/23 execution; these results are not physical runtime acceptance or a complete new-library API-linkage audit.
+
+Full-suite results must be recorded only after fresh nonempty XML and exit success; do not infer success from these focused tests.
+
+Final fresh full-suite checkpoint passed on android: 30 expected classes, 407 tests, zero failures/errors, three existing assumption skips, process exit 0. XML: /home/kit/backend-foundation-full-xml-dec2. Summary: /home/kit/backend-foundation-full-summary-dec2.json. Log: /home/kit/backend-foundation-full-dec2.log. Source fingerprints for all tested production source/resources/assets and test fixtures matched the canonical checkout before acceptance: /home/kit/backend-foundation-source-fingerprint-dec2.json.
+
+Compiled resource dump verifies backend_shizuku_enabled is false by default and true only at v24. /home/kit/backend-foundation-proof-dec2/resources-dump.txt. The emitted API21 DEX SHA256 is d563e0749e0217733e375b0b3dcc2d1e5e7f04df39ceb2f748363f8c7bcdecae. Tracked javap evidence records guards before API24 leaf invocation and disables automatic Sui before upstream provider construction. Actual application manifest now requests 29 permissions, including the single new API_V23 request; the upstream provider protection permission is not an additional requested grant.
+
+Dependency-only checkpoint ed7cda9 separately passed 29 classes, 386 tests, zero failures/errors, three assumption skips, exit 0: /home/kit/backend-libs-full4-xml-dec2 and /home/kit/backend-libs-full4-summary-dec2.json on android. This remains distinct from the foundation checkpoint.

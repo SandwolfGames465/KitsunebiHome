@@ -29,10 +29,13 @@
 <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
 <permission android:name="com.android.cts.kitsunebihome.permission.REMOTE_CONTROL" android:protectionLevel="signature"/>
 <uses-permission android:name="com.android.cts.kitsunebihome.permission.REMOTE_CONTROL"/>
+<uses-permission android:name="moe.shizuku.manager.permission.API_V23"/>
 <uses-feature android:name="android.software.leanback" android:required="false"/>
 <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
 <queries><provider android:authorities="android.media.tv"/></queries>
 <application android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:banner="@drawable/banner" android:extractNativeLibs="false" android:label="KitsunebiHome" android:theme="@style/T" android:supportsRtl="true" android:usesCleartextTraffic="true">
+<meta-data android:name="moe.shizuku.client.V3_SUPPORT" android:value="true"/>
+<provider android:name=".BackendShizukuProvider" android:authorities="com.android.cts.kitsunebihome.shizuku" android:enabled="@bool/backend_shizuku_enabled" android:multiprocess="false" android:exported="true" android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
 <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:resizeableActivity="true" android:stateNotNeeded="true" android:excludeFromRecents="true"
  android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation|smallestScreenSize|screenLayout|density|uiMode">
 <intent-filter android:priority="100"><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
