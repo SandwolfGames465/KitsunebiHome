@@ -15,9 +15,9 @@ print("Artifact temporary-endpoint presence verified:",expected)
 
 # Production gate: no collector, transport, consent or capture code may exist anywhere in the APK.
 # DEX string tables hold every class, method and field name, so a byte scan covers references and definitions.
-forbidden=[b"PerformanceReport",b"PerformanceProcess",b"PerformanceIntervals",b"VlcFullLogs",b"performance_report_test",
+forbidden=[b"PlayerDiagnostics",b"PlayerTelemetryLog",b"SurfaceProbe$",b"observationDeadline",b"observationSnapshot",b"configureObservations",b"nativeDiagnosticsSnapshot",b"nativeDiagnosticsConfigure",b"nativeFullDrain",b"nativeFullEvent",b"PerformanceReport",b"PerformanceProcess",b"PerformanceIntervals",b"VlcFullLogs",b"performance_report_test",
   b"com.android.cts.kitsunebihome.performance",b"send a getprop",b"kitten.space",b"Choreographer$FrameCallback"]
-native_forbidden=[b"kitten.space",b"full_log",b"vlc_log_queue",b"FULL_VLC",b"full_config"]
+native_forbidden=[b"diag_counts",b"diag_capture",b"diag_formats",b"diag_snapshot",b"PlayerTelemetryLog",b"nativeFullDrain",b"nativeDiagnostics",b"kitten.space",b"full_log",b"vlc_log_queue",b"FULL_VLC",b"full_config"]
 if not expected:
     bad=[]
     with zipfile.ZipFile(sys.argv[1]) as apk:

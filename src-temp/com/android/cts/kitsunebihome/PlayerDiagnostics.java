@@ -12,15 +12,15 @@ final class PlayerDiagnostics extends Binder {
   @Override protected boolean onTransact(int code,Parcel in,Parcel out,int flags) throws RemoteException {
     if(Binder.getCallingUid()!=android.os.Process.myUid())throw new SecurityException();
     in.enforceInterface(NAME);
-    if(code==STOP){LauncherProbe.vlcConfigure(context,0,0,true);PlayerLog.diagnosticsConfigure(0,0);PlayerSurfaces.configureObservations(0,0);return true;}
+    if(code==STOP){LauncherProbe.vlcConfigure(context,0,0,true);PlayerTelemetryLog.diagnosticsConfigure(0,0);SurfaceProbe.configureObservations(0,0);return true;}
     if(code==CONFIG) {
       long session=in.readLong(),remaining=in.readLong();
       LauncherProbe.vlcConfigure(context,session,remaining, false);
-      PlayerLog.diagnosticsConfigure(session,remaining);PlayerSurfaces.configureObservations(session,remaining);
+      PlayerTelemetryLog.diagnosticsConfigure(session,remaining);SurfaceProbe.configureObservations(session,remaining);
       out.writeNoException();return true;
     }
     if(code==SNAPSHOT) {
-      out.writeNoException();out.writeString(PlayerLog.diagnosticsSnapshot()+"\n"+PlayerSurfaces.observationSnapshot());return true;
+      out.writeNoException();out.writeString(PlayerTelemetryLog.diagnosticsSnapshot()+"\n"+SurfaceProbe.observationSnapshot());return true;
     }
     return super.onTransact(code,in,out,flags);
   }

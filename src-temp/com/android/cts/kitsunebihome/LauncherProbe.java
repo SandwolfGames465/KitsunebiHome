@@ -29,4 +29,5 @@ final class LauncherProbe {
   static void vlcEvent(String event) { VlcFullLogs.event(event); }
   static void vlcTune(String name, String id) { VlcFullLogs.tune(name, id); }
   static void vlcConfigure(Context c, long session, long until, boolean finish) { VlcFullLogs.configure(c, session, until, finish); }
+  static android.os.IBinder lifetime(Context c) { return new PlayerDiagnostics(c); }
 }

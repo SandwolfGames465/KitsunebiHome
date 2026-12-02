@@ -16,8 +16,8 @@ extern void libvlc_log_unset(libvlc_instance_t *);
 extern void libvlc_log_get_context(const libvlc_log_t *, const char **, const char **, unsigned *);
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-#include "player_diagnostics.h"
 #ifdef FULL_VLC_TEST
+#include "player_diagnostics.h"
 #include "vlc_log_queue.h"
 #endif
 
@@ -95,8 +95,6 @@ static void player_log(void *opaque, int level, const libvlc_log_t *ctx, const c
         return;
     }
 #endif
-    va_list diagnostics;
-    va_copy(diagnostics, args); diag_capture(fmt, diagnostics); va_end(diagnostics);
     if (level < 2) { capture_output(fmt, args); return; } /* Selection metadata only. */
     /* Native notices, warnings and errors, no verbose request dumps. */
     char raw[3072], safe[3072], text[3328];
@@ -148,23 +146,21 @@ JNIEXPORT jstring JNICALL Java_com_android_cts_kitsunebihome_PlayerLog_nativeRec
     return (*env)->NewStringUTF(env, value);
 }
 
-JNIEXPORT void JNICALL Java_com_android_cts_kitsunebihome_PlayerLog_nativeDiagnosticsConfigure(JNIEnv *env, jclass type, jlong session, jlong remaining) {
+#ifdef FULL_VLC_TEST
+JNIEXPORT void JNICALL Java_com_android_cts_kitsunebihome_PlayerTelemetryLog_nativeDiagnosticsConfigure(JNIEnv *env, jclass type, jlong session, jlong remaining) {
     (void)env; (void)type; diag_configure(session, remaining);
 }
-JNIEXPORT jstring JNICALL Java_com_android_cts_kitsunebihome_PlayerLog_nativeDiagnosticsSnapshot(JNIEnv *env, jclass type) {
+JNIEXPORT jstring JNICALL Java_com_android_cts_kitsunebihome_PlayerTelemetryLog_nativeDiagnosticsSnapshot(JNIEnv *env, jclass type) {
     (void)type; char value[8192]; diag_snapshot(value, sizeof(value));
     return (*env)->NewStringUTF(env, value);
 }
 
-JNIEXPORT void JNICALL Java_com_android_cts_kitsunebihome_PlayerLog_nativeFullConfigure(JNIEnv *env,jclass type,jlong session,jlong until) {
+JNIEXPORT void JNICALL Java_com_android_cts_kitsunebihome_PlayerTelemetryLog_nativeFullConfigure(JNIEnv *env,jclass type,jlong session,jlong until) {
     (void)env; (void)type; (void)session; (void)until;
-#ifdef FULL_VLC_TEST
     full_config(session,until);
-#endif
 }
-JNIEXPORT void JNICALL Java_com_android_cts_kitsunebihome_PlayerLog_nativeFullEvent(JNIEnv *env,jclass type,jboolean tune,jbyteArray value) {
+JNIEXPORT void JNICALL Java_com_android_cts_kitsunebihome_PlayerTelemetryLog_nativeFullEvent(JNIEnv *env,jclass type,jboolean tune,jbyteArray value) {
     (void)env; (void)type; (void)tune; (void)value;
-#ifdef FULL_VLC_TEST
     char text[4096];
     jsize length=(*env)->GetArrayLength(env,value);
     if(length<0||(size_t)length>=sizeof(text))return;
@@ -184,11 +180,9 @@ JNIEXPORT void JNICALL Java_com_android_cts_kitsunebihome_PlayerLog_nativeFullEv
         } else pthread_mutex_unlock(&full_lock);
     } else r=full_reserve(-1,"player");
     if(r)full_finish(r,snprintf(r->text,sizeof(r->text),"%s",text));
-#endif
 }
-JNIEXPORT jbyteArray JNICALL Java_com_android_cts_kitsunebihome_PlayerLog_nativeFullDrain(JNIEnv *env,jclass type,jlong session) {
+JNIEXPORT jbyteArray JNICALL Java_com_android_cts_kitsunebihome_PlayerTelemetryLog_nativeFullDrain(JNIEnv *env,jclass type,jlong session) {
     (void)env; (void)type; (void)session;
-#ifdef FULL_VLC_TEST
     /* Worker only. Take one record per lock, never through Binder. */
     struct full_row row;
     unsigned lost;
@@ -211,7 +205,5 @@ JNIEXPORT jbyteArray JNICALL Java_com_android_cts_kitsunebihome_PlayerLog_native
     jbyteArray bytes=(*env)->NewByteArray(env,n);
     if(bytes)(*env)->SetByteArrayRegion(env,bytes,0,n,(const jbyte*)packet);
     return bytes;
-#else
-    return NULL;
-#endif
 }
+#endif

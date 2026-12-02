@@ -12,7 +12,7 @@ final class PlayerNowPlaying {
   boolean closed;
   final android.os.IBinder lifetime;
   PlayerNowPlaying(Context c){
-    context=c;lifetime=new PlayerDiagnostics(c);session=new MediaSession(c,"KitsunebiHome");
+    context=c;lifetime=LauncherProbe.lifetime(c);session=new MediaSession(c,"KitsunebiHome");
     Bundle b=new Bundle();b.putParcelable("token",session.getSessionToken());b.putBinder("lifetime",lifetime);
     try{c.getContentResolver().call(NowPlayingProvider.uri(c),"set",null,b);}catch(RuntimeException ignored){}
   }

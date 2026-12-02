@@ -28,4 +28,5 @@ final class LauncherProbe {
   static void vlcEvent(String event) {}
   static void vlcTune(String name, String id) {}
   static void vlcConfigure(Context c, long session, long until, boolean finish) {}
+  static android.os.IBinder lifetime(Context c) { return new android.os.Binder(); }
 }

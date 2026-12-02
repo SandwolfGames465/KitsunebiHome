@@ -44,7 +44,7 @@ final class VlcFullLogs {
     VlcFullLogs logs=instance;
     if(finish)logs.stoppedSession=logs.requestedSession;
     if(until>0)logs.requestedSession=session;
-    if(until<=0){active=false;PlayerLog.fullConfigure(0,0);}
+    if(until<=0){active=false;PlayerTelemetryLog.fullConfigure(0,0);}
     logs.drain.execute(()->logs.apply(session,until,finish));
   }
   private void apply(long id,long until,boolean finish) {
@@ -54,10 +54,10 @@ final class VlcFullLogs {
       if(session!=id){
         retryAt=0;
         buffer.reset(); session=id; seq=0; lastTune=-1;section="";newChunk=true;redaction.reset();spool.prune(id);
-        PlayerLog.fullConfigure(id,until);
+        PlayerTelemetryLog.fullConfigure(id,until);
         active=true;
         markCurrent();
-      }else PlayerLog.fullConfigure(id,until);
+      }else PlayerTelemetryLog.fullConfigure(id,until);
       deadline=until;finalUntil=0;active=true;
       if(tick==null||tick.isDone())tick=drain.scheduleWithFixedDelay(this::pump,0,150,TimeUnit.MILLISECONDS);
     }else if(deadline!=0 || (finish && session!=0 && finalUntil==0)){
@@ -65,13 +65,13 @@ final class VlcFullLogs {
     }
   }
   private void markCurrent(){
-    if(!currentTune.isEmpty())PlayerLog.fullEvent(true,"Tune already active at collection start; original elapsed ms="+tuneAt+" "+currentTune);
+    if(!currentTune.isEmpty())PlayerTelemetryLog.fullEvent(true,"Tune already active at collection start; original elapsed ms="+tuneAt+" "+currentTune);
   }
   static void tune(String name,String id){
     currentTune="name="+field(name)+" id="+field(id);tuneAt=SystemClock.elapsedRealtime();
-    if(active)PlayerLog.fullEvent(true,"Tune "+currentTune);
+    if(active)PlayerTelemetryLog.fullEvent(true,"Tune "+currentTune);
   }
-  static void event(String event){if(active)PlayerLog.fullEvent(false,event);}
+  static void event(String event){if(active)PlayerTelemetryLog.fullEvent(false,event);}
   private void pump(){
     try{
       if(deadline==0)return;
@@ -83,7 +83,7 @@ final class VlcFullLogs {
   private void collect() throws IOException {
     if(buffer.size()>=VlcLogSpool.CHUNK)seal();
     for(int n=0;n<160;n++){
-      byte[] raw=PlayerLog.fullDrain(session);if(raw==null)break;
+      byte[] raw=PlayerTelemetryLog.fullDrain(session);if(raw==null)break;
       String[] row=new String(raw,StandardCharsets.UTF_8).split("\n",5);
       if(row.length!=5)continue;
       int tune=Integer.parseInt(row[1]),level=Integer.parseInt(row[2]);
@@ -114,7 +114,7 @@ final class VlcFullLogs {
   }
   private void stop(boolean finish){
     long previousDeadline=deadline;
-    active=false;PlayerLog.fullConfigure(0,0);deadline=0;
+    active=false;PlayerTelemetryLog.fullConfigure(0,0);deadline=0;
     if(tick!=null)tick.cancel(false);tick=null;
     try{collect();append("[Collection stopped; final flush="+finish+"]\n");seal();}catch(IOException|RuntimeException ignored){}
     buffer.reset();lastTune=-1;section="";
