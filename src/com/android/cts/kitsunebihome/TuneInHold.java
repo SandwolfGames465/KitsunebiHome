@@ -25,7 +25,7 @@ final class TuneInHold {
   }
   void sample(long wall, long bytes) {
     if (!seen) { seen = true; lastBytes = bytes; lastWall = wall; return; }
-    long d = LiveBufferBuildUp.bytesDelta(lastBytes, bytes);
+    long d = LiveBufferCounters.bytesDelta(lastBytes, bytes);
     lastBytes = bytes; lastWall = wall;
     if (d < 0) return; // counter reset: ignore sample, never counts as fast
     if (d > 0 && firstBytesWall < 0) firstBytesWall = wall;

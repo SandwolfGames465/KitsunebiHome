@@ -26,13 +26,6 @@ final class LiveBufferPolicy {
     for (int choice : CHOICES) if (choice == value) return value;
     return DEFAULT;
   }
-  /** Learn from build-up evidence: target = initial cache + estimated delay, monotonic, capped. Returns new target. */
-  int learnedFromBuildUp(int actualInitialCacheMs, long estimatedDelayMs) {
-    if (actualInitialCacheMs < 0 || estimatedDelayMs <= 0) return cacheMs;
-    long t = Math.min((long) CAP_MS, actualInitialCacheMs + estimatedDelayMs);
-    if (t > cacheMs) { cacheMs = (int) t; bumped = true; }
-    return cacheMs;
-  }
   /** Retune/restart: waits for the next 100% before stalls count again. Target is kept. */
   void restarting() { settled = false; inStall = false; }
   /** Returns true when the target was raised by this call (episode start only). */

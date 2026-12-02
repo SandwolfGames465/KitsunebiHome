@@ -37,13 +37,13 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   boolean live, active, destroyed, ready, pendingTune = true, software, userPaused, fixedTV, retrying, error;
   int videoWidth, videoHeight; double videoRatio;
   LiveBufferPolicy liveBuffer;
-  LiveBufferStore bufStore; LiveBufferBuildUp buildUp; TuneInHold hold;
-  boolean holdActive; long tuneStart, lastSave; float lastRate = 1f; long playBytes0 = -1, playTime0;
+  LiveBufferStore bufStore; TuneInHold hold;
+  boolean holdActive; long tuneStart, lastSave; long playBytes0 = -1, playTime0;
   LiveNetworkMonitor netMonitor; NetworkLossOverlay netOverlay; boolean netDown;
   static final long TUNE_DEADLINE_MS = 15000;
   int tuneInitialCache = 3000; View cover;
   static final int BUILDUP_GOAL_MS = 30000;
-  /** Frozen at tune start so the learned target growing cannot move the build-up base. */
+  /** Native cache target frozen at tune start; actual native queue occupancy is unknown. */
   int initialCache() { return tuneInitialCache; }
   long viewAcc, lastViewTick;
   void flushView() {
@@ -59,7 +59,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   void showCover(boolean on) { if (cover != null) cover.setVisibility(on ? View.VISIBLE : View.GONE); }
   void resetBufferState() {
     long now = SystemClock.elapsedRealtime();
-    tuneStart = now; tuneInitialCache = Math.min((int) TUNE_DEADLINE_MS, liveBuffer.cacheMs); holdActive = false; hold = null; buildUp = null; nativePct = 0; playingSeen = voutSeen = moving = evidence = bufferingSeen = nonzeroSeen = announced = false; t0 = -1; p0 = -1f; lastRate = 1f; playBytes0 = -1; lastSave = now;
+    tuneStart = now; tuneInitialCache = Math.min((int) TUNE_DEADLINE_MS, liveBuffer.cacheMs); holdActive = false; hold = null; nativePct = 0; playingSeen = voutSeen = moving = evidence = bufferingSeen = nonzeroSeen = announced = false; t0 = -1; p0 = -1f; playBytes0 = -1; lastSave = now;
   }
   /** Sample VLC byte counters, or -1 when unavailable. Widened unsigned. */
   long readStat(boolean demux) {
@@ -67,19 +67,8 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     IMedia media = null;
     try {
       media = mp.getMedia(); IMedia.Stats s = media == null ? null : media.getStats();
-      return s == null ? -1 : LiveBufferBuildUp.unsigned(demux ? s.demuxReadBytes : s.readBytes);
+      return s == null ? -1 : LiveBufferCounters.unsigned(demux ? s.demuxReadBytes : s.readBytes);
     } catch (RuntimeException e) { return -1; } finally { if (media != null) media.release(); }
-  }
-  float videoFps() {
-    IMedia media = null;
-    try {
-      media = mp.getMedia();
-      for (int i = 0; media != null && i < media.getTrackCount(); i++) {
-        IMedia.Track t = media.getTrack(i);
-        if (t instanceof IMedia.VideoTrack) { IMedia.VideoTrack v = (IMedia.VideoTrack) t; if (v.frameRateDen > 0) return (float) v.frameRateNum / v.frameRateDen; }
-      }
-    } catch (RuntimeException e) { } finally { if (media != null) media.release(); }
-    return 0f;
   }
   double streamBps() {
     LiveBufferStore.Entry e = bufStore == null || channels == null || index < 0 || index >= channels.length || channels[index] == null ? null : bufStore.channel(channels[index].slot, channels[index].id, channels[index].tvgId);
@@ -170,14 +159,8 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     restoreVolume(); showCover(false);
     announceLiveStart(now);
     viewTick(now);
-    if (buildUp == null) { buildUp = new LiveBufferBuildUp(videoFps(), initialCache(), BUILDUP_GOAL_MS); buildUp.setStreamBytesPerSec(streamBps()); }
     long bytes = readStat(true);
     if (playBytes0 < 0 && bytes >= 0) { playBytes0 = bytes; playTime0 = mp.getTime(); }
-    float want = buildUp.tick(now, mp.getTime(), mp.getRate(), Math.max(0, bytes), mp.isPlaying() && !userPaused);
-    if (want != lastRate) { try { mp.setRate(want); lastRate = want; } catch (RuntimeException e) { } }
-    if (buildUp.estDelayMs > 0 && liveBuffer.learnedFromBuildUp(initialCache(), buildUp.estDelayMs) > 0 && liveBuffer.bumped && now - lastSave >= 30000) {
-      bufStore.saveChannel(channels[index].slot, channels[index].id, channels[index].tvgId, liveBuffer.cacheMs, 0);
-    }
     if (now - lastSave >= 30000 && playBytes0 >= 0 && bytes > playBytes0 && mp.getTime() - playTime0 > 10000) {
       lastSave = now;
       bufStore.saveChannel(channels[index].slot, channels[index].id, channels[index].tvgId, liveBuffer.bumped ? liveBuffer.cacheMs : 0,
@@ -271,8 +254,6 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       resetBannerTiming(); generation++; h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck);
       holdActive = false; hold = null; showCover(true);
       try { if (mp != null) mp.pause(); } catch (RuntimeException e) { }
-      if (buildUp != null) buildUp.reset(SystemClock.elapsedRealtime());
-      try { if (mp != null) { mp.setRate(1f); lastRate = 1f; } } catch (RuntimeException e) { }
     }
     if (a.retune && active) { resetBannerTiming(); failures.reset(); liveBuffer.restarting(); pendingTune = true; hasDisplayedFrame = false; countdownStarted = false; acq.reset(SystemClock.elapsedRealtime(), SystemClock.elapsedRealtime()); startMedia(); }
   }
@@ -441,6 +422,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       vlc = new LibVLC(this, options); vlc.setUserAgent("KitsunebiHome", "KitsunebiHome/0.2");
       PlayerLog.attach(vlc.getInstance());
       mp = new MediaPlayer(vlc);
+      mp.setRate(1f); // Explicit normal speed once per new native player; never adjusted for buffering.
       forcePcm();
       mp.getVLCVout().addCallback(this);
       Log.i(TAG, "VLC initialized; waiting for output surface");
@@ -637,7 +619,6 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
         if (live && !userPaused && !holdActive && !netDown && hasDisplayedFrame && liveBuffer.buffering(percent,SystemClock.elapsedRealtime())) {
           bufStore.saveChannel(channels[index].slot, channels[index].id, channels[index].tvgId, liveBuffer.cacheMs, 0);
           ChannelHealth.noteStall(this, channels[index]); sessionStalls++;
-          if (buildUp != null) buildUp.reset(SystemClock.elapsedRealtime());
         }
         if (live) {
           checkFrame(); long now = SystemClock.elapsedRealtime();
