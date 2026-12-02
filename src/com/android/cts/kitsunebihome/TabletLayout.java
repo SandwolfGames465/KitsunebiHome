@@ -148,8 +148,7 @@ final class TabletLayout {
 
   static TabletLayout from(Context context) {
     Configuration c = context.getResources().getConfiguration();
-    boolean tv = (c.uiMode & Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
-        || context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEVISION);
+    boolean tv = DevicePresentation.television(context);
     int sw = c.smallestScreenWidthDp;
     int profile = tv || base(sw) == NONE || sw >= 700 ? profile(sw, tv)
         : profile(sw, false, sample(context, c.densityDpi), Build.VERSION.SDK_INT >= 23, TRACKER);

@@ -35,6 +35,10 @@ final class DeviceClassification {
     DeviceFormFactor.Evidence e = new DeviceFormFactor.Evidence();
     e.televisionUi = (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK)
         == Configuration.UI_MODE_TYPE_TELEVISION;
+    try {
+      android.app.UiModeManager ui = (android.app.UiModeManager) c.getSystemService(Context.UI_MODE_SERVICE);
+      e.televisionUi |= ui != null && ui.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION;
+    } catch (RuntimeException ex) {}
     PackageManager pm = c.getPackageManager();
     try { e.televisionFeature = pm.hasSystemFeature("android.hardware.type.television"); }
     catch (RuntimeException ex) {}

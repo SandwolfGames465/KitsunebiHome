@@ -19,8 +19,7 @@ final class StatusIp {
   ClockEvents events;
   StatusIp(MainActivity a, TextView label) { this.a=a; this.label=label; }
   static boolean offered(Context c) {
-    return StatusIpPolicy.offered(c.getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK),
-        (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK)==Configuration.UI_MODE_TYPE_TELEVISION);
+    return DevicePresentation.television(c);
   }
   boolean enabled() { return offered(a) && a.sp.getBoolean(KEY,false); }
   void start() {

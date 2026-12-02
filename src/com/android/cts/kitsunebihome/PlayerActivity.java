@@ -312,9 +312,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
 
   @Override protected void onCreate(Bundle state) {
     super.onCreate(state); Accent.refresh(this); current = this; HealthPlaybackGate.playerStarting(this); initialOrientation = getRequestedOrientation();
-    PackageManager pm = getPackageManager(); UiModeManager ui = (UiModeManager) getSystemService(UI_MODE_SERVICE);
-    fixedTV = pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK) || pm.hasSystemFeature("android.hardware.type.television")
-        || (ui != null && ui.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION);
+    fixedTV = DevicePresentation.television(this);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     uris = getIntent().getStringArrayExtra("uris"); titles = getIntent().getStringArrayExtra("titles");

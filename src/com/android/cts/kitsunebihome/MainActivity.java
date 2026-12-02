@@ -331,6 +331,7 @@ public class MainActivity extends Activity {
     v.setFitsSystemWindows(false);
     v.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
       @Override public WindowInsets onApplyWindowInsets(View view, WindowInsets in) {
+        DeviceClassification.observe(view.getContext(), in);
         int l, tp, r, b;
         if (Build.VERSION.SDK_INT >= 30) {
           android.graphics.Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
