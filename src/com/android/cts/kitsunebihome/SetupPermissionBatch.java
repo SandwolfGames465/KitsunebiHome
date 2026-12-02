@@ -71,7 +71,7 @@ final class SetupPermissionBatch {
                 BackendHandoff.Provider p=BackendHandoff.Provider.valueOf(j.getString("provider"));
                 BackendHandoff.Snapshot s=handoff.snapshot();
                 if("TERMINAL".equals(j.getString("phase"))&&token.equals(s.operation)&&s.pinned==p)
-                    handoff.reconcile(token,BackendHandoff.Evidence.VERIFIED_TERMINAL);
+                    handoff.setupTerminal(token);
             }catch(JSONException|IllegalArgumentException corrupt){throw new IllegalStateException("Setup batch recovery required",corrupt);}
         }
     }

@@ -15,7 +15,9 @@ final class BackendSetup {
             ||UpdateRebootBarrier.forContext(c).read().kind==UpdateRebootBarrier.Kind.COUNTDOWN;
         h.initialize(prior);return h;
     }
-    static BackendHandoff.Snapshot snapshot(Context c){synchronized(LOCK){UpdateRebootBarrier.forContext(c).recoverSetup();return journal(c).snapshot();}}
+    static BackendHandoff.Snapshot snapshot(Context c){synchronized(LOCK){UpdateRebootBarrier.forContext(c).recoverSetup();
+        new SetupPermissionBatch(c.getSharedPreferences("backend_setup",0),journal(c),SetupPermissionInventory.android(c)).recoverTerminal();
+        return journal(c).snapshot();}}
     static boolean matches(Context c,BackendHandoff.Provider provider){
         synchronized(LOCK){try{return BackendHandoff.permits(journal(c).snapshot().effective,provider);}
         catch(RuntimeException unavailable){return false;}}
@@ -55,7 +57,11 @@ final class BackendSetup {
     /** Only after the barrier has independently saved an idle state following verified completion. */
     static void terminal(Context c,String token){
         try{BackendHandoff h=journal(c);BackendHandoff.Snapshot s=h.snapshot();
-            if(token!=null&&token.equals(s.operation))h.reconcile(token,BackendHandoff.Evidence.VERIFIED_TERMINAL);
+            if(token!=null&&token.equals(s.operation)){
+                h.reconcile(token,BackendHandoff.Evidence.VERIFIED_TERMINAL);
+                if(h.snapshot().autoGrant)new android.os.Handler(android.os.Looper.getMainLooper())
+                    .post(()->SetupPermissionRunner.maybeResume(c));
+            }
         }catch(RuntimeException unavailable){/* Leave unknown work pinned, never infer completion. */}
     }
 }

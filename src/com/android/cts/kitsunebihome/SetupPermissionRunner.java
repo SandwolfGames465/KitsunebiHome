@@ -47,12 +47,31 @@ final class SetupPermissionRunner {
                     "Permission setup needs operation reconciliation":
                     "Permission setup finished. Access below is verified, not assumed.";
             }catch(Exception|LinkageError failed){status="Permission setup unavailable. Existing grants kept.";}
-            finally{lazy.close();busy.set(false);}
+            finally{
+                lazy.close();busy.set(false);
+                try {
+                    BackendHandoff.Snapshot after=BackendSetup.journal(c).snapshot();
+                    // Only a different queued choice gets a follow-on, never retry this failed mode.
+                    if(after.autoGrant&&after.effective!=s.effective&&!after.needsReconciliation())
+                        new Handler(Looper.getMainLooper()).post(()->maybeResume(c));
+                } catch(RuntimeException unavailable){}
+            }
             final String message=status;final List<SetupPermissionInventory.Entry> result=entries;
             if(callback!=null)new Handler(Looper.getMainLooper()).post(()->callback.done(message,result));
         },"permission-setup");
         t.setDaemon(true);
         try{t.start();return true;}catch(RuntimeException failed){busy.set(false);throw failed;}
+    }
+    /** Resume only a persisted explicit mode choice, never infer consent from grants or caches. */
+    static void maybeResume(Context input){
+        final Context c=input.getApplicationContext();
+        BackendHandoff.Snapshot s;
+        try{s=BackendSetup.snapshot(c);}catch(RuntimeException unavailable){return;}
+        if(!s.autoGrant||s.pending()||s.needsReconciliation())return;
+        if(s.effective==BackendHandoff.Mode.ADB_HELPER&&!AdbLoopback.authorized){
+            AdbLoopback.setEnabled(c,true);
+            AdbLoopback.request(c,null,ok->{if(ok)start(c,null);});
+        }else start(c,null);
     }
     private SetupPermissionRunner(){}
 }

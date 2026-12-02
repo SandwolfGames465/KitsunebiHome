@@ -15,9 +15,9 @@ final class BackendHandoff {
         final Mode effective,requested;
         final String operation;
         final Provider pinned;
-        final boolean answered;
-        Snapshot(Mode e,Mode r,String o,Provider p,boolean a){
-            effective=e;requested=r;operation=o;pinned=p;answered=a;
+        final boolean answered,autoGrant;
+        Snapshot(Mode e,Mode r,String o,Provider p,boolean a,boolean g){
+            effective=e;requested=r;operation=o;pinned=p;answered=a;autoGrant=g;
         }
         boolean pending(){return requested!=effective;}
         boolean needsReconciliation(){return operation!=null;}
@@ -33,7 +33,7 @@ final class BackendHandoff {
     void initialize(boolean verifiedUpgrade){ synchronized(LOCK){
         if(prefs.contains(KEY)){read();return;}
         write(new Snapshot(verifiedUpgrade?Mode.LEGACY_UNSELECTED:Mode.UNSELECTED,
-                verifiedUpgrade?Mode.LEGACY_UNSELECTED:Mode.UNSELECTED,null,null,false));
+                verifiedUpgrade?Mode.LEGACY_UNSELECTED:Mode.UNSELECTED,null,null,false,false));
     }}
     Snapshot snapshot(){ synchronized(LOCK){return read();}}
     Choice select(Mode chosen){ synchronized(LOCK){
@@ -43,7 +43,7 @@ final class BackendHandoff {
         // Replacement/cancel semantics are not inferred. A second pending choice cannot overwrite.
         if(s.pending())return Choice.ALREADY_PENDING;
         boolean active=s.operation!=null;
-        write(new Snapshot(active?s.effective:chosen,chosen,s.operation,s.pinned,true));
+        write(new Snapshot(active?s.effective:chosen,chosen,s.operation,s.pinned,true,chosen==Mode.ROOT||chosen==Mode.ADB_HELPER));
         return active&&s.effective!=chosen?Choice.PENDING:Choice.APPLIED;
     }}
     /** Journal commit precedes dispatch. Returned token owns the entire operation lifetime. */
@@ -57,7 +57,7 @@ final class BackendHandoff {
         boolean permitted=permits(s.effective,backend);
         if(!permitted)throw new SecurityException("Backend is not selected");
         String token=durableToken;
-        write(new Snapshot(s.effective,s.requested,token,backend,s.answered));
+        write(new Snapshot(s.effective,s.requested,token,backend,s.answered,s.autoGrant));
         return token;
     }}
     /** Not a timeout/callback acknowledgement. Caller must independently reconcile actual outcome. */
@@ -65,7 +65,14 @@ final class BackendHandoff {
         if(evidence==null)throw new IllegalArgumentException("Verified terminal evidence required");
         Snapshot s=read();
         if(token==null||!token.equals(s.operation))throw new IllegalStateException("Stale operation");
-        write(new Snapshot(s.requested,s.requested,null,null,s.answered));
+        write(new Snapshot(s.requested,s.requested,null,null,s.answered,s.autoGrant));
+    }}
+    /** Known-terminal permission batch only. Do not consume a different pending mode's request. */
+    void setupTerminal(String token){ synchronized(LOCK){
+        Snapshot s=read();
+        if(token==null||!token.equals(s.operation))throw new IllegalStateException("Stale setup batch");
+        write(new Snapshot(s.requested,s.requested,null,null,s.answered,
+            s.requested!=s.effective&&s.autoGrant));
     }}
     static boolean permits(Mode mode,Provider provider){
         return mode==Mode.LEGACY_UNSELECTED
@@ -95,7 +102,9 @@ final class BackendHandoff {
                 ||(!answered&&(effective!=requested||
                     (effective!=Mode.UNSELECTED&&effective!=Mode.LEGACY_UNSELECTED))))
                 throw new IllegalArgumentException();
-            return new Snapshot(effective,requested,op,pinned,answered);
+            boolean autoGrant=j.optBoolean("autoGrant",false);
+            if(autoGrant&&requested!=Mode.ROOT&&requested!=Mode.ADB_HELPER)throw new IllegalArgumentException();
+            return new Snapshot(effective,requested,op,pinned,answered,autoGrant);
         }catch(JSONException|IllegalArgumentException e){
             // Corrupt journal must never erase an unknown active operation or enable a provider.
             throw new IllegalStateException("Backend journal requires recovery",e);
@@ -106,7 +115,7 @@ final class BackendHandoff {
             JSONObject j=new JSONObject();
             j.put("version",1);j.put("effective",s.effective.name());j.put("requested",s.requested.name());
             j.put("operation",s.operation==null?JSONObject.NULL:s.operation);
-            j.put("provider",s.pinned==null?JSONObject.NULL:s.pinned.name());j.put("answered",s.answered);
+            j.put("provider",s.pinned==null?JSONObject.NULL:s.pinned.name());j.put("answered",s.answered);j.put("autoGrant",s.autoGrant);
             if(!prefs.edit().putString(KEY,j.toString()).commit()){
                 // SharedPreferences may expose an uncommitted value in memory after failure.
                 FAULTS.put(prefs,Boolean.TRUE);
