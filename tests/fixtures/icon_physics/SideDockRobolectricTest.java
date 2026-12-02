@@ -205,4 +205,27 @@ public class SideDockRobolectricTest {
     assertTrue("left edge untouched by right inset overlay",ab.insets.getBounds().width()>=0);
     assertEquals(0,a.shell.getPaddingLeft());bm.recycle();
   }
+  @Test public void geometryOneMonotonicColumnNoOppositeGapAndShellPaddingBoundsDock() throws Exception {
+    for(String side:new String[]{"right","left"}){
+      if(controller!=null){controller.pause().stop().destroy();controller=null;}
+      start(side);
+      int[] sh=new int[2];a.shell.getLocationOnScreen(sh);
+      int[] rt=new int[2];a.root.getLocationOnScreen(rt);int[] dk=new int[2];a.dockHost.getLocationOnScreen(dk);
+      boolean right=!"left".equals(side);
+      if(right){assertEquals(side+" root starts at shell content edge",sh[0]+a.shell.getPaddingLeft(),rt[0]);assertEquals(sh[0]+a.shell.getWidth()-a.shell.getPaddingRight(),dk[0]+a.dockHost.getWidth());}
+      else{assertEquals(sh[0]+a.shell.getPaddingLeft(),dk[0]);assertEquals(sh[0]+a.shell.getWidth()-a.shell.getPaddingRight(),rt[0]+a.root.getWidth());}
+      assertTrue(side+" no gap between dock and content",right?rt[0]+a.root.getWidth()==dk[0]:dk[0]+a.dockHost.getWidth()==rt[0]);
+      int lastY=Integer.MIN_VALUE,x0=Integer.MIN_VALUE;
+      for(View v:a.page.dock.slots){if(v.getVisibility()!=View.VISIBLE)continue;int[] p=new int[2];v.getLocationOnScreen(p);if(x0==Integer.MIN_VALUE)x0=p[0];assertEquals(side+" one column",x0,p[0]);assertTrue(side+" monotonic",p[1]>lastY);lastY=p[1];}
+      assertTrue(a.dockHost.getHeight()>=a.shell.getHeight()-a.shell.getPaddingTop()-a.shell.getPaddingBottom());
+    }
+  }
+  @Test public void shellOverscanAndCutoutPaddingKeepDockInsideAndSavedOrderIntact() throws Exception {
+    start("right");String before=a.sp.getString("dock","");
+    a.shell.setPadding(a.dp(48),a.dp(32),a.dp(48),a.dp(32));layout();
+    int[] sh=new int[2];a.shell.getLocationOnScreen(sh);int[] dk=new int[2];a.dockHost.getLocationOnScreen(dk);
+    assertTrue(dk[0]+a.dockHost.getWidth()<=sh[0]+a.shell.getWidth()-a.dp(48));
+    assertTrue(dk[1]>=sh[1]+a.dp(32));assertTrue(dk[1]+a.dockHost.getHeight()<=sh[1]+a.shell.getHeight()-a.dp(32));
+    a.reloadFromPrefs();layout();assertEquals(before,a.sp.getString("dock",""));
+  }
 }
