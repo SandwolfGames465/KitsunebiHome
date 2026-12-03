@@ -85,7 +85,71 @@ jobs:
         run: python3 tests/performance_report/artifact_privacy.py out/KitsunebiHome.apk "$PERFORMANCE_REPORT_TEST"
 
       - name: Full activity tests
-        run: python3 tests/icon_physics_activity_test.py
+        env:
+          TEST_REPORT_DIR: ${{ runner.temp }}/activity-reports
+        run: |
+          set -o pipefail
+          python3 tests/icon_physics_activity_test.py 2>&1 | tee "$RUNNER_TEMP/activity-output.txt"
+
+      - name: Sanitize activity diagnostics
+        if: always()
+        env:
+          REDACT_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 }}
+          REDACT_ALIAS: ${{ secrets.KEY_ALIAS }}
+          REDACT_STORE_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          REDACT_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          python3 - <<'DIAG'
+          import os, re, hashlib, subprocess
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          root = Path(os.environ['RUNNER_TEMP'])
+          dest = root / 'activity-diagnostics'
+          dest.mkdir(exist_ok=False)
+          secrets = [v for k, v in os.environ.items() if k.startswith('REDACT_') and v]
+          def clean(text):
+              for value in sorted(secrets, key=len, reverse=True):
+                  text = text.replace(value, '[REDACTED]')
+              return re.sub(r'(?im)^.*(?:KS_PASS|KEY_PASS|KEYSTORE_BASE64|KS_FILE|release[.]p12).*$',
+                            '[REDACTED sensitive line]', text)
+          reports = root / 'activity-reports'
+          for source in sorted(reports.glob('*')):
+              if not source.is_file() or source.suffix not in ('.xml', '.txt'):
+                  continue
+              text = source.read_text(errors='replace')
+              if source.suffix == '.xml':
+                  try:
+                      tree = ET.fromstring(text)
+                      for parent in tree.iter():
+                          for child in list(parent):
+                              if child.tag in ('properties', 'system-out', 'system-err'):
+                                  parent.remove(child)
+                      text = ET.tostring(tree, encoding='unicode')
+                  except ET.ParseError:
+                      text = 'Unparseable XML report omitted'
+              (dest / source.name).write_text(clean(text))
+          output = root / 'activity-output.txt'
+          if output.is_file():
+              (dest / 'activity-output.txt').write_text(clean(output.read_text(errors='replace')))
+          files = subprocess.check_output(['git', 'ls-files', '-z']).split(b'\0')
+          hashes = []
+          for name in files:
+              if not name:
+                  continue
+              path = Path(os.fsdecode(name))
+              if path.is_file() and (path.parts[0] in ('src', 'src-prod', 'tests', 'tools') or str(path) == '.github/workflows/release.yml'):
+                  hashes.append(hashlib.sha256(path.read_bytes()).hexdigest() + '  ' + str(path))
+          (dest / 'source-SHA256SUMS.txt').write_text('\n'.join(hashes) + '\n')
+          (dest / 'commit.txt').write_text(subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True))
+          DIAG
+
+      - name: Upload sanitized activity diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: activity-diagnostics
+          path: ${{ runner.temp }}/activity-diagnostics/
+          if-no-files-found: error
 
       - name: Verify signing certificate
         run: apksigner verify --print-certs out/KitsunebiHome.apk | grep 'SHA-256'
