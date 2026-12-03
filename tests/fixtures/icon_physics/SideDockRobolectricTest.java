@@ -92,7 +92,17 @@ public class SideDockRobolectricTest {
   /** Real touch long-press lift on a cell; returns the down time. */
   long hold(View v){Rect r=screen(v);long down=android.os.SystemClock.uptimeMillis();touch(MotionEvent.ACTION_DOWN,r.centerX(),r.centerY(),down);
     assertNotNull("candidate rect="+r+" view="+v+" vis="+v.isShown()+" page="+screen(a.page.view),a.icons().candidate);advance(ViewConfiguration.getTapTimeout()+ViewConfiguration.getLongPressTimeout()+80);assertTrue("lifted cand="+a.icons().candidate+" held="+a.icons().held,a.icons().active);return down;}
-  void dragTo(long down,float x0,float y0,float x1,float y1){for(int i=1;i<=8;i++){touch(MotionEvent.ACTION_MOVE,x0+(x1-x0)*i/8f,y0+(y1-y0)*i/8f,down);advance(16);}}
+  StringBuilder overflowTrace;
+  void recordOverflow(String stage){
+    if(overflowTrace==null)return;
+    overflowTrace.append(" | ").append(stage).append(" xy=").append(a.icons().x).append(',').append(a.icons().y)
+      .append(" group=").append(a.icons().groupId).append(" hover=").append(a.icons().hoverId)
+      .append(" scroll=").append(a.page.dockScroll.getScrollY());
+    IconLayout.State state=a.icons().draft;
+    if(state!=null){overflowTrace.append(" draft=");for(IconLayout.Item item:state.row("dock"))overflowTrace.append(item==null?"_":item.key).append(',');}
+    for(int n=0;n<3;n++)overflowTrace.append(" slot").append(n).append('=').append(IconSurface.bounds(a.page.dock.slots.get(n)));
+  }
+  void dragTo(long down,float x0,float y0,float x1,float y1){for(int i=1;i<=8;i++){touch(MotionEvent.ACTION_MOVE,x0+(x1-x0)*i/8f,y0+(y1-y0)*i/8f,down);advance(16);recordOverflow("move"+i);}}
   int dockIndex(String key){java.util.List<IconLayout.Item> row=IconLayout.read(a.sp,java.util.Collections.<String>emptyList()).row("dock");for(int i=0;i<row.size();i++)if(row.get(i)!=null&&key.equals(row.get(i).key))return i;return -1;}
   /** Mirrors ViewRootImpl: an unhandled DPAD key falls through to focus navigation. */
   void nav(int code,int dir){View cur=a.getWindow().getDecorView().findFocus();boolean h=a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,code));a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,code));if(!h&&cur!=null){View n=cur.focusSearch(dir);if(n!=null)n.requestFocus();}layout();}
@@ -186,11 +196,15 @@ public class SideDockRobolectricTest {
   }
   @Test @Config(sdk={28,30},qualifiers="w569dp-h320dp-land-hdpi") public void compactPhoneOverflowDropToLowerSlotPersistsOrder()throws Exception{
     overflowStart();String before=a.sp.getString("dock","");
-    Rect r=screen(a.page.dock.slots.get(0));Rect t=screen(a.page.dock.slots.get(2));long down=hold(a.page.dock.slots.get(0));
+    Rect r=screen(a.page.dock.slots.get(0));Rect t=screen(a.page.dock.slots.get(2));
+    overflowTrace=new StringBuilder("sdk="+android.os.Build.VERSION.SDK_INT+" from="+r+" to="+t);
+    long down=hold(a.page.dock.slots.get(0));recordOverflow("held");
     dragTo(down,r.centerX(),r.centerY(),t.centerX(),t.centerY()+t.height()/4f);
+    recordOverflow("preRelease");
     touch(MotionEvent.ACTION_UP,t.centerX(),t.centerY()+t.height()/4f,down);advance(1900);layout();
-    assertFalse(a.icons().busy());assertNotEquals(before,a.sp.getString("dock",""));
-    assertTrue("moved down",dockIndex("x.app4")>0);
+    String detail=" before="+before+" after="+a.sp.getString("dock","")+" folders="+a.sp.getStringSet("folders",java.util.Collections.<String>emptySet())+overflowTrace;
+    assertFalse("busy"+detail,a.icons().busy());assertNotEquals("changed"+detail,before,a.sp.getString("dock",""));
+    assertTrue("moved down"+detail,dockIndex("x.app4")>0);
     java.util.HashSet<String> a1=new java.util.HashSet<String>(java.util.Arrays.asList(before.split(",")));java.util.HashSet<String> b1=new java.util.HashSet<String>(java.util.Arrays.asList(a.sp.getString("dock","").split(",")));assertEquals(a1,b1);
   }
   @Test @Config(sdk={28,30},qualifiers="w711dp-h444dp-land-180dpi") public void onnFirstDockSlotIsInsideDockAndScreenBounds()throws Exception{
