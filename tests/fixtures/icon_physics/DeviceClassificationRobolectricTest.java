@@ -16,11 +16,20 @@ import org.robolectric.android.controller.ActivityController;
 @Config(sdk=30,manifest=Config.NONE)
 public class DeviceClassificationRobolectricTest {
   Context app;
-  @Before public void setup() {
+  // Robolectric reuses app-class statics across classes in the same SDK sandbox.
+  // Capability observations are deliberately process-lived in production; only this
+  // cold-evidence fixture resets them, before and after its own tests.
+  @Before public void setup() throws Exception {
+    clearObservedBars();
     app=RuntimeEnvironment.getApplication();
     for(String f:new String[]{"android.hardware.type.television","android.software.leanback",
         "android.software.leanback_only","android.software.app_widgets"})
       shadowOf(app.getPackageManager()).setSystemFeature(f,false);
+  }
+  @After public void clearObservedBars() throws Exception {
+    java.lang.reflect.Field bars=DeviceClassification.class.getDeclaredField("BARS");
+    bars.setAccessible(true);
+    synchronized(DeviceClassification.class) { ((java.util.Map<?,?>)bars.get(null)).clear(); }
   }
   @Test public void strongFeatureAlwaysWins() {
     for(String f:new String[]{"android.hardware.type.television","android.software.leanback","android.software.leanback_only"}) {
