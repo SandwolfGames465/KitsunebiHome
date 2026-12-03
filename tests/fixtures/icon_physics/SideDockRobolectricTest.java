@@ -195,10 +195,30 @@ public class SideDockRobolectricTest {
     assertFalse(a.icons().busy());assertEquals(before,a.sp.getString("dock",""));
   }
   @Test @Config(sdk={28,30},qualifiers="w569dp-h320dp-land-hdpi") public void compactPhoneOverflowDropToLowerSlotPersistsOrder()throws Exception{
+    overflowDropToLowerSlot(false);
+  }
+  @Test @Config(sdk={28,30},qualifiers="w569dp-h320dp-land-hdpi") public void compactPhoneOverflowDropIgnoresPreHoldVisualTranslation()throws Exception{
+    overflowDropToLowerSlot(true);
+  }
+  void overflowDropToLowerSlot(boolean translatedTarget)throws Exception{
     overflowStart();String before=a.sp.getString("dock","");
-    Rect r=screen(a.page.dock.slots.get(0));Rect t=screen(a.page.dock.slots.get(2));
-    overflowTrace=new StringBuilder("sdk="+android.os.Build.VERSION.SDK_INT+" from="+r+" to="+t);
+    Rect r=screen(a.page.dock.slots.get(0));
+    if(translatedTarget){
+      View target=a.page.dock.slots.get(2);a.page.dock.springs.rebase(target,0,target.getTranslationY()+r.top-screen(target).top);
+      assertEquals("reproduce pre-hold target visually over source",r,screen(target));
+    }
+    // Overflow reload schedules visual springs. Finish them before selecting
+    // either touch endpoint; overlapping cells can select a different source.
+    advance(1900);layout();
+    r=screen(a.page.dock.slots.get(0));
+    overflowTrace=new StringBuilder("sdk="+android.os.Build.VERSION.SDK_INT+" from="+r+" preHoldTarget="+screen(a.page.dock.slots.get(2)));
+    assertTrue("settled target is below source"+overflowTrace,screen(a.page.dock.slots.get(2)).top>=r.bottom);
     long down=hold(a.page.dock.slots.get(0));recordOverflow("held");
+    assertEquals("lifted the intended source"+overflowTrace,"x.app4",a.icons().draft.find(a.icons().itemId).key);
+    // Long press rebuilds the dock. Select its current logical hit region, not
+    // a pre-hold visual position that can still overlap slot 0 during springs.
+    RectF t=IconSurface.bounds(a.page.dock.slots.get(2));
+    assertTrue("target is below source"+overflowTrace,t.top>=r.bottom);
     dragTo(down,r.centerX(),r.centerY(),t.centerX(),t.centerY()+t.height()/4f);
     recordOverflow("preRelease");
     touch(MotionEvent.ACTION_UP,t.centerX(),t.centerY()+t.height()/4f,down);advance(1900);layout();
