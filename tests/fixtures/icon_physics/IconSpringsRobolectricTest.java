@@ -10,6 +10,15 @@ import org.robolectric.annotation.*;
 @RunWith(RobolectricTestRunner.class) @Config(sdk={21,28},manifest=Config.NONE)
 @LooperMode(LooperMode.Mode.PAUSED)
 public class IconSpringsRobolectricTest {
+  @After public void clearAnimationHandler() throws Exception {
+    // These tests drive frames directly, then cancel the real springs. AndroidX
+    // leaves null callback entries until its next scheduled frame. Robolectric
+    // clears that queued frame but retains this dependency's thread-local;
+    // later API-28 tests cannot start their first frame with a nonempty list.
+    // Isolate only test state, after each test has cleared its springs.
+    java.lang.reflect.Field f=AnimationHandler.class.getDeclaredField("sAnimatorHandler");f.setAccessible(true);((ThreadLocal<?>)f.get(null)).remove();
+  }
+
   @Test public void retargetUsesActualSpringAndKeepsNoDropCallback(){
     View v=new View(RuntimeEnvironment.getApplication());IconSprings s=new IconSprings();s.rebase(v,50,25);IconSprings.Pair pair=s.pair(v);
     assertTrue(pair.x.isRunning());assertEquals(.75f,pair.x.getSpring().getDampingRatio(),.001f);assertEquals(0,pair.x.getSpring().getFinalPosition(),.001f);
