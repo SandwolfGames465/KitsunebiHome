@@ -161,6 +161,7 @@ final class LauncherControls {
     final List<String> labels = new ArrayList<String>(); final List<Runnable> acts = new ArrayList<Runnable>();
     labels.add("Permissions"); acts.add(new Runnable() { public void run() { PermissionMenu.show(a); }});
     labels.add(HiddenApps.LABEL); acts.add(new Runnable() { public void run() { HiddenApps.show(a); }});
+    if (CompactClass.is(a)) { labels.add("Left softkey: " + CompactTarget.label(a)); acts.add(() -> CompactTarget.pick(a)); }
     labels.add("Remote buttons"); acts.add(new Runnable() { public void run() { RemoteButtonsMenu.show(a); }});
     toggleRow(a, labels, acts, "Debug overlay", "debugOverlay", false, new Runnable() { public void run() { PlayerActivity p = RemoteActions.player(); if (p != null) p.updateBanner(); }});
     toggleRow(a, labels, acts, "Volume normalization", AudioNormalization.KEY, true, new Runnable() { public void run() { Toast.makeText(a, "Applies the next time playback opens", Toast.LENGTH_SHORT).show(); }});

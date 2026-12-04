@@ -388,7 +388,7 @@ public class MainActivity extends Activity {
       LinearLayout sr = new LinearLayout(this); sr.setGravity(Gravity.CENTER_VERTICAL);
       sl = new LinearLayout.LayoutParams(0, tablet == null || land ? dp(48) : tablet.search, 1); sl.gravity = Gravity.CENTER_VERTICAL; sl.setMargins(0, 0, dp(4), 0); sr.addView(searchSlot(search), sl);
       shopButton = hideShop ? null : LauncherControls.shopButton(this); if (shopButton != null) sr.addView(shopButton);
-      sr.addView(LauncherControls.menuButton(this));
+      if (!compact()) sr.addView(LauncherControls.menuButton(this));
       LinearLayout.LayoutParams srl = new LinearLayout.LayoutParams(-1, -2); srl.setMargins(dp(12), dp(10), dp(8), dp(6)); root.addView(sr, srl);
     } else {
       // Hidden search: no custom widget host view is inflated, and the old stock text view is released.
@@ -683,6 +683,7 @@ public class MainActivity extends Activity {
 
   /** Home and Apps use the portrait-width class, not the current wide window width. */
   int homeAppsCols() {
+    if (compact()) return 3;
     if (tablet != null) return tablet.columns;
     int sw = getResources().getConfiguration().smallestScreenWidthDp;
     if (sw < 320) return cols();
@@ -722,7 +723,7 @@ public class MainActivity extends Activity {
     // The scroller is bounded by the dock, never measured from its widget content.
     RelativeLayout.LayoutParams viewport = new RelativeLayout.LayoutParams(-1, -1);
     // Dock grows upward, revealing row 2 below the always-visible row 1.
-    if (sp.getBoolean("hideDock", false)) { p.addView(r.favGrid.rv, viewport); return p; }
+    if (compact() || sp.getBoolean("hideDock", false)) { p.addView(r.favGrid.rv, viewport); return p; }
     if (land) return landscapeDock(p, r, viewport);
     DockBox d = new DockBox(this); d.setOrientation(LinearLayout.VERTICAL);
     if (AeroDockBackground.enabled(sp)) { AeroDockBackground ab = new AeroDockBackground(this, d); d.setBackground(ab); ab.ensure(); }
@@ -764,7 +765,7 @@ public class MainActivity extends Activity {
   boolean dockOpen; GridLayout dockRow1, dockRow2; HomeFavoritesGrid favGrid;
   android.animation.ValueAnimator dockAnimator;
   void setDock(final boolean open) {
-    if (sp.getBoolean("hideDock", false)) return;
+    if (compact() || sp.getBoolean("hideDock", false)) return;
     final PageRecord rec = page; if (rec == null || !rec.active || rec.dockVertical) return;
     final GridLayout r = rec.dockRow2; if (r == null || open == rec.dockOpen) return;
     if (rec.dockAnimator != null) { rec.dockAnimator.cancel(); rec.dockAnimator = null; }
@@ -894,6 +895,19 @@ public class MainActivity extends Activity {
 
   /** Grid rows grow with font scaling; dock/recents share icon sizing, not grid spacing. */
   void styleTabletCell(View view, boolean grid) {
+    if (compact() && view instanceof LinearLayout) {
+      LinearLayout cell = (LinearLayout) view;
+      if (cell.getChildCount() == 2 && cell.getChildAt(1) instanceof TextView) {
+        View icon = cell.getChildAt(0);
+        android.view.ViewGroup.LayoutParams lp = icon.getLayoutParams();
+        lp.width = dp(32); lp.height = dp(32); icon.setLayoutParams(lp);
+        cell.setPadding(dp(2), dp(2), dp(2), dp(2));
+        cell.setMinimumHeight(0); cell.setGravity(Gravity.CENTER);
+        TextView label = (TextView) cell.getChildAt(1);
+        label.setTextSize(10); label.setSingleLine(true);
+      }
+      return;
+    }
     if (tablet == null || !(view instanceof LinearLayout)) return;
     LinearLayout cell = (LinearLayout) view;
     if (cell.getChildCount() != 2 || !(cell.getChildAt(1) instanceof TextView)) return;
@@ -1580,8 +1594,24 @@ public class MainActivity extends Activity {
 
 
   // ---- input / remote ----
+  final CompactSoftkeys compactSoftkeys = new CompactSoftkeys();
   void updateHint() {
     if (hint == null) return;
+    if (compact()) {
+      hint.removeAllViews();
+      String[] labels = {CompactTarget.label(this), "OK", "Settings"};
+      for (int i = 0; i < labels.length; i++) {
+        final int action = i;
+        TextView key = new TextView(this); key.setText(labels[i]); key.setTextColor(0xffffffff);
+        key.setTextSize(10); key.setSingleLine(true); key.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        key.setGravity(i == 0 ? Gravity.LEFT : i == 2 ? Gravity.RIGHT : Gravity.CENTER);
+        key.setPadding(dp(3), dp(4), dp(3), dp(4));
+        // Labels are not focus targets: D-pad OK still activates the actual focused content.
+        if (i != 1) key.setOnClickListener(v -> { if (action == 0) CompactTarget.run(this); else LauncherControls.showOsd(this); });
+        hint.addView(key, new LinearLayout.LayoutParams(0, -2, 1));
+      }
+      hint.setVisibility(View.VISIBLE); immersiveHint(true); if(statusIp!=null)statusIp.refresh(); return;
+    }
     String text = LastInput.hints(this);
     if (text.isEmpty()) { hint.setVisibility(View.GONE); immersiveHint(false); if(statusIp!=null)statusIp.refresh(); return; }
     // Reuse the label. No duplicate sets, focus rebuild or transition animation.
@@ -1602,6 +1632,7 @@ public class MainActivity extends Activity {
   @Override public boolean dispatchKeyEvent(KeyEvent e) {
     LastInput.note(this, e);
     if (guideTune != null) return guideTune.key(e);
+    if (compactSoftkeys.dispatch(e, compact(), () -> CompactTarget.run(this), () -> LauncherControls.showOsd(this))) return true;
     if (iconDrag != null && iconDrag.key(e)) return true;
     if (RemoteActions.dispatch(this,e)) return true;
     if (GuidePager.dispatch(e)) return true;
@@ -1632,7 +1663,7 @@ public class MainActivity extends Activity {
   NowPlaying nowPlaying;
   @Override protected void onStart() { super.onStart(); if(nowPlaying!=null)nowPlaying.start(); windowStarted=true; if(page!=null && page.dataIp!=null)page.dataIp.start(); registerRemoved(); if (syncReceiver == null) syncReceiver = LauncherSync.register(this, new Runnable() { public void run() { reloadFromPrefs(); }}); try { host.startListening(); } catch (Exception e) {} }
   @Override protected void onStop() { if (hybridPrompt != null) hybridPrompt.close(); if(nowPlaying!=null)nowPlaying.stop(); windowStarted=false; if(page!=null && page.dataIp!=null)page.dataIp.stop(); if (statusIp != null) statusIp.stop(); super.onStop(); if (syncReceiver != null) { try { unregisterReceiver(syncReceiver); } catch (RuntimeException e) {} syncReceiver = null; } try { host.stopListening(); } catch (Exception e) {} stopTick(); }
-  @Override protected void onPause() { if (guideTune != null && !guideTune.handedOff) guideTune.cancel(); LauncherProbe.get(this).stopLauncher(); if(updaterSetup!=null)updaterSetup.pause(); if (iconDrag != null) iconDrag.cancel(); if(statusIp!=null)statusIp.stop(); if (foreground == this) foreground = null; super.onPause(); }
+  @Override protected void onPause() { compactSoftkeys.clear(); if (guideTune != null && !guideTune.handedOff) guideTune.cancel(); LauncherProbe.get(this).stopLauncher(); if(updaterSetup!=null)updaterSetup.pause(); if (iconDrag != null) iconDrag.cancel(); if(statusIp!=null)statusIp.stop(); if (foreground == this) foreground = null; super.onPause(); }
   @Override protected void onDestroy() { if (hybridPrompt != null) hybridPrompt.close(); if (guideTune != null) guideTune.cancel(); unwatchDisplays(); if (iconDrag != null) { iconDrag.cancel(); iconDrag.close(); } if (appCatalog != null) appCatalog.close(); CarrierReapply.detach(this); Accent.stop(this);
     if (statusIp != null) statusIp.stop();
     if (pager != null) pager.abort(); if (page != null) page.destroy(this); discardRetainedHome(); unregisterRemoved(); super.onDestroy(); }

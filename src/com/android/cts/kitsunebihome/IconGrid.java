@@ -29,7 +29,16 @@ final class IconGrid extends IconSurface {
       public int getItemViewType(int position){return position<headerCount()?1:0;}
       public long getItemId(int position){if(position<headerCount())return Long.MIN_VALUE;String id=visible.get(position-headerCount()).id;Long v=ids.get(id);if(v==null){v=(long)ids.size()+1;ids.put(id,v);}return v;}
       public Holder onCreateViewHolder(ViewGroup parent,int type){
-        FrameLayout box=new FrameLayout(a);box.setLayoutParams(new RecyclerView.LayoutParams(-1,-2));return new Holder(box);
+        FrameLayout box=new FrameLayout(a) {
+          @Override protected void onMeasure(int width, int height) {
+            if (a.compact() && type == 0) {
+              int available = rv.getHeight() - rv.getPaddingTop() - rv.getPaddingBottom();
+              if (available <= 0) available = rv.getMeasuredHeight() - rv.getPaddingTop() - rv.getPaddingBottom();
+              if (available > 0) height = View.MeasureSpec.makeMeasureSpec(Math.max(1, available / 3), View.MeasureSpec.EXACTLY);
+            }
+            super.onMeasure(width, height);
+          }
+        };box.setLayoutParams(new RecyclerView.LayoutParams(-1,-2));return new Holder(box);
       }
       public void onBindViewHolder(Holder h,int position){
         if(position<headerCount()){
