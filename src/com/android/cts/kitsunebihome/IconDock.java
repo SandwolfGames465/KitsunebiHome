@@ -10,22 +10,13 @@ final class IconDock extends IconSurface {
   final ViewGroup box;
   final GridLayout first,second;
   final List<View> slots=new ArrayList<View>();
-  /** Landscape side dock: saved order runs top to bottom (row 1 slots, then row 2), one slot per line. */
+  /** Landscape side dock: saved portrait rows become inner and outer columns, each top to bottom. */
   final boolean vertical;
   IconDock(MainActivity a,PageRecord owner,ViewGroup box,GridLayout first,GridLayout second,int columns,boolean vertical){
     super(a,owner,IconLayout.DOCK,columns);this.box=box;this.first=first;this.second=second;this.vertical=vertical;reload();
   }
-  /** Edge auto-scroll while dragging an icon along an overflowing side dock. */
-  @Override void scroll(float screenY){
-    if(!vertical||owner.dockScroll==null)return;
-    RectF b=visual(owner.dockScroll);int edge=a.dp(40);
-    int dy=screenY<b.top+edge?-a.dp(12):screenY>b.bottom-edge?a.dp(12):0;
-    if(dy!=0)owner.dockScroll.scrollBy(0,dy);
-  }
-  private View focusable(int from,int step){
-    for(int i=from;i>=0&&i<slots.size();i+=step)if(slots.get(i).isFocusable()&&slots.get(i).getVisibility()==View.VISIBLE)return slots.get(i);
-    return null;
-  }
+  /** Both landscape columns always fit; dragging must never scroll them. */
+  @Override void scroll(float screenY) {}
   ViewGroup root(){return box;}
   View view(String id){for(View v:slots){Object t=v.getTag();if(t instanceof Binding){IconLayout.Item i=((Binding)t).item;if(i!=null&&i.id.equals(id))return v;}}return null;}
   void reload(){
@@ -38,12 +29,21 @@ final class IconDock extends IconSurface {
       v.setOnKeyListener((w,k,e)->{
         if(a.icons().busy())return false;
         if(vertical){
-          // Explicit saved-order mapping: Up/Down walk the stack (scroll follows focus), edges stay put, Left/Right use normal traversal into content.
           boolean toGrid=k==(a.dockRight()?KeyEvent.KEYCODE_DPAD_LEFT:KeyEvent.KEYCODE_DPAD_RIGHT);
           boolean away=k==(a.dockRight()?KeyEvent.KEYCODE_DPAD_RIGHT:KeyEvent.KEYCODE_DPAD_LEFT);
-          if(toGrid||away){if(e.getAction()==KeyEvent.ACTION_DOWN&&toGrid){View g=a.gridNear(owner,w);if(g==null||!g.requestFocus())leaveUp(w);}return true;}
+          if(toGrid||away){
+            if(e.getAction()==KeyEvent.ACTION_DOWN){
+              if(toGrid && slot<columns){View g=a.gridNear(owner,w);if(g==null||!g.requestFocus())leaveUp(w);}
+              else if(toGrid) slots.get(slot-columns).requestFocus();
+              else if(slot<columns) slots.get(slot+columns).requestFocus();
+            }
+            return true;
+          }
           if(k!=KeyEvent.KEYCODE_DPAD_UP&&k!=KeyEvent.KEYCODE_DPAD_DOWN)return false;
-          if(e.getAction()==KeyEvent.ACTION_DOWN){View t=focusable(k==KeyEvent.KEYCODE_DPAD_UP?slot-1:slot+1,k==KeyEvent.KEYCODE_DPAD_UP?-1:1);if(t!=null)t.requestFocus();}
+          if(e.getAction()==KeyEvent.ACTION_DOWN){
+            int next=slot+(k==KeyEvent.KEYCODE_DPAD_UP?-1:1);
+            if(next>=0 && next<slots.size() && next/columns==slot/columns)slots.get(next).requestFocus();
+          }
           return true;
         }
         if(k==KeyEvent.KEYCODE_DPAD_DOWN&&slot<columns){if(e.getAction()==KeyEvent.ACTION_DOWN){a.setDock(true);second.getChildAt(column).requestFocus();}return true;}

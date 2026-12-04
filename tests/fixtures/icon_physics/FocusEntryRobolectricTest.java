@@ -152,7 +152,7 @@ public class FocusEntryRobolectricTest {
     java.util.List<View> slots=new java.util.ArrayList<View>();
     for(View v:a.page.dock.slots)if(v.isFocusable()&&v.getVisibility()==View.VISIBLE)slots.add(v);
     assertTrue(slots.size()>1);int tried=0;
-    for(View sv:new View[]{slots.get(0),slots.get(slots.size()-1)}){
+    for(View sv:new View[]{slots.get(0),slots.get(a.page.dock.columns-1)}){
       View want=expectedNearest(sv);assertNotNull(want);
       sv.requestFocus();assertTrue(sv.hasFocus());press(sv,key);
       View f=a.getWindow().getDecorView().findFocus();assertNotNull(f);
@@ -166,7 +166,7 @@ public class FocusEntryRobolectricTest {
   @Test @Config(sdk=28,manifest=Config.NONE,qualifiers=LAND)
   public void sideDockLeftRightKeyEntersNearestFavorite(){towardGridWithFavorites("left",KeyEvent.KEYCODE_DPAD_RIGHT);}
   void awayStays(String s,int key){
-    bootSide(5,s);View sv=a.page.dock.slots.get(0);sv.requestFocus();assertTrue(sv.hasFocus());press(sv,key);
+    bootSide(5,s);View sv=a.page.dock.slots.get(a.page.dock.columns);sv.requestFocus();assertTrue(sv.hasFocus());press(sv,key);
     assertSame("same dock slot",sv,a.getWindow().getDecorView().findFocus());
   }
   @Test @Config(sdk=28,manifest=Config.NONE,qualifiers=LAND)

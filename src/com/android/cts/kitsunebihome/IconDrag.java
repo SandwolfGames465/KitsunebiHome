@@ -364,6 +364,12 @@ final class IconDrag {
       for(IconSurface o:surfaces())if(o.active()){if(o instanceof IconDock)dockSurface=(IconDock)o;else if(o!=s||s instanceof IconGrid)gridSurface=gridSurface==null?o:gridSurface;}
       if(s instanceof IconDock){
         if(horizontal){
+          int rowCount=s.columns;
+          if(currentVisible>=0 && ((towardDock && currentVisible<rowCount)||(!towardDock && currentVisible>=rowCount))){
+            int p=currentVisible+(towardDock?rowCount:-rowCount);
+            IconLayout.Item to=s.visible.get(p);remoteNeighbor=to==null?null:to.id;remoteNeighborContainer=s.container;
+            moveTo(s,p);clearHover();remotePosition(s);return true;
+          }
           if(!towardDock&&gridSurface!=null){
             int at=nearestVisible(gridSurface,null,y);
             if(at>=0){IconLayout.Item to=gridSurface.visible.get(at);int raw=gridSurface.model().indexOf(to);
@@ -373,7 +379,7 @@ final class IconDrag {
           return true;
         }
         int step=k==KeyEvent.KEYCODE_DPAD_UP?-1:1;int p=currentVisible<0?0:currentVisible+step;
-        if(p<0||p>=s.visible.size())return true;
+        if(p<0||p>=s.visible.size() || (currentVisible>=0 && p/s.columns!=currentVisible/s.columns))return true;
         IconLayout.Item to=s.visible.get(p);remoteNeighbor=to==null?null:to.id;remoteNeighborContainer=s.container;
         moveTo(s,p);clearHover();remotePosition(s);return true;
       }

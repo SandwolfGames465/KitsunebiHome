@@ -3,6 +3,7 @@ package com.android.cts.kitsunebihome;
 import android.content.Context;
 import android.graphics.*;
 import android.view.*;
+import android.widget.GridLayout;
 import org.junit.*;
 import static org.junit.Assert.*;
 import org.junit.runner.RunWith;
@@ -36,6 +37,7 @@ public class SideDockRobolectricTest {
     for(int n=0;n<3;n++){a.catalog().worker.submit(()->{}).get(10,java.util.concurrent.TimeUnit.SECONDS);Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();}
     a.select("home");layout();Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100));layout();
   }
+  @Before public void resetFont(){RuntimeEnvironment.setFontScale(1f);}
   @After public void after(){OsdDialog.dismissAll();if(controller!=null)controller.pause().stop().destroy();AeroWallpaperCache.resetForTest();}
   void layout(){android.util.DisplayMetrics m=a.getResources().getDisplayMetrics();View d=a.getWindow().getDecorView();d.measure(View.MeasureSpec.makeMeasureSpec(m.widthPixels,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(m.heightPixels,View.MeasureSpec.EXACTLY));d.layout(0,0,m.widthPixels,m.heightPixels);Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();}
   Rect screen(View v){int[] p=new Frame().p;v.getLocationOnScreen(p);return new Rect(p[0],p[1],p[0]+v.getWidth(),p[1]+v.getHeight());}
@@ -52,8 +54,7 @@ public class SideDockRobolectricTest {
   @Test public void leftSettingMirrorsPlacementWithoutChangingOrder()throws Exception{
     start("left");assertFalse(a.dockRight());Rect host=screen(a.dockHost),col=screen(a.root);
     assertTrue(col.left>=host.right);
-    IconDock d=a.page.dock;int last=-1;
-    for(View v:d.slots){int top=screen(v).top;assertTrue("monotonic Y",top>=last);last=top;assertEquals("one column",screen(d.slots.get(0)).left,screen(v).left);}
+    assertColumn("left");
     assertEquals("x.app4,x.app5,x.app6,,x.app7,,,,,,,",a.sp.getString("dock",""));
   }
   @Test public void settingChangeRebuildsRootAndKeepsSavedOrder()throws Exception{
@@ -80,7 +81,9 @@ public class SideDockRobolectricTest {
     first.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_DOWN));
     assertSame(d.slots.get(1),a.getWindow().getDecorView().findFocus());
     first=d.slots.get(1);first.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_RIGHT));
-    assertSame("outward stays",d.slots.get(1),a.getWindow().getDecorView().findFocus());
+    assertSame("outward enters other column",d.slots.get(1+d.columns),a.getWindow().getDecorView().findFocus());
+    d.slots.get(1+d.columns).dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_LEFT));
+    assertTrue(first.hasFocus());
     first.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_LEFT));
     View f=a.getWindow().getDecorView().findFocus();assertNotNull(f);
     {View p=f;boolean in=false;while(p!=null){if(p==a.page.favGrid.rv){in=true;break;}p=p.getParent() instanceof View?(View)p.getParent():null;}assertTrue("focus entered Home grid",in);}
@@ -97,7 +100,7 @@ public class SideDockRobolectricTest {
     if(overflowTrace==null)return;
     overflowTrace.append(" | ").append(stage).append(" xy=").append(a.icons().x).append(',').append(a.icons().y)
       .append(" group=").append(a.icons().groupId).append(" hover=").append(a.icons().hoverId)
-      .append(" scroll=").append(a.page.dockScroll.getScrollY());
+      .append(" scroll=").append((a.page.dockScroll==null?0:a.page.dockScroll.getScrollY()));
     IconLayout.State state=a.icons().draft;
     if(state!=null){overflowTrace.append(" draft=");for(IconLayout.Item item:state.row("dock"))overflowTrace.append(item==null?"_":item.key).append(',');}
     for(int n=0;n<3;n++)overflowTrace.append(" slot").append(n).append('=').append(IconSurface.bounds(a.page.dock.slots.get(n)));
@@ -159,7 +162,7 @@ public class SideDockRobolectricTest {
     dragTo(down,from.centerX(),from.centerY(),to.centerX(),to.centerY());assertTrue(a.icons().active);
     touch(MotionEvent.ACTION_CANCEL,to.centerX(),to.centerY(),down);advance(1900);layout();
     assertFalse(a.icons().busy());assertEquals("cancel preserves",before,a.sp.getString("dock",""));
-    a.page.dockScroll.scrollTo(0,0);layout();d=a.page.dock;from=screen(d.slots.get(0));to=screen(d.slots.get(5));down=hold(d.slots.get(0));
+    assertNull(a.page.dockScroll);layout();d=a.page.dock;from=screen(d.slots.get(0));to=screen(d.slots.get(5));down=hold(d.slots.get(0));
     dragTo(down,from.centerX(),from.centerY(),to.centerX(),to.centerY());touch(MotionEvent.ACTION_UP,to.centerX(),to.centerY(),down);advance(1900);layout();
     assertFalse(a.icons().busy());int di=dockIndex("x.app4");assertTrue("dropped into dock tail, di="+di,di>=3&&di<=5);assertEquals(-1,dockIndexAfter("x.app4",di));assertEquals(1,java.util.Arrays.asList(a.sp.getString("dock","").split(",",-1)).stream().filter(x->x.equals("x.app4")).count());
     Object tag=a.page.dock.slots.get(di).getTag();assertTrue(tag instanceof IconSurface.Binding);assertEquals("x.app4",((IconSurface.Binding)tag).item.key);
@@ -184,14 +187,14 @@ public class SideDockRobolectricTest {
   }
   static final String OVERFLOW="x.app4,x.app5,x.app6,x.app7,x.app8,x.app9,x.app10,x.app11,x.app12,x.app13,x.app14,x.app15";
   void overflowStart()throws Exception{start(null);a.sp.edit().putString("dock",OVERFLOW).commit();a.reloadFromPrefs();a.page.dock.reload();layout();}
-  @Test @Config(sdk={28,30},qualifiers="w569dp-h320dp-land-hdpi") public void compactPhoneOverflowEdgeAutoscrollAndCancelWritesNothing()throws Exception{
+  @Test @Config(sdk={28,30},qualifiers="w569dp-h320dp-land-hdpi") public void compactPhoneNoScrollAndCancelWritesNothing()throws Exception{
     overflowStart();assertTrue(Math.abs(854-a.getResources().getDisplayMetrics().widthPixels)<=1);assertEquals(480,a.getResources().getDisplayMetrics().heightPixels);
     String before=a.sp.getString("dock","");
-    android.widget.ScrollView sv=a.page.dockScroll;assertNotNull(sv);assertTrue("overflows",sv.getChildAt(0).getHeight()>sv.getHeight());
-    Rect r=screen(a.page.dock.slots.get(0));Rect sr=screen(sv);long down=hold(a.page.dock.slots.get(0));
+    assertNull(a.page.dockScroll);assertColumn("short screen");
+    Rect r=screen(a.page.dock.slots.get(0));Rect sr=screen(a.dockHost);long down=hold(a.page.dock.slots.get(0));
     dragTo(down,r.centerX(),r.centerY(),r.centerX(),sr.bottom-a.dp(6));
     for(int i=0;i<20;i++){touch(MotionEvent.ACTION_MOVE,r.centerX(),sr.bottom-a.dp(6)-(i%2),down);advance(50);}
-    assertTrue("autoscrolled",sv.getScrollY()>0);touch(MotionEvent.ACTION_CANCEL,r.centerX(),r.centerY(),down);advance(1900);
+    assertColumn("drag remains entirely visible");touch(MotionEvent.ACTION_CANCEL,r.centerX(),r.centerY(),down);advance(1900);
     assertFalse(a.icons().busy());assertEquals(before,a.sp.getString("dock",""));
   }
   @Test @Config(sdk={28,30},qualifiers="w569dp-h320dp-land-hdpi") public void compactPhoneOverflowDropToLowerSlotPersistsOrder()throws Exception{
@@ -230,9 +233,8 @@ public class SideDockRobolectricTest {
   @Test @Config(sdk={28,30},qualifiers="w711dp-h444dp-land-180dpi") public void onnFirstDockSlotIsInsideDockAndScreenBounds()throws Exception{
     for(String side:new String[]{"right","left"}){
       if(controller!=null){controller.pause().stop().destroy();controller=null;}
-      start(side);android.widget.ScrollView sv=a.page.dockScroll;Rect s0=screen(a.page.dock.slots.get(0));Rect sv0=screen(sv);Rect sh=screen(a.shell);
-      String info=side+" slot0="+s0+" scroll="+sv0+" scrollY="+sv.getScrollY()+" transY="+a.page.dock.slots.get(0).getTranslationY()+" shell="+sh+" pad="+a.shell.getPaddingTop()+" host="+screen(a.dockHost)+" dm="+a.getResources().getDisplayMetrics().widthPixels+"x"+a.getResources().getDisplayMetrics().heightPixels;
-      assertEquals(info,0,sv.getScrollY());assertTrue(info,s0.top>=sv0.top);assertTrue(info,s0.top>=0&&s0.top>=sh.top+a.shell.getPaddingTop());
+      start(side);Rect host=screen(a.dockHost);assertNull(a.page.dockScroll);
+      assertColumn(side);for(View v:a.page.dock.slots)assertTrue(host.contains(screen(v)));
     }
   }
   @Test public void remoteVerticalMoveCommitsAndCancelRestores()throws Exception{
@@ -247,7 +249,17 @@ public class SideDockRobolectricTest {
     assertFalse(a.icons().busy());assertEquals(1,dockIndex("x.app4"));
   }
   void rotate(String q){RuntimeEnvironment.setQualifiers(q);android.content.res.Configuration c=new android.content.res.Configuration(RuntimeEnvironment.getApplication().getResources().getConfiguration());controller.configurationChange(c);a=controller.get();a.select("home");layout();Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100));layout();}
-  void assertColumn(String m){int last=-1;int x0=screen(a.page.dock.slots.get(0)).left;int n=0;for(View v:a.page.dock.slots){if(v.getVisibility()!=View.VISIBLE)continue;Rect r=screen(v);assertEquals(m,x0,r.left);assertTrue(m,r.top>last);last=r.top;n++;}assertTrue(n>0);}
+  void assertColumn(String m){
+    int n=a.page.dock.columns;Rect host=screen(a.dockHost);
+    for(int i=0;i<n;i++){
+      Rect inner=screen(a.page.dock.slots.get(i)),outer=screen(a.page.dock.slots.get(i+n));
+      assertEquals(m,inner.top,outer.top);assertEquals(m,inner.bottom,outer.bottom);
+      assertEquals(m,i==0?inner.left:screen(a.page.dock.slots.get(0)).left,inner.left);
+      assertTrue(m, a.dockRight()?inner.right<=outer.left:outer.right<=inner.left);
+      assertTrue(m+inner+host,host.contains(inner));assertTrue(m+outer+host,host.contains(outer));
+      if(i>0)assertTrue(m,inner.top>=screen(a.page.dock.slots.get(i-1)).bottom);
+    }
+  }
   @Test public void realPortraitLandscapePortraitKeepsOrderHostAndColumn()throws Exception{
     start(null);String order=a.sp.getString("dock","");assertNotNull(a.shell);assertTrue(a.page.dockVertical);assertColumn("land");
     rotate("w360dp-h640dp-port-mdpi");assertNull("portrait has no shell",a.shell);assertFalse("portrait bottom dock",a.page.dockVertical);assertEquals(order,a.sp.getString("dock",""));
@@ -277,7 +289,7 @@ public class SideDockRobolectricTest {
     assertTrue(ins.right.isEmpty());assertFalse(ins.left.isEmpty());assertEquals(0,ins.left.left);assertTrue(ins.left.top>=32);
     assertEquals(0,alphaAt(ins,w,h,w-4,h/2));assertTrue(alphaAt(ins,w,h,4,h/2)>0);
   }
-  @Test public void geometryOneMonotonicColumnNoOppositeGapAndShellPaddingBoundsDock() throws Exception {
+  @Test public void geometryTwoColumnsNoOppositeGapAndShellPaddingBoundsDock() throws Exception {
     for(String side:new String[]{"right","left"}){
       if(controller!=null){controller.pause().stop().destroy();controller=null;}
       start(side);
@@ -287,8 +299,7 @@ public class SideDockRobolectricTest {
       if(right){assertEquals(side+" root starts at shell content edge",sh[0]+a.shell.getPaddingLeft(),rt[0]);assertEquals(sh[0]+a.shell.getWidth()-a.shell.getPaddingRight(),dk[0]+a.dockHost.getWidth());}
       else{assertEquals(sh[0]+a.shell.getPaddingLeft(),dk[0]);assertEquals(sh[0]+a.shell.getWidth()-a.shell.getPaddingRight(),rt[0]+a.root.getWidth());}
       assertTrue(side+" no gap between dock and content",right?rt[0]+a.root.getWidth()==dk[0]:dk[0]+a.dockHost.getWidth()==rt[0]);
-      int lastY=Integer.MIN_VALUE,x0=Integer.MIN_VALUE;
-      for(View v:a.page.dock.slots){if(v.getVisibility()!=View.VISIBLE)continue;int[] p=new int[2];v.getLocationOnScreen(p);if(x0==Integer.MIN_VALUE)x0=p[0];assertEquals(side+" one column",x0,p[0]);assertTrue(side+" monotonic",p[1]>lastY);lastY=p[1];}
+      assertColumn(side);
       assertTrue(a.dockHost.getHeight()>=a.shell.getHeight()-a.shell.getPaddingTop()-a.shell.getPaddingBottom());
     }
   }
@@ -300,4 +311,91 @@ public class SideDockRobolectricTest {
     assertTrue(dk[1]>=sh[1]+a.dp(32));assertTrue(dk[1]+a.dockHost.getHeight()<=sh[1]+a.shell.getHeight()-a.dp(32));
     a.reloadFromPrefs();layout();assertEquals(before,a.sp.getString("dock",""));
   }
+  SideDockColumns columns(){return (SideDockColumns)a.page.dockRow1.getParent();}
+  void verifyFit(boolean shrinks) {
+    assertColumn("fit");assertNull(a.page.dockScroll);SideDockColumns c=columns();
+    if(shrinks)assertTrue("short landscape must shrink",c.fitScale<1f);else assertEquals("height="+c.getHeight()+" rows="+c.rows+" font="+a.getResources().getConfiguration().fontScale+" dm="+a.getResources().getDisplayMetrics()+" tablet="+(a.tablet==null?0:a.tablet.icon),1f,c.fitScale,0f);
+    android.widget.LinearLayout cell=(android.widget.LinearLayout)a.page.dock.slots.get(0);
+    View icon=cell.getChildAt(0);android.widget.TextView label=(android.widget.TextView)cell.getChildAt(1);
+    int originalIcon=a.tablet==null?a.dp(56):a.tablet.icon;
+    float originalLabel=a.tablet==null?14*a.getResources().getDisplayMetrics().scaledDensity:a.tablet.label;
+    assertEquals(Math.round(originalIcon*c.fitScale),icon.getLayoutParams().height);
+    assertEquals(originalLabel*c.fitScale,label.getTextSize(),0.02f);
+    int maxContentHeight=0,minSlotHeight=Integer.MAX_VALUE;
+    for(View slot:a.page.dock.slots)if(slot instanceof android.widget.LinearLayout){
+      android.widget.LinearLayout line=(android.widget.LinearLayout)slot;
+      int used=line.getPaddingTop()+line.getPaddingBottom();
+      for(int k=0;k<line.getChildCount();k++){View v=line.getChildAt(k);used+=v.getMeasuredHeight();assertTrue("child within slot",v.getBottom()<=slot.getHeight()-slot.getPaddingBottom());}
+      maxContentHeight=Math.max(maxContentHeight,used);minSlotHeight=Math.min(minSlotHeight,slot.getHeight());
+      assertTrue("no content cropped "+used+"/"+slot.getHeight(),used<=slot.getHeight());
+    }
+    System.out.println("DOCK_FIT side="+(a.dockRight()?"right":"left")+" font="+a.getResources().getConfiguration().fontScale+" scale="+c.fitScale+" rows="+c.rows+" maxContentHeight="+maxContentHeight+" allottedHeight="+minSlotHeight+" safeHeight="+c.getHeight());
+  }
+  @Test @Config(qualifiers="w1800dp-h1200dp-land-mdpi") public void tallLandscapePreservesIconAndLabelExactly()throws Exception{
+    start("right");verifyFit(false);float size=columns().fitScale;layout();layout();assertEquals(size,columns().fitScale,0f);
+  }
+  @Test @Config(sdk={28,30},qualifiers="w569dp-h320dp-land-hdpi") public void shortLandscapeEightRowsFontScaleInsetsAndFoldersFitBothSides()throws Exception{
+    for(String side:new String[]{"right","left"}){
+      if(controller!=null){controller.pause().stop().destroy();controller=null;}
+      RuntimeEnvironment.setFontScale(1.8f);start(side);assertEquals(1.8f,a.getResources().getConfiguration().fontScale,0.001f);a.sp.edit().putInt("dockCols",8).putString("dock", "x.app4,~folder~Tools,x.app5,x.app6,x.app7,x.app8,x.app9,x.app10,x.app11,x.app12,x.app13,x.app14,x.app15,x.app16,x.app17,")
+        .putStringSet("folders",new java.util.HashSet<String>(java.util.Arrays.asList("Tools"))).commit();
+      a.reloadFromPrefs();layout();a.shell.setPadding(a.dp(20),a.dp(32),a.dp(20),a.dp(24));layout();
+      assertEquals(16,a.page.dock.slots.size());assertTrue(a.page.dock.slots.get(1) instanceof android.widget.LinearLayout);assertTrue(IconLayout.folder(a.page.dock.visible.get(1).key));verifyFit(true);
+      float scale=columns().fitScale;layout();layout();assertEquals("stable fit",scale,columns().fitScale,0.00001f);
+      a.shell.setPadding(0,0,0,0);layout();assertTrue("safe-height responds",columns().fitScale>=scale);
+    }
+  }
+  @Test public void remoteHorizontalMoveAcrossColumnsCommitsAndCancelRestores()throws Exception{
+    start("right");String before=a.sp.getString("dock","");View v=a.page.dock.slots.get(0);v.requestFocus();assertTrue(a.icons().begin(a.icons().binding(v),v,true));
+    a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_RIGHT));a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_DPAD_RIGHT));layout();
+    assertEquals(a.page.dock.columns,a.icons().draft.index("dock",a.icons().itemId));
+    a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BACK));a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_BACK));advance(1900);layout();assertEquals(before,a.sp.getString("dock",""));
+    v=a.page.dock.slots.get(0);assertTrue(a.icons().begin(a.icons().binding(v),v,true));
+    a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_RIGHT));a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_DPAD_RIGHT));layout();
+    a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_CENTER));a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_DPAD_CENTER));advance(1900);layout();assertEquals(a.page.dock.columns,dockIndex("x.app4"));
+  }
+
+  @Test @Config(qualifiers="sw600dp-w1400dp-h900dp-land-mdpi") public void realTabletTwoColumnSizingUsesSameSafeHeightFit()throws Exception{
+    start("left");assertNotNull(a.tablet);verifyFit(false);
+    a.shell.setPadding(0,a.dp(250),0,a.dp(250));layout();verifyFit(true);
+    a.shell.setPadding(0,0,0,0);layout();verifyFit(false);
+  }
+  @Test @Config(sdk={28,30},qualifiers="w1280dp-h720dp-land-mdpi") public void realTvClassBothSidesUseTwoColumnsWithoutChangingStoredOrder()throws Exception{
+    Shadows.shadowOf(RuntimeEnvironment.getApplication().getPackageManager()).setSystemFeature("android.software.leanback_only",true);
+    for(String side:new String[]{"left","right"}){
+      if(controller!=null){controller.pause().stop().destroy();controller=null;}
+      start(side);assertTrue(DevicePresentation.television(a));String order=a.sp.getString("dock","");verifyFit(false);
+      assertEquals(order,a.sp.getString("dock",""));
+    }
+  }
+
+  static class CountingParent extends android.widget.FrameLayout {
+    int requests;
+    CountingParent(Context c){super(c);}
+    @Override public void requestLayout(){requests++;super.requestLayout();}
+  }
+  @Test public void remeasurementStaysLocalAndExternalRequestsWork()throws Exception{
+    start("right");
+    GridLayout one=new GridLayout(a),two=new GridLayout(a);one.setColumnCount(1);two.setColumnCount(1);
+    SideDockColumns c=new SideDockColumns(a,one,two,5,true);CountingParent parent=new CountingParent(a);parent.addView(c);
+    for(GridLayout grid:new GridLayout[]{one,two})for(int n=0;n<5;n++){
+      android.widget.LinearLayout cell=new android.widget.LinearLayout(a);cell.setOrientation(1);cell.setPadding(4,6,4,6);
+      View icon=new View(a);cell.addView(icon,new android.widget.LinearLayout.LayoutParams(56,56));
+      android.widget.TextView text=new android.widget.TextView(a);text.setText("App");text.setTextSize(14);text.setMinHeight(30);cell.addView(text);
+      grid.addView(cell,new GridLayout.LayoutParams(GridLayout.spec(n),GridLayout.spec(0)));
+    }
+    int w=View.MeasureSpec.makeMeasureSpec(176,View.MeasureSpec.EXACTLY);
+    for(int height:new int[]{220,221,220,220,1200,220}){
+      parent.measure(w,View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));parent.layout(0,0,176,height);
+      parent.requests=0;c.forceLayout();c.measure(w,View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));c.layout(0,0,176,height);
+      assertEquals("measure must not schedule traversal",0,parent.requests);
+      if(height<1200)assertTrue(c.fitScale<1f);else assertEquals(1f,c.fitScale,0f);
+      android.widget.TextView label=(android.widget.TextView)((android.widget.LinearLayout)one.getChildAt(0)).getChildAt(1);
+      assertEquals(Math.round(30*c.fitScale),label.getMinHeight());
+    }
+    parent.requests=0;((android.widget.TextView)((android.widget.LinearLayout)one.getChildAt(0)).getChildAt(1)).setText("A changed label");
+    c.requestLayout();
+    assertTrue("external layout requests still propagate",parent.requests>0);
+  }
+
 }

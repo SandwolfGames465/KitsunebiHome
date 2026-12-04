@@ -619,7 +619,7 @@ public class MainActivity extends Activity {
   String headerSig() { return headerHideSearch() + "/" + headerHideShop() + "/" + compact(); }
   boolean dockRight() { return !"left".equals(sp.getString(DOCK_SIDE_KEY, "right")); }
   /** Dock column width. Only the size tier varies it, placement and behavior are shared. */
-  int dockWidth() { int icon = tablet != null ? tablet.icon : dp(56); return Math.max(dp(88), icon + dp(28)); }
+  int dockWidth() { int icon = tablet != null ? tablet.icon : dp(56); return 2 * Math.max(dp(88), icon + dp(28)); }
   /** The view whose padding is the system-bar inset: the landscape shell, else the root column. */
   View insetRoot() { return shell != null ? shell : root; }
   /** Shows exactly the given record's landscape dock in the host (or hides the host). Never leaves another page's dock behind. */
@@ -665,7 +665,8 @@ public class MainActivity extends Activity {
     if (r == null || r.dock == null || r.dockBox == null || !r.dockVertical || r.dockBox.getParent() != dockHost) return null;
     int[] fl = new int[2]; from.getLocationOnScreen(fl); float y = fl[1] + from.getHeight() / 2f;
     View best = null; float bd = Float.MAX_VALUE; Rect clip = new Rect(); int[] sl = new int[2];
-    for (View v : r.dock.slots) {
+    for (int slot = 0; slot < Math.min(r.dock.columns, r.dock.slots.size()); slot++) {
+      View v = r.dock.slots.get(slot);
       if (!v.isFocusable() || !v.getGlobalVisibleRect(clip)) continue;
       v.getLocationOnScreen(sl); float d = Math.abs(sl[1] + v.getHeight() / 2f - y);
       if (d < bd) { bd = d; best = v; }
@@ -748,15 +749,12 @@ public class MainActivity extends Activity {
     AeroDockBackground ab = null;
     if (AeroDockBackground.enabled(sp)) { ab = new AeroDockBackground(this, d); ab.edge = dockRight() ? AeroDockBackground.EDGE_LEFT : AeroDockBackground.EDGE_RIGHT; d.setBackground(ab); ab.ensure(); }
     else d.setBackgroundColor(0x11000000);
-    ScrollView sv = new ScrollView(this); sv.setVerticalScrollBarEnabled(false); sv.setFillViewport(false); sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
-    LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
     final int dc = dockCols();
     GridLayout g1 = new GridLayout(this); g1.setColumnCount(1);
     GridLayout g2 = new GridLayout(this); g2.setColumnCount(1);
-    col.addView(g1, new LinearLayout.LayoutParams(-1, -2)); col.addView(g2, new LinearLayout.LayoutParams(-1, -2));
-    sv.addView(col, new FrameLayout.LayoutParams(-1, -2));
-    d.addView(sv, new LinearLayout.LayoutParams(-1, -1));
-    r.dockAvoidance = d; r.dockBox = d; r.dockVertical = true; r.dockScroll = sv; r.dockOpen = true;
+    SideDockColumns columns = new SideDockColumns(this, g1, g2, dc, dockRight());
+    d.addView(columns, new LinearLayout.LayoutParams(-1, -1));
+    r.dockAvoidance = d; r.dockBox = d; r.dockVertical = true; r.dockScroll = null; r.dockOpen = true;
     r.dockRow1 = g1; r.dockRow2 = g2;
     r.dock = new IconDock(this, r, d, g1, g2, dc, true);
     p.addView(r.favGrid.rv, viewport);
