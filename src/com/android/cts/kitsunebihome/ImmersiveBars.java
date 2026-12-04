@@ -21,6 +21,17 @@ final class ImmersiveBars {
 
   ImmersiveBars(Activity a) { this.a = a; }
 
+  /** Compact and TV-class (including forced vertical) keep the status bar visible in portrait only. Landscape stays fully immersive. */
+  static boolean keepStatus(boolean compactOrTv, int orientation) {
+    return compactOrTv && orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT;
+  }
+
+  private boolean keepStatus() {
+    boolean group;
+    try { group = CompactClass.is(a) || DevicePresentation.television(a); } catch (RuntimeException e) { group = false; }
+    return keepStatus(group, a.getResources().getConfiguration().orientation);
+  }
+
   /** Called from the one hint visibility source of truth. Idempotent. */
   void set(boolean show) {
     wanted = show;
@@ -39,11 +50,13 @@ final class ImmersiveBars {
       // edge-to-edge while hidden so the root's fitsSystemWindows padding follows the real (empty) bar insets
       w.setDecorFitsSystemWindows(false);
       c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-      c.hide(WindowInsets.Type.systemBars());
+      if (keepStatus()) { c.show(WindowInsets.Type.statusBars()); c.hide(WindowInsets.Type.navigationBars()); }
+      else c.hide(WindowInsets.Type.systemBars());
     } else {
       int cur = d.getSystemUiVisibility();
       if (!applied) { baseFlags = cur & FLAGS; applied = true; }
-      if ((cur & FLAGS) != FLAGS) d.setSystemUiVisibility(cur | FLAGS);
+      int target = keepStatus() ? FLAGS & ~(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN) : FLAGS;
+      if ((cur & FLAGS) != target) d.setSystemUiVisibility((cur & ~FLAGS) | target);
     }
     d.requestApplyInsets();
   }
