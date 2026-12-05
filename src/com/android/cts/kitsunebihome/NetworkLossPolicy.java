@@ -15,7 +15,7 @@ public final class NetworkLossPolicy {
 
     private int state = ONLINE, percent = 0;
     private long checkStart = 0, onlineSince = -1;
-    private boolean online = true;
+    private boolean online = true, playbackBlocked;
 
     public int state() { return state; }
 
@@ -32,6 +32,7 @@ public final class NetworkLossPolicy {
     }
 
     public Action tick(long now) {
+        if (playbackBlocked) return act(false, false);
         if (state != ONLINE && online && onlineSince >= 0 && now - onlineSince >= DEBOUNCE_MS) {
             state = ONLINE; percent = 0; onlineSince = -1;
             return act(true, true);
@@ -48,6 +49,7 @@ public final class NetworkLossPolicy {
     /** Play/OK on the timeout message: restart the 60s check. */
     public Action retry(long now) {
         if (state == TIMED_OUT) {
+            playbackBlocked = false;
             state = CHECKING; percent = 0; checkStart = now;
             if (online) onlineSince = now;
             return act(false, true);
@@ -55,7 +57,13 @@ public final class NetworkLossPolicy {
         return act(false, false);
     }
 
-    public void reset() { state = ONLINE; percent = 0; onlineSince = -1; online = true; }
+    /** Native restart deadline, latched until explicit retry even when connectivity stays online. */
+    public Action playbackTimedOut() {
+        playbackBlocked = true; state = TIMED_OUT; percent = 100; onlineSince = -1;
+        return act(false, true);
+    }
+
+    public void reset() { playbackBlocked = false; state = ONLINE; percent = 0; onlineSince = -1; online = true; }
 
     private Action act(boolean retune, boolean changed) { return new Action(state, percent, retune, changed); }
 }

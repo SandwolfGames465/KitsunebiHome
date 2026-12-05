@@ -9,7 +9,7 @@ for path in source.glob('*.java'):
     for match in re.finditer(r'\.setRate\s*\(([^)]*)\)', path.read_text()):
         calls.append((path.name, match.group(1).strip()))
 assert calls == [('PlayerActivity.java', '1f')], calls
-assert 'mp = new MediaPlayer(vlc);\n      mp.setRate(1f);' in player
+assert re.search(r'created = new MediaPlayer\(vlc\);\s+created.setRate\(1f\);', player)
 for obsolete in ('buildUp', 'lastRate', 'videoFps()', '.getRate(', 'learnedFromBuildUp'):
     assert obsolete not in player, obsolete
 assert not (source/'LiveBufferBuildUp.java').exists()

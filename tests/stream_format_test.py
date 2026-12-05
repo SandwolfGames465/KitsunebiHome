@@ -92,8 +92,10 @@ assert "showInfo()" not in popup
 assert "formatPopupUntil = SystemClock.uptimeMillis() + 2000" in popup
 assert "h.postDelayed(hideFormat, 2000)" in popup
 assert "banner.view.getVisibility() != View.VISIBLE" in popup
-assert "getAudioTrack()" in popup and "FormatMetadata.applyAudio(streamFormat, tracks, selected)" in popup
-assert "finally { if (media != null) media.release(); }" in popup
+snapshot = (source/"PlayerSnapshot.java").read_text()
+assert "nativeState.audio" in popup and "FormatMetadata.applyAudio(streamFormat, tracks, selected)" in popup
+assert "getAudioTrack()" in snapshot and "FormatMetadata.freshTracks(m)" in snapshot
+assert "finally { if (m != null) m.release(); }" in snapshot
 assert banner.index("station.addView(name)") < banner.index("station.addView(clock)")
 assert "clock.setTextColor(0xffc4c4c4)" in banner
 assert "row.addView(clock" not in banner
@@ -103,7 +105,7 @@ print("Badge placement, selected audio, popup-only path and two-second timeout c
 
 poll = player.split("final Runnable formatPoll",1)[1].split("final Runnable watchdog",1)[0]
 assert "FORMAT_POLL_MS = 5000" in player
-assert "mp.isPlaying()" in poll and "inspectVideoTrack(); inspectAudioTrack();" in poll
+assert "nativeState.playing" in poll and "inspectVideoTrack(); inspectAudioTrack();" in poll
 assert "h.postDelayed(this, FORMAT_POLL_MS)" in poll
 tick=player.split("final Runnable tick",1)[1].split("static final long FORMAT_POLL_MS",1)[0]
 assert "inspectVideoTrack" not in tick and "inspectAudioTrack" not in tick

@@ -47,9 +47,10 @@ public final class LiveNetworkMonitor {
     public boolean isAvailable() { return available; }
 
     public void start() {
-        if (!available || !closed) return;
+        if (!closed) return;
         closed = false;
         policy.reset();
+        if (!available) return; // Playback watchdog/retry still work when connectivity is unknown.
         currentDefault = null;
         try {
             ConnectivityManager.NetworkCallback cb;
@@ -95,9 +96,15 @@ public final class LiveNetworkMonitor {
         main.postDelayed(poll, POLL_MS);
     }
 
+    public void playbackTimedOut() {
+        if (!closed) emit(policy.playbackTimedOut());
+    }
+
     public void retry() {
         if (closed) return;
         emit(policy.retry(SystemClock.elapsedRealtime()));
+        main.removeCallbacks(debounceTick);
+        main.postDelayed(debounceTick, NetworkLossPolicy.DEBOUNCE_MS + 10);
     }
 
     public void dispose() {
