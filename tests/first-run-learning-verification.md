@@ -1,0 +1,9 @@
+First-run learning screen
+
+The permission handoff remains in commit 320e43b. Its original entrypoint was insufficient: the compatibility Activity opened an overlay-only menu, so a denied or skipped overlay grant prevented learning. This focused follow-up keeps that history and fixes the actual destination.
+
+RemoteButtonsActivity now hosts an explicit first-run Activity page when its internal first extra is true. That page shares the existing learning controls, captures keys delivered to the Activity without accessibility or overlay permission, and uses normal Activity dialogs for action/artwork/app choices. It has an immediately available Done button. Back exits normally unless a learning attempt first needs cancellation. Destruction cancels capture and closes the Activity's child choice window. No window-permission fallback was added to ordinary settings menus: their existing OSD path and overlay-only policy remain unchanged.
+
+FirstRunLearningPageRobolectricTest runs the actual Activity on API 23 and 28 with overlay permission denied and accessibility disconnected. It covers separately skipped and denied grants, learning a delivered key without implicitly enabling it, Done, stop/start, Back, cancellation, recreation, child-window cleanup and no repeat setup launch. A minimum-API 21 case also opens and uses the real page. FirstRunButtonsRobolectricTest retains the existing handoff and migration coverage. OsdMenusRobolectricTest retains the ordinary menu layout/Back coverage across phones, tablets, TV and compact orientations.
+
+The process-restart case reconstructs process-owned state and a new MainActivity while retaining stored preferences; it is a JVM simulation, not a physical OS kill. The first-run marker remains in separate onboarding preferences and is honored across the tested reconstruction and recreation paths. Keys Android never delivers still cannot be learned. No physical-device rendering claim is made.

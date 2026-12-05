@@ -11,6 +11,29 @@ import android.widget.*;
 /** Simple "Remote buttons" screen: enable each mapping and learn its key by pressing it. */
 final class RemoteButtonsMenu extends android.content.ContextWrapper {
   OsdDialog dialog;
+  // First-run learning is an explicit Activity page, never an OSD permission fallback.
+  Activity pageHost;
+  android.app.AlertDialog pageChoice;
+  static RemoteButtonsMenu page(Activity host) {
+    RemoteButtonsMenu menu = new RemoteButtonsMenu(host); menu.pageHost = host;
+    menu.list = new LinearLayout(menu); menu.list.setOrientation(LinearLayout.VERTICAL);
+    menu.list.setPadding(menu.dp(16), menu.dp(20), menu.dp(16), menu.dp(20));
+    host.setContentView(OsdDialog.page(host, menu.list, 560)); menu.render(); return menu;
+  }
+  void closePage() {
+    RemoteLearning.cancel(); learnFor = null;
+    if (pageChoice != null) { pageChoice.dismiss(); pageChoice = null; }
+  }
+  void choices(final String title, final String[] labels,
+      final android.content.DialogInterface.OnClickListener selected) {
+    Runnable show = new Runnable() { public void run() {
+      if (pageHost != null) pageChoice = new android.app.AlertDialog.Builder(pageHost).setTitle(title)
+        .setItems(labels, selected).setNegativeButton("Cancel", null).show();
+      else new OsdDialog.Builder(RemoteButtonsMenu.this).setTitle(title)
+        .setItems(labels, selected).setNegativeButton("Cancel", null).show();
+    }};
+    if (dialog != null) dialog.childAction(show); else show.run();
+  }
   RemoteButtonsMenu(android.content.Context c) { super(c); }
   static void show(android.content.Context c) { new RemoteButtonsMenu(c).open(); }
   static int ORANGE = Accent.ORANGE; static final int DARK = 0xff232f3e;
@@ -45,6 +68,9 @@ final class RemoteButtonsMenu extends android.content.ContextWrapper {
   void render() {
     list.removeAllViews();
     list.addView(txt("Remote buttons", 26, 0xffffffff));
+    if (pageHost != null) list.addView(btn("Done", new View.OnClickListener() {
+      public void onClick(View v) { closePage(); pageHost.finish(); }
+    }));
     TextView intro = txt("Pick an action, learn its key, then enable it. Menu means item options (hold / Start); gear 83 means OSD. Input/star, Free TV and app shortcuts stay unmapped until you choose. Use the accessibility service for system keys and mouse mode. Fire TV can reserve app shortcut keys; only keys Android delivers can be learned or remapped.", 15, 0xffdddddd);
     intro.setPadding(0, dp(6), 0, dp(8)); list.addView(intro);
     boolean svc = HomeKeyService.enabled(this);
@@ -62,12 +88,10 @@ final class RemoteButtonsMenu extends android.content.ContextWrapper {
     if (!svc) list.addView(btn("Open Accessibility settings", new View.OnClickListener() { public void onClick(View v) {
       try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Throwable t) {} }}));
     list.addView(btn("Remote artwork: " + RemoteProfiles.label(this), new View.OnClickListener() { public void onClick(View v) {
-      dialog.childAction(new Runnable() { public void run() {
-      new OsdDialog.Builder(RemoteButtonsMenu.this).setTitle("Remote artwork").setItems(RemoteProfiles.labels(),
+      choices("Remote artwork", RemoteProfiles.labels(),
         new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d,int which) {
           RemoteProfiles.select(RemoteButtonsMenu.this,RemoteProfiles.ids()[which]); render();
-        }}).setNegativeButton("Cancel",null).show();
-      }});
+        }});
     }}));
     list.addView(txt("Artwork does not change learned keys. Choose older Onn manually when needed.",14,0xffbbbbbb));
     String controllerLegend = ControllerHints.legend(LastInput.kind(this));
@@ -92,14 +116,12 @@ final class RemoteButtonsMenu extends android.content.ContextWrapper {
       final boolean on = RemoteMap.enabled(this, n);
       card.addView(txt("Key: " + RemoteMap.describe(this, n), 14, 0xffdddddd));
       card.addView(btn("Action: " + RemoteMap.actionLabel(this,n), new View.OnClickListener() { public void onClick(View v) {
-        dialog.childAction(new Runnable() { public void run() {
-        new OsdDialog.Builder(RemoteButtonsMenu.this).setTitle("Button action").setItems(RemoteMap.ACTION_LABELS,
+        choices("Button action", RemoteMap.ACTION_LABELS,
           new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d,int which) {
             if ("choose_app".equals(RemoteMap.ACTIONS[which])) {
-              dialog.childAction(new Runnable() { public void run() { pickApp(n); }});
+              pickApp(n);
             } else { RemoteMap.setAction(RemoteButtonsMenu.this,n,RemoteMap.ACTIONS[which]); render(); }
-          }}).setNegativeButton("Cancel",null).show();
-        }});
+          }});
       }}));
       LinearLayout row = new LinearLayout(this);
       row.addView(btn(on ? "Enabled: ON" : "Enabled: OFF", new View.OnClickListener() { public void onClick(View v) {
@@ -121,14 +143,13 @@ final class RemoteButtonsMenu extends android.content.ContextWrapper {
     }
     String[] labels = new String[apps.size()];
     for (int i=0; i<labels.length; i++) labels[i] = apps.get(i).label + "\n" + apps.get(i).packageName;
-    new OsdDialog.Builder(this).setTitle("Open installed app")
-      .setItems(labels, new android.content.DialogInterface.OnClickListener() {
+    choices("Open installed app", labels, new android.content.DialogInterface.OnClickListener() {
         public void onClick(android.content.DialogInterface d, int which) {
           // Selecting an app never learns, enables, or replaces the physical binding.
           RemoteMap.setAction(RemoteButtonsMenu.this, name, RemoteAppActions.action(apps.get(which).packageName));
           render();
         }
-      }).setNegativeButton("Cancel", null).show();
+      });
   }
 
   void beginLearn(String name) {
