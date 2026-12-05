@@ -214,10 +214,12 @@ final class LauncherControls {
       choices.add("Add widget to Home"); choices.add("Add widget to Widgets tab"); choices.add("Add fullscreen widget tab");
       choices.add("Search bar widget"); choices.add("Remove, resize or reorder widgets");
     }
+    choices.add("Add shortcut to Home");
     if (!HostInputs.detected(a).isEmpty()) choices.add(sp(a).getBoolean("inputsWidget", false) ? "Remove Inputs widget" : "Add Inputs widget");
     new OsdDialog.Builder(a).setTitle("Widgets").setItems(choices.toArray(new String[0]), new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
         String choice = choices.get(w);
+        if (choice.equals("Add shortcut to Home")) HomeShortcuts.picker(a);
         if (choice.equals("Add widget to Home")) launcherAction(a, "pickHome");
         if (choice.equals("Add widget to Widgets tab")) {
           launcherAction(a, "pickWidgetsTab");

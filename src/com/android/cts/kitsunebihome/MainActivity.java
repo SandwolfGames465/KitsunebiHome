@@ -933,6 +933,7 @@ public class MainActivity extends Activity {
   }
 
   void launch(String pkg) {
+    if (HomeShortcuts.key(pkg)) { if (!HomeShortcuts.launch(this,pkg)) HomeShortcuts.unavailable(this); return; }
     Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
     if (i == null) i = getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
     if (i != null) { pushRecent(pkg); startActivity(i); }
@@ -1127,6 +1128,13 @@ public class MainActivity extends Activity {
   }
   void iconMenu(final IconLayout.Item item, final String container, final View view) {
     iconMenuView = view;
+    if (HomeShortcuts.key(item.key)) {
+      org.json.JSONObject shortcut = HomeShortcuts.read(this,item.key);
+      new OsdDialog.Builder(this).setTitle(shortcut == null ? "Shortcut" : HomeShortcuts.label(shortcut))
+          .setItems(new String[]{"Remove shortcut", "Move"}, (d,w) -> {
+            if (w == 0) HomeShortcuts.remove(this,item.key); else icons().beginRemote(view);
+          }).show(); return;
+    }
     if (IconLayout.folder(item.key)) {
       final String name = IconLayout.name(item.key);
       new OsdDialog.Builder(this).setTitle(name).setItems(new String[]{"Move", "Pin/unpin Home", "Remove folder grouping"}, (d,w) -> {
@@ -1215,17 +1223,24 @@ public class MainActivity extends Activity {
   void addChoice() {
     final List<String> options = new ArrayList<String>();
     if (widgetsOk) options.add("Android widget...");
+    options.add("Shortcut to Home...");
     options.add(sp.getBoolean("dataHidden", false) ? "Data usage (restore)" : "Data usage (shown)");
     if (!HostInputs.detected(this).isEmpty()) options.add("Inputs");
     new OsdDialog.Builder(this).setTitle("Add widget").setItems(options.toArray(new String[0]), new DialogInterface.OnClickListener() {
       public void onClick(DialogInterface d, int w) {
         String label = options.get(w);
+        if (label.equals("Shortcut to Home...")) { HomeShortcuts.picker(MainActivity.this); return; }
         if (label.equals("Android widget...")) { pickWidget(false); return; }
         if (label.equals("Inputs")) sp.edit().putBoolean("inputsWidget", true).putString("inputsPlace", cur.equals("widgets") ? "widgets" : "home").apply();
         else sp.edit().putBoolean("dataHidden", false).apply();
         select(cur);
       }
     }).setNegativeButton("Cancel", null).show();
+  }
+  void openPendingShortcut() {
+    if (foreground != this || isFinishing()) return;
+    String pending = HomeShortcuts.claimPending(this);
+    if (pending != null) startActivity(new Intent(this,ShortcutActivity.class).putExtra("pendingShortcut",pending));
   }
   boolean askedStorage;
   void ensureDirs() {
@@ -1678,7 +1693,7 @@ public class MainActivity extends Activity {
   @Override protected void onDestroy() { if (hybridPrompt != null) hybridPrompt.close(); if (guideTune != null) guideTune.cancel(); unwatchDisplays(); if (iconDrag != null) { iconDrag.cancel(); iconDrag.close(); } if (appCatalog != null) appCatalog.close(); CarrierReapply.detach(this); Accent.stop(this);
     if (statusIp != null) statusIp.stop();
     if (pager != null) pager.abort(); if (page != null) page.destroy(this); discardRetainedHome(); unregisterRemoved(); super.onDestroy(); }
-  @Override protected void onResume() { super.onResume(); if (guideTune != null) guideTune.cancel(); if(updaterSetup==null)updaterSetup=new UpdaterSetup(this); updaterSetup.resume(); CarrierReapply.attach(this, this); if (Accent.refresh(this)) accentChanged(); if(statusIp!=null)statusIp.start(); reloadFromPrefs(); SecureSettingsAccess.ensure(this); foreground = this; h.post(new Runnable() { public void run() { if (foreground == MainActivity.this) askHybridPresentation(); }}); refreshAppsIfDirty(); ChannelHealthJob.schedule(this); ChannelHealthJob.kick(this); ChannelHealthJob.watchNetwork(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); AeroDockBackground.refreshOn(this); ensureDirs(); updateHint(); if (page != null) {
+  @Override protected void onResume() { super.onResume(); if (guideTune != null) guideTune.cancel(); if(updaterSetup==null)updaterSetup=new UpdaterSetup(this); updaterSetup.resume(); CarrierReapply.attach(this, this); if (Accent.refresh(this)) accentChanged(); if(statusIp!=null)statusIp.start(); reloadFromPrefs(); SecureSettingsAccess.ensure(this); foreground = this; h.post(() -> openPendingShortcut()); h.post(new Runnable() { public void run() { if (foreground == MainActivity.this) askHybridPresentation(); }}); refreshAppsIfDirty(); ChannelHealthJob.schedule(this); ChannelHealthJob.kick(this); ChannelHealthJob.watchNetwork(this); if (filesPage != null) filesPage.onHostResume(); if (shopButton != null) LauncherControls.updateShop(this, shopButton); if (wallpaper != null) wallpaper.refresh(false); AeroDockBackground.refreshOn(this); ensureDirs(); updateHint(); if (page != null) {
       if (page.wantsTick && page.dataTick == null) startTick(page);
     } }
   @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e) {

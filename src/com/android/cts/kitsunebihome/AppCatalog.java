@@ -86,6 +86,7 @@ final class AppCatalog {
   }
   String label(ApplicationInfo i) { String s = labels.get(i.packageName); return s == null ? (i.nonLocalizedLabel == null ? i.packageName : i.nonLocalizedLabel.toString()) : s; }
   ApplicationInfo info(String pkg) throws PackageManager.NameNotFoundException {
+    if (HomeShortcuts.key(pkg)) return HomeShortcuts.info(context,pkg);
     ApplicationInfo i = infos.get(pkg);
     if (i != null) return i;
     // Pins can name non-launchable packages. Resolve each such pin once, not on every bind.
@@ -123,7 +124,7 @@ final class AppCatalog {
     worker.execute(() -> {
       Bitmap bitmap = null;
       try {
-        Drawable d = info.loadIcon(pm);
+        Drawable d = HomeShortcuts.key(pkg) ? HomeShortcuts.icon(context,pkg) : info.loadIcon(pm);
         if (d != null) { bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888); d.setBounds(0,0,size,size); d.draw(new Canvas(bitmap)); }
       } catch (RuntimeException unavailable) { /* An uninstalled icon is not fatal. */ }
       final Bitmap result = bitmap;
