@@ -34,8 +34,8 @@ final class IconDock extends IconSurface {
           if(toGrid||away){
             if(e.getAction()==KeyEvent.ACTION_DOWN){
               if(toGrid && slot<columns){View g=a.gridNear(owner,w);if(g==null||!g.requestFocus())leaveUp(w);}
-              else if(toGrid) slots.get(slot-columns).requestFocus();
-              else if(slot<columns) slots.get(slot+columns).requestFocus();
+              else if(toGrid) {slots.get(slot-columns).requestFocus();a.setDock(false);}
+              else if(slot<columns) {a.setDock(true);slots.get(slot+columns).requestFocus();}
             }
             return true;
           }
@@ -63,6 +63,7 @@ final class IconDock extends IconSurface {
     LauncherProbe.get(a).pulse(LauncherProbe.DOCK, box, 140);
     if(owner.dockAnimator!=null){owner.dockAnimator.cancel();owner.dockAnimator=null;a.dockAnimator=null;}
     owner.dockOpen=true;a.dockOpen=true;second.setVisibility(View.VISIBLE);
+    if(vertical){second.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);a.sideDockExtent(owner,a.sideColumns(owner).columnWidth);return;}
     ViewGroup.LayoutParams p=second.getLayoutParams();p.height=ViewGroup.LayoutParams.WRAP_CONTENT;second.setLayoutParams(p);
     // One geometry change before hit testing, never a per-frame height animation.
   }

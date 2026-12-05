@@ -14,6 +14,8 @@ final class SideDockColumns extends ViewGroup {
   final int rows;
   final boolean right;
   float fitScale = 1f;
+  // Keep slot width/height fitting independent of the animated revealed extent.
+  int columnWidth, revealWidth;
   private final IdentityHashMap<View, Metrics> originals = new IdentityHashMap<>();
   SideDockColumns(Context context, GridLayout first, GridLayout second, int rows, boolean right) {
     super(context); this.first=first;this.second=second;this.rows=rows;this.right=right;
@@ -60,7 +62,7 @@ final class SideDockColumns extends ViewGroup {
     originals.clear();originals.putAll(live);return height;
   }
   @Override protected void onMeasure(int ws,int hs) {
-    int width=MeasureSpec.getSize(ws),height=MeasureSpec.getSize(hs),cw=width/2;
+    int width=MeasureSpec.getSize(ws),height=MeasureSpec.getSize(hs),cw=columnWidth>0?columnWidth:width/2;
     int available=Math.max(0,height-getPaddingTop()-getPaddingBottom());
     int rowHeight=natural(cw,1f);fitScale=1f;
     // Every pass starts from immutable unscaled metrics, including current font-scale pixels.
@@ -80,8 +82,8 @@ final class SideDockColumns extends ViewGroup {
     setMeasuredDimension(width,height);
   }
   @Override protected void onLayout(boolean changed,int l,int t,int r,int b) {
-    int cw=getMeasuredWidth()/2, y=getPaddingTop();
-    int inner=right?0:cw,outer=right?cw:0;
+    int cw=columnWidth>0?columnWidth:getMeasuredWidth()/2, y=getPaddingTop();
+    int inner=right?0:getMeasuredWidth()-cw,outer=right?cw:inner-cw;
     first.layout(inner,y,inner+cw,y+first.getMeasuredHeight());
     second.layout(outer,y,outer+cw,y+second.getMeasuredHeight());
   }

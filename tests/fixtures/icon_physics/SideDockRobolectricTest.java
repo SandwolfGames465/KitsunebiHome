@@ -36,6 +36,9 @@ public class SideDockRobolectricTest {
     controller=Robolectric.buildActivity(MainActivity.class).setup().visible();a=controller.get();
     for(int n=0;n<3;n++){a.catalog().worker.submit(()->{}).get(10,java.util.concurrent.TimeUnit.SECONDS);Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();}
     a.select("home");layout();Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100));layout();
+    // These pre-existing geometry/reorder tests exercise the expanded surface.
+    // Closed defaults and transitions are covered separately by SideDockCollapseRobolectricTest.
+    if(a.page.dockVertical){a.setDock(true);advance(250);layout();}
   }
   @Before public void resetFont(){RuntimeEnvironment.setFontScale(1f);}
   @After public void after(){OsdDialog.dismissAll();if(controller!=null)controller.pause().stop().destroy();AeroWallpaperCache.resetForTest();}
@@ -250,6 +253,7 @@ public class SideDockRobolectricTest {
   }
   void rotate(String q){RuntimeEnvironment.setQualifiers(q);android.content.res.Configuration c=new android.content.res.Configuration(RuntimeEnvironment.getApplication().getResources().getConfiguration());controller.configurationChange(c);a=controller.get();a.select("home");layout();Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100));layout();}
   void assertColumn(String m){
+    if(!a.page.dockOpen){a.setDock(true);advance(250);layout();}
     int n=a.page.dock.columns;Rect host=screen(a.dockHost);
     for(int i=0;i<n;i++){
       Rect inner=screen(a.page.dock.slots.get(i)),outer=screen(a.page.dock.slots.get(i+n));

@@ -166,7 +166,10 @@ public class FocusEntryRobolectricTest {
   @Test @Config(sdk=28,manifest=Config.NONE,qualifiers=LAND)
   public void sideDockLeftRightKeyEntersNearestFavorite(){towardGridWithFavorites("left",KeyEvent.KEYCODE_DPAD_RIGHT);}
   void awayStays(String s,int key){
-    bootSide(5,s);View sv=a.page.dock.slots.get(a.page.dock.columns);sv.requestFocus();assertTrue(sv.hasFocus());press(sv,key);
+    bootSide(5,s);
+    // An outer-column boundary test must explicitly reveal the initially closed column.
+    a.setDock(true);Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(250));drain();
+    View sv=a.page.dock.slots.get(a.page.dock.columns);sv.requestFocus();assertTrue(sv.hasFocus());press(sv,key);
     assertSame("same dock slot",sv,a.getWindow().getDecorView().findFocus());
   }
   @Test @Config(sdk=28,manifest=Config.NONE,qualifiers=LAND)

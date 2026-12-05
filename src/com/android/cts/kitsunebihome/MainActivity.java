@@ -638,6 +638,7 @@ public class MainActivity extends Activity {
       if (want.getParent() instanceof ViewGroup) ((ViewGroup) want.getParent()).removeView(want);
       dockHost.addView(want, new FrameLayout.LayoutParams(-1, -1));
     }
+    if (want != null) sideDockExtent(r, sideColumns(r).revealWidth);
     dockHost.setVisibility(want != null ? View.VISIBLE : View.GONE);
   }
   /** Removes this record's dock from whichever host holds it, without touching another record's dock. */
@@ -761,8 +762,11 @@ public class MainActivity extends Activity {
     GridLayout g1 = new GridLayout(this); g1.setColumnCount(1);
     GridLayout g2 = new GridLayout(this); g2.setColumnCount(1);
     SideDockColumns columns = new SideDockColumns(this, g1, g2, dc, dockRight());
+    columns.columnWidth = dockWidth() / 2;
+    g2.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+    g2.setVisibility(View.GONE);
     d.addView(columns, new LinearLayout.LayoutParams(-1, -1));
-    r.dockAvoidance = d; r.dockBox = d; r.dockVertical = true; r.dockScroll = null; r.dockOpen = true;
+    r.dockAvoidance = d; r.dockBox = d; r.dockVertical = true; r.dockScroll = null; r.dockOpen = false;
     r.dockRow1 = g1; r.dockRow2 = g2;
     r.dock = new IconDock(this, r, d, g1, g2, dc, true);
     p.addView(r.favGrid.rv, viewport);
@@ -773,11 +777,10 @@ public class MainActivity extends Activity {
   android.animation.ValueAnimator dockAnimator;
   void setDock(final boolean open) {
     if (compact() || sp.getBoolean("hideDock", false)) return;
-    final PageRecord rec = page; if (rec == null || !rec.active || rec.dockVertical) return;
+    final PageRecord rec = page; if (rec == null || !rec.active) return;
     final GridLayout r = rec.dockRow2; if (r == null || open == rec.dockOpen) return;
     if (rec.dockAnimator != null) { rec.dockAnimator.cancel(); rec.dockAnimator = null; }
     rec.dockOpen = open; dockOpen = open;
-    int start = r.getVisibility() == View.GONE ? 0 : r.getHeight();
     if (!open) {
       View focused = r.findFocus();
       if (focused != null && rec.dockRow1 != null) {
@@ -786,6 +789,8 @@ public class MainActivity extends Activity {
         rec.dockRow1.getChildAt(Math.min(column, rec.dockRow1.getChildCount() - 1)).requestFocus();
       }
     }
+    if (rec.dockVertical) { animateSideDock(rec, open); return; }
+    int start = r.getVisibility() == View.GONE ? 0 : r.getHeight();
     int width = ((View) r.getParent()).getWidth();
     if (width <= 0) width = getResources().getDisplayMetrics().widthPixels;
     r.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
@@ -809,24 +814,61 @@ public class MainActivity extends Activity {
     LauncherProbe.get(this).pulse(LauncherProbe.DOCK, rec.view, 250);
     an.start();
   }
+  SideDockColumns sideColumns(PageRecord rec) {
+    return (SideDockColumns) ((ViewGroup) rec.dockBox).getChildAt(0);
+  }
+  /** Page-owned extent; never resize another record's host from a stale animation. */
+  void sideDockExtent(PageRecord rec, int extent) {
+    SideDockColumns columns = sideColumns(rec);
+    columns.revealWidth = extent;
+    columns.requestLayout();
+    if (dockHost != null && page == rec && rec.dockBox.getParent() == dockHost) {
+      ViewGroup.LayoutParams lp = dockHost.getLayoutParams();
+      int width = columns.columnWidth + extent;
+      if (lp.width != width) { lp.width = width; dockHost.setLayoutParams(lp); }
+    }
+  }
+  void animateSideDock(final PageRecord rec, final boolean open) {
+    final SideDockColumns columns = sideColumns(rec);
+    final GridLayout second = rec.dockRow2;
+    second.setDescendantFocusability(open ? ViewGroup.FOCUS_AFTER_DESCENDANTS : ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+    if (open) { second.setVisibility(View.VISIBLE); sideDockExtent(rec, Math.max(1, columns.revealWidth)); }
+    final android.animation.ValueAnimator an = android.animation.ValueAnimator.ofInt(columns.revealWidth, open ? columns.columnWidth : 0);
+    an.setDuration(220); rec.dockAnimator = an; dockAnimator = an;
+    an.addUpdateListener(va -> {
+      if (!rec.destroyed) sideDockExtent(rec, open ? Math.max(1, (Integer) va.getAnimatedValue()) : (Integer) va.getAnimatedValue());
+    });
+    an.addListener(new android.animation.AnimatorListenerAdapter() {
+      boolean cancelled;
+      @Override public void onAnimationCancel(android.animation.Animator x) { cancelled = true; }
+      @Override public void onAnimationEnd(android.animation.Animator x) {
+        if (cancelled || rec.dockAnimator != an || rec.destroyed) return;
+        rec.dockAnimator = null; if (dockAnimator == an) dockAnimator = null;
+        if (!open) second.setVisibility(View.GONE);
+      }
+    });
+    LauncherProbe.get(this).pulse(LauncherProbe.DOCK, rec.dockBox, 250);
+    an.start();
+  }
   class DockBox extends LinearLayout {
     float y0; boolean drag, vertical;
     DockBox(Context c) { super(c); }
+    float axis(MotionEvent e) { return vertical ? e.getRawX() : e.getRawY(); }
     @Override public boolean onInterceptTouchEvent(MotionEvent e) {
-      if (vertical) return false;
       if (iconDrag != null && iconDrag.busy()) return false;
       int a = e.getActionMasked();
-      if (a == MotionEvent.ACTION_DOWN) { y0 = e.getRawY(); drag = false; }
-      else if (a == MotionEvent.ACTION_MOVE && Math.abs(e.getRawY() - y0) > dp(14)) { drag = true; return true; }
+      if (a == MotionEvent.ACTION_DOWN) { y0 = axis(e); drag = false; }
+      else if (a == MotionEvent.ACTION_MOVE && Math.abs(axis(e) - y0) > dp(14)) { drag = true; return true; }
       return false;
     }
     @Override public boolean onTouchEvent(MotionEvent e) {
       int a = e.getActionMasked();
-      if (vertical) return true;
+      if (iconDrag != null && iconDrag.busy()) return true;
       if (a == MotionEvent.ACTION_DOWN) return true;
       if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-        float dy = e.getRawY() - y0;
-        if (dy < -dp(20)) setDock(true); else if (dy > dp(20)) setDock(false);
+        float delta = axis(e) - y0;
+        if (vertical && !dockRight()) delta = -delta;
+        if (delta < -dp(20)) setDock(true); else if (delta > dp(20)) setDock(false);
         return true;
       }
       return true;
