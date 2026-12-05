@@ -11,6 +11,7 @@ final class IconGrid extends IconSurface {
   final Map<String,Long> ids=new HashMap<String,Long>();
   final RecyclerView.Adapter<Holder> adapter;
   HomeFavoritesGrid home;
+  int phoneViewport = -1;
   final View header;
   int headerCount(){return header == null ? 0 : 1;}
   int adapterPosition(int iconPosition){return iconPosition + headerCount();}
@@ -23,6 +24,7 @@ final class IconGrid extends IconSurface {
   }
   IconGrid(MainActivity a,PageRecord owner,String container,int cols,RecyclerView rv,GridLayoutManager lm,View header){
     super(a,owner,container,cols);this.rv=rv;this.lm=lm;this.header=header;
+    final int phoneRows = PhoneGridRows.from(a);
     rv.setItemAnimator(null);rv.setClipToPadding(false);
     adapter=new RecyclerView.Adapter<Holder>(){
       public int getItemCount(){return visible.size()+headerCount();}
@@ -36,11 +38,21 @@ final class IconGrid extends IconSurface {
               if (available <= 0) available = rv.getMeasuredHeight() - rv.getPaddingTop() - rv.getPaddingBottom();
               if (available > 0) height = View.MeasureSpec.makeMeasureSpec(Math.max(1, available / 3), View.MeasureSpec.EXACTLY);
             }
+            if (phoneRows > 0 && type == 0) {
+              int available = lm.getHeight() - rv.getPaddingTop() - rv.getPaddingBottom();
+              if (available > 0) {
+                int position = rv.getChildAdapterPosition(this);
+                int row = position < headerCount() ? 0 : (position - headerCount()) / cols % phoneRows;
+                int pixels = available / phoneRows + (row < available % phoneRows ? 1 : 0);
+                height = View.MeasureSpec.makeMeasureSpec(Math.max(1, pixels), View.MeasureSpec.EXACTLY);
+              }
+            }
             super.onMeasure(width, height);
           }
         };box.setLayoutParams(new RecyclerView.LayoutParams(-1,-2));return new Holder(box);
       }
       public void onBindViewHolder(Holder h,int position){
+        if (phoneRows > 0) h.itemView.forceLayout();
         if(position<headerCount()){
           FrameLayout box=(FrameLayout)h.itemView;
           if(header.getParent()!=box){if(header.getParent() instanceof ViewGroup)((ViewGroup)header.getParent()).removeView(header);box.removeAllViews();box.addView(header,new FrameLayout.LayoutParams(-1,-2));}
@@ -54,7 +66,7 @@ final class IconGrid extends IconSurface {
           View child=null;
           if(!IconLayout.folder(item.key))try{child=a.bindCell(old,a.catalog().info(item.key),0,IconLayout.HOME.equals(container));}catch(Exception gone){}
           if(child==null)child=create(item,model().indexOf(item));
-          if(child!=old){box.removeAllViews();box.addView(child,new FrameLayout.LayoutParams(-1,-2));}
+          if(child!=old){box.removeAllViews();box.addView(child,new FrameLayout.LayoutParams(-1,phoneRows > 0 ? -1 : -2));}
           a.styleTabletCell(child, true);
           bind(child,item,model().indexOf(item));
           h.id=item.id;h.catalogGeneration=a.catalog().generation;
@@ -69,6 +81,16 @@ final class IconGrid extends IconSurface {
       }
     };
     adapter.setHasStableIds(true);rv.setAdapter(adapter);
+    if (phoneRows > 0) rv.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+      public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+        int available = b - t - rv.getPaddingTop() - rv.getPaddingBottom();
+        if (available <= 0 || available == phoneViewport) return;
+        phoneViewport = available;
+        // Scrollable child height specs stay UNSPECIFIED across viewport changes.
+        // Rebind once so View.measure cannot reuse a cached height from old insets.
+        rv.post(() -> { if (!destroyed) adapter.notifyItemRangeChanged(0, adapter.getItemCount(), "viewport"); });
+      }
+    });
     reload();
   }
   static View focusTarget(View v){
