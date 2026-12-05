@@ -4,10 +4,11 @@ import android.view.KeyEvent;
 
 /** In-process handoff, no exported receiver or screen-content access. */
 final class RemoteLearning {
-  interface Listener { void captured(KeyEvent event); }
+  interface Listener { void captured(KeyEvent event); default boolean accepts(KeyEvent event) { return true; } }
   private static Listener listener;
   static void begin(Listener next) { listener = next; }
   static void cancel() { listener = null; }
+  static boolean accepts(KeyEvent e) { return listener != null && listener.accepts(e); }
   static boolean active() { return listener != null; }
   static void capture(KeyEvent event) {
     Listener current = listener; listener = null;

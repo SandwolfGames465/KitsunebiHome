@@ -14,11 +14,16 @@ final class RemoteButtonsMenu extends android.content.ContextWrapper {
   // First-run learning is an explicit Activity page, never an OSD permission fallback.
   Activity pageHost;
   android.app.AlertDialog pageChoice;
-  static RemoteButtonsMenu page(Activity host) {
+  int miniStep = -1;
+  KeyEvent miniLeft;
+  static RemoteButtonsMenu page(Activity host) { return page(host, null); }
+  static RemoteButtonsMenu page(Activity host, Bundle state) {
     RemoteButtonsMenu menu = new RemoteButtonsMenu(host); menu.pageHost = host;
     menu.list = new LinearLayout(menu); menu.list.setOrientation(LinearLayout.VERTICAL);
     menu.list.setPadding(menu.dp(16), menu.dp(20), menu.dp(16), menu.dp(20));
-    host.setContentView(OsdDialog.page(host, menu.list, 560)); menu.render(); return menu;
+    host.setContentView(OsdDialog.page(host, menu.list, 560));
+    if (CompactClass.is(host)) menu.startMini(state); else menu.render();
+    return menu;
   }
   void closePage() {
     RemoteLearning.cancel(); learnFor = null;
@@ -71,6 +76,7 @@ final class RemoteButtonsMenu extends android.content.ContextWrapper {
   }
 
   void render(String restore) {
+    if (miniStep >= 0) { renderMini(); return; }
     list.removeAllViews();
     list.addView(txt("Remote buttons", 26, 0xffffffff));
     if (pageHost != null) list.addView(btn("Done", new View.OnClickListener() {
@@ -99,6 +105,9 @@ final class RemoteButtonsMenu extends android.content.ContextWrapper {
         }});
     }}));
     list.addView(txt("Artwork does not change learned keys. Choose older Onn manually when needed.",14,0xffbbbbbb));
+    if (CompactClass.is(this)) list.addView(btn("Learn flip softkeys", new View.OnClickListener() {
+      public void onClick(View v) { startMini(null); }
+    }));
     String controllerLegend = ControllerHints.legend(LastInput.kind(this));
     if (!controllerLegend.isEmpty()) list.addView(txt(controllerLegend,14,0xffbbbbbb));
     learnMsg = null;
@@ -165,6 +174,48 @@ final class RemoteButtonsMenu extends android.content.ContextWrapper {
     }
   }
 
+  void startMini(Bundle state) {
+    RemoteLearning.cancel(); learnFor = null; miniLeft = null; miniStep = 0;
+    if (state != null && state.containsKey("flip.step")) {
+      miniStep = state.getInt("flip.step", 0);
+      miniLeft = state.getParcelable("flip.left");
+      if (miniStep < 0 || miniStep > 2 || (miniStep == 1 && miniLeft == null)) miniStep = 0;
+    }
+    renderMini(); armMini();
+  }
+  void saveMini(Bundle out) {
+    if (miniStep >= 0) { out.putInt("flip.step", miniStep); out.putParcelable("flip.left", miniLeft); }
+  }
+  void armMini() {
+    if (miniStep < 0 || miniStep >= 2) return;
+    if (OsdWindow.service() != null) RemoteLearning.begin(new RemoteLearning.Listener() {
+      public void captured(KeyEvent e) { captureMini(e); }
+      public boolean accepts(KeyEvent e) { return miniKey(e); }
+    });
+  }
+  void renderMini() {
+    list.removeAllViews();
+    list.addView(txt("Flip softkeys", 24, 0xffffffff));
+    list.addView(txt(miniStep == 0 ? "Press LEFT softkey" : miniStep == 1 ? "Press RIGHT softkey" : "Softkeys learned", 18, ORANGE));
+    list.addView(btn(miniStep < 2 ? "Skip" : "Done", new View.OnClickListener() {
+      public void onClick(View v) {
+        RemoteLearning.cancel(); miniStep = -1; miniLeft = null;
+        if (pageHost != null) pageHost.finish(); else render();
+      }
+    }));
+  }
+  static boolean miniKey(KeyEvent e) {
+    int code = e.getKeyCode();
+    return code != KeyEvent.KEYCODE_BACK && code != KeyEvent.KEYCODE_DPAD_CENTER &&
+        code != KeyEvent.KEYCODE_ENTER && !(code >= KeyEvent.KEYCODE_DPAD_UP && code <= KeyEvent.KEYCODE_DPAD_RIGHT);
+  }
+  void captureMini(KeyEvent e) {
+    if (miniStep < 0 || miniStep >= 2 || !CompactKeyMap.usable(e)) { armMini(); return; }
+    if (miniStep == 0) { miniLeft = new KeyEvent(e); miniStep = 1; }
+    else if (CompactKeyMap.save(this, miniLeft, e)) miniStep = 2;
+    renderMini(); armMini();
+  }
+
   void pickApp(final String name) {
     final java.util.List<RemoteAppActions.App> apps = RemoteAppActions.apps(this);
     if (apps.isEmpty()) {
@@ -206,6 +257,14 @@ final class RemoteButtonsMenu extends android.content.ContextWrapper {
   boolean captureKey(KeyEvent e) {
     LastInput.note(this, e);
     if (fallbackTail.consume(e)) return true;
+    if (miniStep >= 0 && miniStep < 2) {
+      if (!miniKey(e)) return false;
+      if (OsdWindow.service() != null) return false;
+      if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+        fallbackTail.remember(e); captureMini(e);
+      }
+      return true;
+    }
     // Enabled services capture before the system handles keys. Activity capture is
     // strictly a fallback; it cannot receive all remote/system buttons.
     if (learnFor == null || OsdWindow.service() != null) return false;

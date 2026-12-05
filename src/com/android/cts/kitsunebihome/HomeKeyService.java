@@ -99,6 +99,7 @@ public class HomeKeyService extends AccessibilityService {
       return true;
     }
     if (RemoteLearning.active()) {
+      if (!RemoteLearning.accepts(e)) return false;
       suspendMouse();
       if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
         GlobalOsd.dismiss();

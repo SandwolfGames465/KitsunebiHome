@@ -1657,7 +1657,7 @@ public class MainActivity extends Activity {
   @Override public boolean dispatchKeyEvent(KeyEvent e) {
     LastInput.note(this, e);
     if (guideTune != null) return guideTune.key(e);
-    if (compactSoftkeys.dispatch(e, compact(), () -> CompactTarget.run(this), () -> LauncherControls.showOsd(this))) return true;
+    if (compactSoftkeys.dispatch(e, compact(), CompactKeyMap.index(this, e), () -> CompactTarget.run(this), () -> LauncherControls.showOsd(this))) return true;
     if (iconDrag != null && iconDrag.key(e)) return true;
     if (RemoteActions.dispatch(this,e)) return true;
     if (GuidePager.dispatch(e)) return true;

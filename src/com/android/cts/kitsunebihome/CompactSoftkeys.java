@@ -13,7 +13,10 @@ final class CompactSoftkeys {
 
   boolean dispatch(KeyEvent event, boolean enabled, Runnable left, Runnable right) {
     int code = event.getKeyCode();
-    int index = code == KeyEvent.KEYCODE_SOFT_LEFT ? 0 : code == KeyEvent.KEYCODE_SOFT_RIGHT ? 1 : -1;
+    return dispatch(event, enabled, code == KeyEvent.KEYCODE_SOFT_LEFT ? 0 : code == KeyEvent.KEYCODE_SOFT_RIGHT ? 1 : -1, left, right);
+  }
+
+  boolean dispatch(KeyEvent event, boolean enabled, int index, Runnable left, Runnable right) {
     if (index < 0) return false;
     KeyEvent down = downs[index];
     boolean matched = same(down,event);
