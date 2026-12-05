@@ -109,7 +109,14 @@ public class MainActivity extends Activity {
     build();
     Intent launch = getIntent();
     if (launch != null && (launch.hasExtra("showOsd") || launch.hasExtra(GlobalOsd.EXTRA_SECTION) || launch.hasExtra("showInputs") || launch.hasExtra("openTab"))) onNewIntent(launch);
-    if (!sp.getBoolean("permOnboarded", false) || !BackendSetup.snapshot(this).answered) { sp.edit().putBoolean("permOnboarded", true).apply(); startActivity(new Intent(this, PermActivity.class).putExtra("first", true)); }
+    boolean firstInstall = !sp.getBoolean("permOnboarded", false);
+    if (firstInstall || !BackendSetup.snapshot(this).answered) {
+      // Onboarding bookkeeping is not a launcher appearance preference or cache signature.
+      if (firstInstall) getSharedPreferences("onboarding", 0).edit()
+        .putBoolean(PermActivity.BUTTON_SETUP_PENDING, true).apply();
+      sp.edit().putBoolean("permOnboarded", true).apply();
+      startActivity(new Intent(this, PermActivity.class).putExtra("first", true));
+    }
   }
 
   boolean detectWidgets() {

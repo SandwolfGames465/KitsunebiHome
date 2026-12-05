@@ -14,6 +14,20 @@ import java.util.*;
 
 /** Permission onboarding and status screen. Every permission is optional. */
 public class PermActivity extends Activity {
+  static final String BUTTON_SETUP_PENDING = "remoteButtonsSetupPending";
+
+  /** Only a fresh-install permission flow hands off to button detection, once. */
+  void completeSetup() {
+    if (isFinishing()) return;
+    android.content.SharedPreferences prefs = getSharedPreferences("onboarding", 0);
+    if (first && prefs.getBoolean(BUTTON_SETUP_PENDING, false)) {
+      startActivity(new Intent(this, RemoteButtonsActivity.class).putExtra("first", true));
+      prefs.edit().putBoolean(BUTTON_SETUP_PENDING, false).apply();
+    }
+    finish();
+  }
+
+  @Override public void onBackPressed() { completeSetup(); }
   static int ORANGE = Accent.ORANGE; static final int DARK = 0xff232f3e;
   static class Item { String id, title, desc; int min, max; String adb;
     Item adb(String c) { adb = c; return this; }
@@ -157,7 +171,7 @@ public class PermActivity extends Activity {
     }
     LinearLayout bar = new LinearLayout(this); bar.setPadding(0, dp(8), 0, 0);
     if (!allDone) bar.addView(btn("Continue (ask one by one)", ORANGE, new View.OnClickListener() { public void onClick(View v) { seq = -1; next(); }}));
-    bar.addView(btn(first ? "Done" : "Close", 0xffffffff, new View.OnClickListener() { public void onClick(View v) { finish(); }}));
+    bar.addView(btn(first ? "Done" : "Close", 0xffffffff, new View.OnClickListener() { public void onClick(View v) { completeSetup(); }}));
     list.addView(bar);
   }
 
@@ -176,7 +190,7 @@ public class PermActivity extends Activity {
       modeButton("ADB Helper (local ADB only)",BackendHandoff.Mode.ADB_HELPER);
       modeButton("Root (su only)",BackendHandoff.Mode.ROOT);
     }
-    list.addView(btn("Close",0xffffffff,new View.OnClickListener(){public void onClick(View v){finish();}}));
+    list.addView(btn("Close",0xffffffff,new View.OnClickListener(){public void onClick(View v){completeSetup();}}));
   }
   void modeButton(String title,final BackendHandoff.Mode mode){
     list.addView(btn(title,ORANGE,new View.OnClickListener(){public void onClick(View v){
