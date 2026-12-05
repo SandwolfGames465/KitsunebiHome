@@ -66,6 +66,11 @@ final class RemoteButtonsMenu extends android.content.ContextWrapper {
   TextView txt(String s, int size, int color) { TextView t = new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color); return t; }
 
   void render() {
+    View focused = list.findFocus();
+    render(focused != null && focused.getTag() instanceof String ? (String) focused.getTag() : null);
+  }
+
+  void render(String restore) {
     list.removeAllViews();
     list.addView(txt("Remote buttons", 26, 0xffffffff));
     if (pageHost != null) list.addView(btn("Done", new View.OnClickListener() {
@@ -96,12 +101,7 @@ final class RemoteButtonsMenu extends android.content.ContextWrapper {
     list.addView(txt("Artwork does not change learned keys. Choose older Onn manually when needed.",14,0xffbbbbbb));
     String controllerLegend = ControllerHints.legend(LastInput.kind(this));
     if (!controllerLegend.isEmpty()) list.addView(txt(controllerLegend,14,0xffbbbbbb));
-    if (learnFor != null) {
-      learnMsg = txt("Press the button for " + RemoteMap.LABELS[RemoteMap.idx(learnFor)] + ("back".equals(learnFor) ? ". Use Cancel to stop." : ". Back cancels."),18,ORANGE);
-      list.addView(learnMsg);
-      TextView cancel = btn("Cancel learning", new View.OnClickListener() { public void onClick(View v) { learnFor = null; RemoteLearning.cancel(); render(); }});
-      list.addView(cancel); cancel.requestFocus();
-    }
+    learnMsg = null;
     for (int i = 0; i < RemoteMap.NAMES.length; i++) {
       final String n = RemoteMap.NAMES[i];
       LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -115,23 +115,53 @@ final class RemoteButtonsMenu extends android.content.ContextWrapper {
       TextView h = txt(RemoteMap.HELP[i], 14, 0xffbbbbbb); h.setPadding(0, dp(2), 0, dp(6)); card.addView(h);
       final boolean on = RemoteMap.enabled(this, n);
       card.addView(txt("Key: " + RemoteMap.describe(this, n), 14, 0xffdddddd));
-      card.addView(btn("Action: " + RemoteMap.actionLabel(this,n), new View.OnClickListener() { public void onClick(View v) {
+      TextView action = btn("Action: " + RemoteMap.actionLabel(this,n), new View.OnClickListener() { public void onClick(View v) {
         choices("Button action", RemoteMap.ACTION_LABELS,
           new android.content.DialogInterface.OnClickListener() { public void onClick(android.content.DialogInterface d,int which) {
             if ("choose_app".equals(RemoteMap.ACTIONS[which])) {
               pickApp(n);
             } else { RemoteMap.setAction(RemoteButtonsMenu.this,n,RemoteMap.ACTIONS[which]); render(); }
           }});
-      }}));
+      }}); action.setTag(n + "/action"); card.addView(action);
       LinearLayout row = new LinearLayout(this);
-      row.addView(btn(on ? "Enabled: ON" : "Enabled: OFF", new View.OnClickListener() { public void onClick(View v) {
+      TextView enabled = btn(on ? "Enabled: ON" : "Enabled: OFF", new View.OnClickListener() { public void onClick(View v) {
         if (!on && !RemoteMap.configured(RemoteButtonsMenu.this, n)) { Toast.makeText(RemoteButtonsMenu.this, "Learn a button first", Toast.LENGTH_SHORT).show(); return; }
-        RemoteMap.setEnabled(RemoteButtonsMenu.this, n, !on); render(); }}));
-      row.addView(btn("Learn", new View.OnClickListener() { public void onClick(View v) { beginLearn(n); }}));
+        RemoteMap.setEnabled(RemoteButtonsMenu.this, n, !on); render(n + "/enabled"); }});
+      enabled.setTag(n + "/enabled"); row.addView(enabled);
+      TextView learn = btn(n.equals(learnFor) ? "Cancel learning" : "Learn", new View.OnClickListener() {
+        public void onClick(View v) {
+          if (n.equals(learnFor)) { learnFor = null; RemoteLearning.cancel(); render(n + "/learn"); }
+          else beginLearn(n);
+        }
+      });
+      learn.setTag(n + "/learn"); row.addView(learn);
       if (RemoteMap.DEF_CODE[i] != 0) row.addView(btn("Default", new View.OnClickListener() { public void onClick(View v) {
         RemoteMap.set(RemoteButtonsMenu.this, n, RemoteMap.DEF_ON[RemoteMap.idx(n)], RemoteMap.DEF_CODE[RemoteMap.idx(n)]); render(); }}));
       card.addView(row);
+      if (n.equals(learnFor)) {
+        learnMsg = txt("Press the button for " + RemoteMap.LABELS[i] +
+          ("back".equals(n) ? ". Use Cancel to stop." : ". Back cancels."), 18, ORANGE);
+        card.addView(learnMsg);
+      }
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(10); list.addView(card, lp);
+    }
+    final View target = restore == null ? null : list.findViewWithTag(restore);
+    if (target != null) {
+      target.requestFocus();
+      final View reveal = learnMsg != null && restore.equals(learnFor + "/learn") ? learnMsg : target;
+      list.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+        public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+          list.removeOnLayoutChangeListener(this);
+          if (!target.isFocused() || target.getParent() == null || reveal.getParent() == null) return;
+          if (reveal == target) {
+            target.requestRectangleOnScreen(new android.graphics.Rect(0, 0, target.getWidth(), target.getHeight()), true);
+          } else {
+            View card = (View) reveal.getParent();
+            View row = (View) target.getParent();
+            card.requestRectangleOnScreen(new android.graphics.Rect(0, row.getTop(), card.getWidth(), reveal.getBottom()), true);
+          }
+        }
+      });
     }
   }
 
@@ -158,7 +188,7 @@ final class RemoteButtonsMenu extends android.content.ContextWrapper {
       public void captured(KeyEvent event) { finishLearn(event); }
     });
     else RemoteLearning.cancel();
-    render();
+    render(name + "/learn");
   }
 
   void finishLearn(KeyEvent e) {
@@ -170,7 +200,7 @@ final class RemoteButtonsMenu extends android.content.ContextWrapper {
       Toast.makeText(this, saved ? "Learned " + RemoteMap.describe(this, name) :
         "Could not save this button. Try again; Android must provide a key code or scan code.", Toast.LENGTH_LONG).show();
     }
-    render();
+    render(name + "/learn");
   }
 
   boolean captureKey(KeyEvent e) {
