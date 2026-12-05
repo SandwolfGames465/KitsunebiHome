@@ -1608,6 +1608,7 @@ public class MainActivity extends Activity {
         key.setPadding(dp(3), dp(4), dp(3), dp(4));
         // Labels are not focus targets: D-pad OK still activates the actual focused content.
         if (i != 1) key.setOnClickListener(v -> { if (action == 0) CompactTarget.run(this); else LauncherControls.showOsd(this); });
+        key.setFocusable(false); key.setFocusableInTouchMode(false);
         hint.addView(key, new LinearLayout.LayoutParams(0, -2, 1));
       }
       hint.setVisibility(View.VISIBLE); immersiveHint(true); if(statusIp!=null)statusIp.refresh(); return;
