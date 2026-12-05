@@ -30,6 +30,15 @@ final class AppCatalog {
     protected int sizeOf(String key, Bitmap b) { return b.getAllocationByteCount(); }
   };
   final Map<String,List<WeakReference<ImageView>>> waiting = new HashMap<String,List<WeakReference<ImageView>>>();
+  final Map<ImageView,ApplicationInfo> bound = new WeakHashMap<ImageView,ApplicationInfo>();
+  final Map<ImageView,String> requests = new WeakHashMap<ImageView,String>();
+  String iconKey(String pkg, int pixels) { return pkg + "@" + pixels + ":" + context.getResources().getDisplayMetrics().densityDpi; }
+  int iconSize(ImageView view) {
+    android.view.ViewGroup.LayoutParams p=view.getLayoutParams();
+    if(p!=null&&p.width>0&&p.height>0)return Math.min(p.width,p.height);
+    if(view.getWidth()>0&&view.getHeight()>0)return Math.min(view.getWidth(),view.getHeight());
+    return Math.max(1,Math.round(48*context.getResources().getDisplayMetrics().density));
+  }
   int generation, scans, iconLoads;
   boolean loaded, scanning, closed;
   String configuration;
@@ -106,38 +115,34 @@ final class AppCatalog {
     catch (PackageManager.NameNotFoundException gone) { missing.add(pkg); throw gone; }
   }
   void bind(ImageView view, ApplicationInfo info) {
-    final String pkg = info.packageName; view.setTag(pkg);
-    Bitmap cached = icons.get(pkg);
-    view.setImageDrawable(cached == null ? null : new BitmapDrawable(context.getResources(), cached));
-    if (cached != null || closed) return;
-    List<WeakReference<ImageView>> requests = waiting.get(pkg);
-    if (requests != null) {
-      for (Iterator<WeakReference<ImageView>> it = requests.iterator(); it.hasNext();) {
-        ImageView old = it.next().get(); if (old == view) return; if (old == null) it.remove();
-      }
-      requests.add(new WeakReference<ImageView>(view)); return;
-    }
-    requests = new ArrayList<WeakReference<ImageView>>(); requests.add(new WeakReference<ImageView>(view)); waiting.put(pkg, requests);
-    final int token = generation;
-    final int size = Math.min(192, Math.max(48, Math.round(56 * context.getResources().getDisplayMetrics().density)));
-    iconLoads++;
-    worker.execute(() -> {
-      Bitmap bitmap = null;
-      try {
-        Drawable d = HomeShortcuts.key(pkg) ? HomeShortcuts.icon(context,pkg) : info.loadIcon(pm);
-        if (d != null) { bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888); d.setBounds(0,0,size,size); d.draw(new Canvas(bitmap)); }
-      } catch (RuntimeException unavailable) { /* An uninstalled icon is not fatal. */ }
-      final Bitmap result = bitmap;
-      main.post(() -> {
-        if (closed || token != generation) return;
-        List<WeakReference<ImageView>> targets = waiting.remove(pkg);
-        if (result != null) icons.put(pkg, result);
-        if (targets != null) for (WeakReference<ImageView> ref : targets) {
-          ImageView target = ref.get();
-          if (target != null && pkg.equals(target.getTag())) target.setImageDrawable(result == null ? null : new BitmapDrawable(context.getResources(), result));
+    if(!bound.containsKey(view))view.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+      ImageView image=(ImageView)v;ApplicationInfo current=bound.get(image);
+      if(current!=null&&!closed&&!iconKey(current.packageName,iconSize(image)).equals(requests.get(image)))bind(image,current);
+    });
+    bound.put(view,info);
+    final String pkg=info.packageName; final int size=iconSize(view); final String key=iconKey(pkg,size);
+    view.setTag(pkg);requests.put(view,key);view.setScaleType(ImageView.ScaleType.CENTER);
+    Bitmap cached=icons.get(key);
+    view.setImageDrawable(cached==null?null:new BitmapDrawable(context.getResources(),cached));
+    if(cached!=null||closed)return;
+    List<WeakReference<ImageView>> targets=waiting.get(key);
+    if(targets!=null){for(WeakReference<ImageView> ref:targets)if(ref.get()==view)return;targets.add(new WeakReference<ImageView>(view));return;}
+    targets=new ArrayList<WeakReference<ImageView>>();targets.add(new WeakReference<ImageView>(view));waiting.put(key,targets);
+    final int token=generation;iconLoads++;
+    worker.execute(()->{
+      Bitmap bitmap=null;
+      try{bitmap=AppIcon.render(AppIcon.load(context,info,size),size);}catch(RuntimeException unavailable){}
+      final Bitmap result=bitmap;
+      main.post(()->{
+        if(closed||token!=generation)return;
+        List<WeakReference<ImageView>> pending=waiting.remove(key);
+        if(result!=null)icons.put(key,result);
+        if(pending!=null)for(WeakReference<ImageView> ref:pending){ImageView target=ref.get();
+          if(target!=null&&pkg.equals(target.getTag())&&key.equals(requests.get(target))&&key.equals(iconKey(pkg,iconSize(target))))
+            target.setImageDrawable(result==null?null:new BitmapDrawable(context.getResources(),result));
         }
       });
     });
   }
-  void close() { closed = true; generation++; waiting.clear(); icons.evictAll(); main.removeCallbacksAndMessages(null); worker.shutdownNow(); }
+  void close() { bound.clear(); requests.clear(); closed = true; generation++; waiting.clear(); icons.evictAll(); main.removeCallbacksAndMessages(null); worker.shutdownNow(); }
 }

@@ -26,7 +26,9 @@ public class TabletPreviewRobolectricTest extends TabletSizingRobolectricTest {
       paint.setColor(Color.HSVToColor(new float[]{n*37%360,0.66f,0.82f}));c.drawRoundRect(0,0,96,96,17,17,paint);
       paint.setColor(Color.WHITE);paint.setTextSize(36);paint.setTypeface(Typeface.DEFAULT_BOLD);paint.setTextAlign(Paint.Align.CENTER);
       c.drawText(String.valueOf(n+1),48,61,paint);
-      a.catalog().icons.put(String.format(java.util.Locale.ROOT,"tablet.app%02d",n),b);
+      int pixels=a.compact()?a.dp(32):a.tablet!=null?a.tablet.icon:a.dp(a.land?56:48);
+      Bitmap raster=AppIcon.render(new android.graphics.drawable.BitmapDrawable(null,b),pixels);
+      a.catalog().icons.put(a.catalog().iconKey(String.format(java.util.Locale.ROOT,"tablet.app%02d",n),pixels),raster);
     }
     a.select("apps");
   }

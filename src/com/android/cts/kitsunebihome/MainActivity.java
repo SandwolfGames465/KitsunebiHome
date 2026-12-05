@@ -883,17 +883,17 @@ public class MainActivity extends Activity {
     if (recycled instanceof LinearLayout && ((LinearLayout) recycled).getChildCount() == 2
         && ((LinearLayout) recycled).getChildAt(0) instanceof ImageView) {
       c = (LinearLayout) recycled;
-      catalog().bind((ImageView) c.getChildAt(0), a);
       ((TextView) c.getChildAt(1)).setText(catalog().label(a));
     } else {
     c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setGravity(Gravity.CENTER_HORIZONTAL);
     c.setPadding(dp(4), dp(6), dp(4), dp(6)); c.setFocusable(true); c.setClickable(true); c.setBackground(focusBg(0));
-    ImageView iv = new ImageView(this); catalog().bind(iv, a);
+    ImageView iv = new ImageView(this);
     int s = dp(land ? 56 : 48); c.addView(iv, new LinearLayout.LayoutParams(s, s));
     TextView t = new TextView(this); t.setText(catalog().label(a)); t.setTextSize(land ? 14 : 12); t.setMaxLines(1); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
     t.setGravity(Gravity.CENTER); t.setTextColor(0xffffffff); shadow(t); c.addView(t, new LinearLayout.LayoutParams(-1, -2));
     }
     styleTabletCell(c, false);
+    catalog().bind((ImageView)c.getChildAt(0), a);
     if (w > 0) c.setLayoutParams(new LinearLayout.LayoutParams(w, -2));
     c.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { launch(a.packageName); }});
     c.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { if (home) favMenu(a); else itemMenu(a); return true; }});

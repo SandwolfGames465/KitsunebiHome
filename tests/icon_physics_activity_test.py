@@ -29,9 +29,10 @@ with tempfile.TemporaryDirectory(prefix='icon-physics-') as tmp:
     sdk = os.environ.get('ANDROID_JAR', str(repo/'sdk/android-36/android.jar'))
     archive = work/'tablet-res.ap_'
     subprocess.check_call([str(aapt), 'compile', '--dir', str(repo/'res'), '-o', str(work/'tablet-res.zip')])
-    subprocess.check_call([str(aapt), 'link', '-o', str(archive), '-I', sdk,
+    subprocess.check_call([str(aapt), 'compile', '--dir', str(repo/'tests/fixtures/icon_density/res'), '-o', str(work/'icon-fixtures.zip')])
+    subprocess.check_call([str(aapt), 'link', '-o', str(archive), '-I', sdk, '--auto-add-overlay',
         '--manifest', str(repo/'AndroidManifest.xml'), '--min-sdk-version', '21', '--target-sdk-version', '36',
-        '--java', str(dst), '-A', str(repo/'assets'), str(work/'tablet-res.zip')])
+        '--java', str(dst), '-A', str(repo/'assets'), str(work/'tablet-res.zip'), str(work/'icon-fixtures.zip')])
     test_env = dict(os.environ)
     previews = test_env.get('TABLET_PREVIEW_DIR', str(work/'tablet-previews'))
     test_env['JAVA_TOOL_OPTIONS'] = test_env.get('JAVA_TOOL_OPTIONS', '') + ' -Dtablet.resourceArchive=' + str(archive) + ' -Dtablet.previewDir=' + previews

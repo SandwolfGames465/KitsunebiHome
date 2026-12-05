@@ -67,7 +67,7 @@ public class AppCatalogRobolectricTest {
     cache.ensure();drain();ImageView v=new ImageView(app);
     cache.bind(v,cache.info("a.app"));cache.bind(v,cache.info("z.app"));drain();
     assertEquals("z.app",v.getTag());assertNotNull(v.getDrawable());
-    assertSame(cache.icons.get("z.app"),((BitmapDrawable)v.getDrawable()).getBitmap());
+    assertSame(cache.icons.get(cache.iconKey("z.app",cache.iconSize(v))),((BitmapDrawable)v.getDrawable()).getBitmap());
   }
   @Test public void closePreventsAnyQueuedPublicationOrNewScan() throws Exception {
     cache.ensure();cache.close();Shadows.shadowOf(Looper.getMainLooper()).idle();

@@ -96,7 +96,8 @@ final class HomeShortcuts {
     JSONObject j=read(c,key);if(j==null)throw new PackageManager.NameNotFoundException(key);
     ApplicationInfo ai=new ApplicationInfo();ai.packageName=key;ai.nonLocalizedLabel=label(j);return ai;
   }
-  static Drawable icon(Context c,String key){
+  static Drawable icon(Context c,String key){return icon(c,key,Math.max(1,Math.round(48*c.getResources().getDisplayMetrics().density)));}
+  static Drawable icon(Context c,String key,int target){
     JSONObject j=read(c,key);if(j==null)return null;
     try{
       if(j.has("package")&&Build.VERSION.SDK_INT>=26){
@@ -104,7 +105,12 @@ final class HomeShortcuts {
         if(user!=null&&la!=null){
           List<ShortcutInfo> shortcuts=la.getShortcuts(new LauncherApps.ShortcutQuery().setPackage(j.getString("package"))
               .setShortcutIds(Collections.singletonList(j.getString("id"))).setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED),user);
-          if(shortcuts!=null&&!shortcuts.isEmpty())return la.getShortcutBadgedIconDrawable(shortcuts.get(0),c.getResources().getDisplayMetrics().densityDpi);
+          if(shortcuts!=null&&!shortcuts.isEmpty()){
+            Drawable best=null;
+            for(int density:AppIcon.densities(target,c.getResources().getDisplayMetrics().densityDpi))
+              best=AppIcon.better(best,la.getShortcutBadgedIconDrawable(shortcuts.get(0),density));
+            if(best!=null)return best;
+          }
         }
       }else if(j.has("bitmap")){
         byte[] bytes=Base64.decode(j.getString("bitmap"),Base64.DEFAULT);
@@ -113,7 +119,7 @@ final class HomeShortcuts {
       }else if(j.has("iconPackage")){
         android.content.res.Resources r=c.getPackageManager().getResourcesForApplication(j.getString("iconPackage"));
         int id=r.getIdentifier(j.getString("iconResource"),null,j.getString("iconPackage"));
-        if(id!=0)return r.getDrawableForDensity(id,c.getResources().getDisplayMetrics().densityDpi,null);
+        if(id!=0)return AppIcon.resource(r,c.getPackageManager().getApplicationInfo(j.getString("iconPackage"),0),id,target,c.getResources().getDisplayMetrics().densityDpi);
       }
     }catch(Exception gone){/* An unavailable/disabled profile or removed provider keeps a removable pin. */}
     return c.getPackageManager().getDefaultActivityIcon();
