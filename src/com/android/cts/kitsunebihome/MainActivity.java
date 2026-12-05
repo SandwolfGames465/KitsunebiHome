@@ -1636,6 +1636,7 @@ public class MainActivity extends Activity {
     if (iconDrag != null && iconDrag.key(e)) return true;
     if (RemoteActions.dispatch(this,e)) return true;
     if (GuidePager.dispatch(e)) return true;
+    if (LauncherDialKeys.dispatch(this, e)) return true;
     return super.dispatchKeyEvent(e);
   }
   @Override public boolean onKeyDown(int k, KeyEvent e) {

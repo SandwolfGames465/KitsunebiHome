@@ -77,6 +77,11 @@ public class ImmersiveBarsRobolectricTest {
     if(Build.VERSION.SDK_INT>=30)return new WindowInsets.Builder().setInsets(WindowInsets.Type.statusBars(),android.graphics.Insets.of(0,top,0,0)).setInsets(WindowInsets.Type.navigationBars(),android.graphics.Insets.of(0,0,0,bottom)).build();
     return new WindowInsets(new android.graphics.Rect(0,top,0,bottom));
   }
+  void assertFitsPolicy(){
+    // Current MainActivity owns visible insets explicitly. Framework fitting would pad twice.
+    // Historical dependency-control revisions used framework fitting instead.
+    assertEquals(Boolean.getBoolean("home.historical"),a.root.getFitsSystemWindows());
+  }
   @Test public void hiddenBarsSendNoInsetAndStripTouchesBottomThenNormalInsetsReturn(){
     for(int i=0;i<3;i++){
       if(controller!=null){controller.pause().stop().destroy();controller=null;}
@@ -89,7 +94,7 @@ public class ImmersiveBarsRobolectricTest {
       assertEquals(0,a.root.getPaddingTop());assertEquals(0,a.root.getPaddingBottom());
       ViewGroup strip=(ViewGroup)a.hint.getParent();assertEquals(a.root.getHeight(),strip.getBottom());assertEquals(0,a.root.getHeight()-strip.getBottom());
       touch();a.root.dispatchApplyWindowInsets(insets(48,96));layout();
-      assertEquals(48,a.root.getPaddingTop());assertEquals(96,a.root.getPaddingBottom());assertTrue(a.root.getFitsSystemWindows());
+      assertEquals(48,a.root.getPaddingTop());assertEquals(96,a.root.getPaddingBottom());assertFitsPolicy();
     }
   }
   @Test public void touchStartNeverHidesBars(){
@@ -127,10 +132,10 @@ public class ImmersiveBarsRobolectricTest {
     start("touch");a.statusIp.refresh();a.updateHint();assertFalse(a.immersive.applied);
   }
   @Test public void layoutAndTranslucentFlagsUntouched(){
-    start("generic");assertTrue(a.root.getFitsSystemWindows());
+    start("generic");assertFitsPolicy();
     int f=a.getWindow().getAttributes().flags;
     assertTrue((f&WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS)!=0);assertTrue((f&WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION)!=0);
-    touch();f=a.getWindow().getAttributes().flags;assertTrue((f&WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS)!=0);assertTrue(a.root.getFitsSystemWindows());
+    touch();f=a.getWindow().getAttributes().flags;assertTrue((f&WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS)!=0);assertFitsPolicy();
   }
   static final int[] IGNORED={KeyEvent.KEYCODE_POWER,KeyEvent.KEYCODE_VOLUME_UP,KeyEvent.KEYCODE_VOLUME_DOWN,KeyEvent.KEYCODE_VOLUME_MUTE,KeyEvent.KEYCODE_MUTE,KeyEvent.KEYCODE_CAMERA,
     KeyEvent.KEYCODE_SLEEP,KeyEvent.KEYCODE_WAKEUP,KeyEvent.KEYCODE_SOFT_SLEEP,KeyEvent.KEYCODE_HOME,KeyEvent.KEYCODE_BACK,KeyEvent.KEYCODE_APP_SWITCH,KeyEvent.KEYCODE_MENU,KeyEvent.KEYCODE_ASSIST,
