@@ -1095,6 +1095,7 @@ public class MainActivity extends Activity {
         top.addView(back);
       } else {
         TextView more = new TextView(this); more.setText("Get More Apps"); more.setTextSize(land ? 18 : 15); more.setTextColor(ORANGE); more.setFocusable(true); more.setBackground(focusBg(0)); more.setPadding(dp(10), dp(8), dp(10), dp(8));
+        more.setShadowLayer(dp(2), dp(1), dp(1), 0xff000000);
         more.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { getMore(); }});
         top.addView(more);
       }
@@ -1103,6 +1104,7 @@ public class MainActivity extends Activity {
     if (!games && openFolder == null) {
       TextView sort = new TextView(this); sort.setText(sp.getBoolean("iconCustomApps", false) ? "Order: Custom" : "Order: Alphabetical");
       sort.setTextColor(ORANGE); sort.setTextSize(15); sort.setPadding(dp(12),dp(8),dp(12),dp(8)); sort.setFocusable(true); sort.setBackground(focusBg(0));
+      sort.setShadowLayer(dp(2), dp(1), dp(1), 0xff000000);
       sort.setOnClickListener(v -> iconSortMenu()); top.addView(sort);
     }
     List<ApplicationInfo> l = new ArrayList<ApplicationInfo>();
