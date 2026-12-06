@@ -83,7 +83,7 @@ public class TabletSizingRobolectricTest {
     a.testResources=resources(sw,density,land,width,height,1);a.beforeSizing=before;
     controller.setup().visible();drain();a.select("apps");layout(width,height);
   }
-  void drain() throws Exception {for(int n=0;n<4;n++){a.catalog().worker.submit(()->{}).get(15,TimeUnit.SECONDS);Shadows.shadowOf(Looper.getMainLooper()).idle();}}
+  void drain() throws Exception {for(int n=0;n<4;n++){a.catalog().worker.submit(()->{}).get(15,TimeUnit.SECONDS);a.catalog().iconWorker.submit(()->{}).get(15,TimeUnit.SECONDS);Shadows.shadowOf(Looper.getMainLooper()).idle();}}
   void layout(int width,int height){View decor=a.getWindow().getDecorView();decor.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));decor.layout(0,0,width,height);}
   void stop(){if(controller!=null){controller.pause().stop().destroy();a.h.removeCallbacksAndMessages(null);controller=null;a=null;}}
   @After public void after(){stop();}

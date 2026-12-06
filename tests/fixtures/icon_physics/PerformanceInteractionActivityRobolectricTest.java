@@ -49,7 +49,7 @@ public class PerformanceInteractionActivityRobolectricTest {
     Object viewRoot=org.robolectric.util.ReflectionHelpers.callInstanceMethod(a.root,"getViewRootImpl");
     org.robolectric.util.ReflectionHelpers.callInstanceMethod(viewRoot,"handleAppVisibility",
       org.robolectric.util.ReflectionHelpers.ClassParameter.from(boolean.class,true));
-    for(int n=0;n<5;n++){a.catalog().worker.submit(()->{}).get(10,TimeUnit.SECONDS);Shadows.shadowOf(Looper.getMainLooper()).idle();}
+    for(int n=0;n<5;n++){a.catalog().worker.submit(()->{}).get(10,TimeUnit.SECONDS);a.catalog().iconWorker.submit(()->{}).get(10,TimeUnit.SECONDS);Shadows.shadowOf(Looper.getMainLooper()).idle();}
     layout();assertEquals("fixture window must actually be visible",View.VISIBLE,a.root.getWindowVisibility());p=PerformanceReport.get(a);p.start();
   }
   void advance(int ms){for(int left=ms;left>0;){int step=Math.min(16,left);Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(step));left-=step;}}

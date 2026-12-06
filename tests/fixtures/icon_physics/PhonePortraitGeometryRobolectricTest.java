@@ -48,7 +48,7 @@ public class PhonePortraitGeometryRobolectricTest {
   ShadowDisplay sd=Shadows.shadowOf(d);sd.setWidth(w);sd.setHeight(h);sd.setRealWidth(w);sd.setRealHeight(h);
   controller=Robolectric.buildActivity(type).setup().visible();a=controller.get();drain();
  }
- void drain() throws Exception {for(int n=0;n<3;n++){a.catalog().worker.submit(()->{}).get(10,TimeUnit.SECONDS);Shadows.shadowOf(Looper.getMainLooper()).idle();}}
+ void drain() throws Exception {for(int n=0;n<3;n++){a.catalog().worker.submit(()->{}).get(10,TimeUnit.SECONDS);a.catalog().iconWorker.submit(()->{}).get(10,TimeUnit.SECONDS);Shadows.shadowOf(Looper.getMainLooper()).idle();}}
  void layout() {
   for(int n=0;n<3;n++){View v=a.getWindow().getDecorView();v.measure(exact(w),exact(h));v.layout(0,0,w,h);Shadows.shadowOf(Looper.getMainLooper()).idle();}
  }

@@ -7,6 +7,8 @@ import android.graphics.drawable.*;
 import android.os.*;
 import android.util.LruCache;
 import android.widget.ImageView;
+import android.view.View;
+import android.view.ViewGroup;
 import java.lang.ref.WeakReference;
 import java.util.*;
 import java.util.concurrent.*;
@@ -20,6 +22,19 @@ final class AppCatalog {
   final Handler main = new Handler(Looper.getMainLooper());
   final ThreadPoolExecutor worker = new ThreadPoolExecutor(0, 1, 10, TimeUnit.SECONDS,
       new LinkedBlockingQueue<Runnable>(), r -> new Thread(r, "launcher-apps"));
+  // Metadata never waits behind resource decoding. Only the icon lane is priority ordered.
+  final ThreadPoolExecutor iconWorker = new ThreadPoolExecutor(1, 1, 10, TimeUnit.SECONDS,
+      new PriorityBlockingQueue<Runnable>(11, (x,y) -> {
+        int a=x instanceof IconJob?((IconJob)x).priority:2;
+        int b=y instanceof IconJob?((IconJob)y).priority:2;
+        if(a!=b)return Integer.compare(a,b);
+        return x instanceof IconJob && y instanceof IconJob
+            ? Long.compare(((IconJob)x).sequence,((IconJob)y).sequence):0;
+      }), r -> new Thread(r, "launcher-icons"));
+  final Map<String,IconJob> jobs = new HashMap<String,IconJob>();
+  final Set<ImageView> observed = Collections.newSetFromMap(new WeakHashMap<ImageView,Boolean>());
+  final Set<ImageView> detached = Collections.newSetFromMap(new WeakHashMap<ImageView,Boolean>());
+  long sequence;
   final Changed changed;
   final Set<String> missing = new HashSet<String>();
   final Map<String,ApplicationInfo> pins = new HashMap<String,ApplicationInfo>();
@@ -54,7 +69,7 @@ final class AppCatalog {
   void ensure() { if (!closed && !loaded && !scanning) scan(); }
   void invalidate() {
     if (closed) return;
-    generation++; loaded = false; missing.clear(); pins.clear(); icons.evictAll(); waiting.clear();
+    generation++; loaded = false; missing.clear(); pins.clear(); icons.evictAll(); cancelJobs();
     ensure();
   }
   void scan() {
@@ -114,35 +129,106 @@ final class AppCatalog {
     }
     catch (PackageManager.NameNotFoundException gone) { missing.add(pkg); throw gone; }
   }
+  /** All subscriber/queue bookkeeping belongs to the main thread; workers see cancellation only. */
+  boolean visible(ImageView view) {
+    return view.isAttachedToWindow() && view.isShown() && view.getGlobalVisibleRect(new Rect());
+  }
+  void refresh(ImageView view) {
+    ApplicationInfo info=bound.get(view);
+    if(info==null||closed||detached.contains(view))return;
+    String key=iconKey(info.packageName,iconSize(view));
+    if(!key.equals(requests.get(view)))bind(view,info);
+    else if(visible(view))refreshPriorities();
+    else reprioritize(jobs.get(key));
+  }
+  void refreshPriorities() {
+    for(IconJob job:new ArrayList<IconJob>(jobs.values()))reprioritize(job);
+  }
+  void reprioritize(IconJob job) {
+    if(job==null||job.cancelled)return;
+    List<WeakReference<ImageView>> targets=waiting.get(job.key);
+    boolean foreground=false;
+    if(targets!=null)for(Iterator<WeakReference<ImageView>> it=targets.iterator();it.hasNext();) {
+      ImageView target=it.next().get();
+      if(target==null||!job.key.equals(requests.get(target)))it.remove();
+      else if(visible(target))foreground=true;
+    }
+    if(targets==null||targets.isEmpty()){cancelJob(job);return;}
+    int priority=foreground?0:1;
+    if(priority!=job.priority) {
+      boolean queued=iconWorker.remove(job);job.priority=priority;
+      if(queued)iconWorker.execute(job);
+    }
+  }
+  void cancelJob(IconJob job) {
+    job.cancelled=true;iconWorker.remove(job);
+    if(jobs.get(job.key)==job){jobs.remove(job.key);waiting.remove(job.key);}
+  }
+  void cancelJobs() {
+    for(IconJob job:new ArrayList<IconJob>(jobs.values()))cancelJob(job);
+  }
+  void cancel(ImageView view) {
+    String key=requests.remove(view);
+    if(key!=null)reprioritize(jobs.get(key));
+  }
+  void unbindTree(View view) {
+    if(view instanceof ImageView) {
+      ImageView image=(ImageView)view;cancel(image);bound.remove(image);detached.remove(image);
+    } else if(view instanceof ViewGroup) {
+      ViewGroup group=(ViewGroup)view;
+      for(int n=0;n<group.getChildCount();n++)unbindTree(group.getChildAt(n));
+    }
+  }
   void bind(ImageView view, ApplicationInfo info) {
-    if(!bound.containsKey(view))view.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
-      ImageView image=(ImageView)v;ApplicationInfo current=bound.get(image);
-      if(current!=null&&!closed&&!iconKey(current.packageName,iconSize(image)).equals(requests.get(image)))bind(image,current);
-    });
-    bound.put(view,info);
-    final String pkg=info.packageName; final int size=iconSize(view); final String key=iconKey(pkg,size);
-    view.setTag(pkg);requests.put(view,key);view.setScaleType(ImageView.ScaleType.CENTER);
+    if(closed)return;
+    if(observed.add(view)) {
+      view.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->refresh((ImageView)v));
+      view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+        public void onViewAttachedToWindow(View v){detached.remove((ImageView)v);refresh((ImageView)v);}
+        public void onViewDetachedFromWindow(View v){detached.add((ImageView)v);cancel((ImageView)v);}
+      });
+    }
+    final String pkg=info.packageName;final int size=iconSize(view);final String key=iconKey(pkg,size);
+    if(!key.equals(requests.get(view)))cancel(view);
+    bound.put(view,info);view.setTag(pkg);requests.put(view,key);view.setScaleType(ImageView.ScaleType.CENTER);
+    if(visible(view))refreshPriorities();
     Bitmap cached=icons.get(key);
     view.setImageDrawable(cached==null?null:new BitmapDrawable(context.getResources(),cached));
-    if(cached!=null||closed)return;
+    if(cached!=null||closed||detached.contains(view))return;
     List<WeakReference<ImageView>> targets=waiting.get(key);
-    if(targets!=null){for(WeakReference<ImageView> ref:targets)if(ref.get()==view)return;targets.add(new WeakReference<ImageView>(view));return;}
+    if(targets!=null) {
+      for(WeakReference<ImageView> ref:targets)if(ref.get()==view){reprioritize(jobs.get(key));return;}
+      targets.add(new WeakReference<ImageView>(view));reprioritize(jobs.get(key));return;
+    }
     targets=new ArrayList<WeakReference<ImageView>>();targets.add(new WeakReference<ImageView>(view));waiting.put(key,targets);
-    final int token=generation;iconLoads++;
-    worker.execute(()->{
+    IconJob job=new IconJob(info,size,key);jobs.put(key,job);iconLoads++;
+    job.priority=visible(view)?0:1;iconWorker.execute(job);
+  }
+  final class IconJob implements Runnable {
+    final ApplicationInfo info;final int size,token;final String key;final long sequence;
+    volatile boolean cancelled;volatile int priority;
+    IconJob(ApplicationInfo info,int size,String key) {
+      this.info=info;this.size=size;this.key=key;this.token=generation;this.sequence=AppCatalog.this.sequence++;
+    }
+    public void run() {
+      if(cancelled)return;
       Bitmap bitmap=null;
       try{bitmap=AppIcon.render(AppIcon.load(context,info,size),size);}catch(RuntimeException unavailable){}
       final Bitmap result=bitmap;
+      if(cancelled)return; // Native resource decoding is not safely interruptible; discard its obsolete result.
       main.post(()->{
-        if(closed||token!=generation)return;
-        List<WeakReference<ImageView>> pending=waiting.remove(key);
+        if(closed||cancelled||token!=generation||jobs.get(key)!=this)return;
+        jobs.remove(key);List<WeakReference<ImageView>> pending=waiting.remove(key);
         if(result!=null)icons.put(key,result);
         if(pending!=null)for(WeakReference<ImageView> ref:pending){ImageView target=ref.get();
-          if(target!=null&&pkg.equals(target.getTag())&&key.equals(requests.get(target))&&key.equals(iconKey(pkg,iconSize(target))))
+          if(target!=null&&info.packageName.equals(target.getTag())&&key.equals(requests.get(target))&&key.equals(iconKey(info.packageName,iconSize(target))))
             target.setImageDrawable(result==null?null:new BitmapDrawable(context.getResources(),result));
         }
       });
-    });
+    }
   }
-  void close() { bound.clear(); requests.clear(); closed = true; generation++; waiting.clear(); icons.evictAll(); main.removeCallbacksAndMessages(null); worker.shutdownNow(); }
+  void close() {
+    closed=true;generation++;cancelJobs();bound.clear();requests.clear();observed.clear();detached.clear();
+    icons.evictAll();main.removeCallbacksAndMessages(null);worker.shutdownNow();iconWorker.shutdownNow();
+  }
 }

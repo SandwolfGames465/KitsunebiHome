@@ -111,12 +111,12 @@ public class HomeShortcutsRobolectricTest {
  @Test public void realHomeGridLoadsShortcutLabelIconAndRemovalPersists()throws Exception{
   String key=HomeShortcuts.stage(c,HomeShortcuts.legacy(c,result()));assertTrue(HomeShortcuts.addHome(c,key));
   launcher=Robolectric.buildActivity(MainActivity.class).setup().visible();MainActivity a=launcher.get();
-  for(int n=0;n<3;n++){a.catalog().worker.submit(()->{}).get(10,TimeUnit.SECONDS);Shadows.shadowOf(Looper.getMainLooper()).idle();}
+  for(int n=0;n<3;n++){a.catalog().worker.submit(()->{}).get(10,TimeUnit.SECONDS);a.catalog().iconWorker.submit(()->{}).get(10,TimeUnit.SECONDS);Shadows.shadowOf(Looper.getMainLooper()).idle();}
   a.select("home");IconSurface home=null;for(IconSurface surface:a.page.iconSurfaces)if(IconLayout.HOME.equals(surface.container))home=surface;
   assertNotNull(home);assertEquals(1,home.model().size());IconLayout.Item item=home.model().get(0);
   assertTrue(home.eligible(item));LinearLayout cell=(LinearLayout)home.create(item,0);
   assertEquals("An activity",((TextView)cell.getChildAt(1)).getText().toString());
-  a.catalog().worker.submit(()->{}).get(10,TimeUnit.SECONDS);Shadows.shadowOf(Looper.getMainLooper()).idle();
+  a.catalog().worker.submit(()->{}).get(10,TimeUnit.SECONDS);a.catalog().iconWorker.submit(()->{}).get(10,TimeUnit.SECONDS);Shadows.shadowOf(Looper.getMainLooper()).idle();
   assertNotNull(((ImageView)cell.getChildAt(0)).getDrawable());noTargetLaunched(a);
   HomeShortcuts.remove(a,key);assertNull(HomeShortcuts.read(c,key));assertEquals("",a.sp.getString("homeApps",""));
   assertFalse(IconLayout.read(a.sp,Collections.emptyList()).row(IconLayout.HOME).stream().anyMatch(i->key.equals(i.key)));

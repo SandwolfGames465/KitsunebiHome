@@ -33,7 +33,7 @@ public class AppCacheActivityRobolectricTest {
     }
     controller=Robolectric.buildActivity(MainActivity.class).setup().visible();a=controller.get();drain();
   }
-  void drain() throws Exception {for(int n=0;n<5;n++){a.catalog().worker.submit(()->{}).get(10,TimeUnit.SECONDS);Shadows.shadowOf(Looper.getMainLooper()).idle();}}
+  void drain() throws Exception {for(int n=0;n<5;n++){a.catalog().worker.submit(()->{}).get(10,TimeUnit.SECONDS);a.catalog().iconWorker.submit(()->{}).get(10,TimeUnit.SECONDS);Shadows.shadowOf(Looper.getMainLooper()).idle();}}
   @After public void after(){if(a!=null){a.h.removeCallbacksAndMessages(null);controller.pause().stop().destroy();}}
   @Test public void tabChangesUseSnapshotWithoutRescans() throws Exception {
     int count=a.catalog().scans;assertEquals(2,a.allApps.size());

@@ -38,7 +38,7 @@ public class AppCatalogRobolectricTest {
   }
   void drain() throws Exception {
     for(int n=0;n<4;n++){
-      cache.worker.submit(()->{}).get(10,TimeUnit.SECONDS);
+      cache.worker.submit(()->{}).get(10,TimeUnit.SECONDS);cache.iconWorker.submit(()->{}).get(10,TimeUnit.SECONDS);
       Shadows.shadowOf(Looper.getMainLooper()).idle();
     }
   }

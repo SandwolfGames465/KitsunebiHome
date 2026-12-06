@@ -62,14 +62,14 @@ public class IconDensityRobolectricTest {
    AppCatalog cache=new AppCatalog(c,()->{});ApplicationInfo info=new ApplicationInfo();info.packageName="synthetic.resize";
    ImageView image=new ImageView(c);image.setLayoutParams(new android.widget.LinearLayout.LayoutParams(288,288));cache.bind(image,info);image.layout(0,0,288,288);
    image.setLayoutParams(new android.widget.LinearLayout.LayoutParams(144,144));image.layout(0,0,144,144);
-   cache.worker.submit(()->{}).get(10,TimeUnit.SECONDS);Shadows.shadowOf(Looper.getMainLooper()).idle();
+   cache.worker.submit(()->{}).get(10,TimeUnit.SECONDS);cache.iconWorker.submit(()->{}).get(10,TimeUnit.SECONDS);Shadows.shadowOf(Looper.getMainLooper()).idle();
    assertEquals(2,cache.iconLoads);assertEquals(0,cache.scans);assertEquals(144,((BitmapDrawable)image.getDrawable()).getBitmap().getWidth());cache.close();
  }
  @Test public void cacheKeysUseActualSlotPixelsAndResizeCannotPublishStaleRaster()throws Exception{
    AppCatalog cache=new AppCatalog(c,()->{});ApplicationInfo info=new ApplicationInfo();info.packageName="synthetic.test";
    ImageView image=new ImageView(c);image.setLayoutParams(new android.widget.LinearLayout.LayoutParams(288,288));cache.bind(image,info);assertEquals(288,cache.iconSize(image));
    image.setLayoutParams(new android.widget.LinearLayout.LayoutParams(144,144));cache.bind(image,info);
-   cache.worker.submit(()->{}).get(10,TimeUnit.SECONDS);Shadows.shadowOf(Looper.getMainLooper()).idle();
+   cache.worker.submit(()->{}).get(10,TimeUnit.SECONDS);cache.iconWorker.submit(()->{}).get(10,TimeUnit.SECONDS);Shadows.shadowOf(Looper.getMainLooper()).idle();
    assertEquals(144,((BitmapDrawable)image.getDrawable()).getBitmap().getWidth());assertEquals(ImageView.ScaleType.CENTER,image.getScaleType());assertEquals(2,cache.iconLoads);
    cache.bind(image,info);assertEquals(2,cache.iconLoads);assertNotEquals(cache.iconKey(info.packageName,144),cache.iconKey(info.packageName,288));cache.close();
  }

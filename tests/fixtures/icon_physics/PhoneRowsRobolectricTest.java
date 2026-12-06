@@ -37,7 +37,7 @@ public class PhoneRowsRobolectricTest {
   h=height;RuntimeEnvironment.setQualifiers("sw"+(w/2)+"dp-w"+(w/2)+"dp-h"+(height/2)+"dp-port-xhdpi");Display d=((WindowManager)RuntimeEnvironment.getApplication().getSystemService(Context.WINDOW_SERVICE)).getDefaultDisplay();
   Shadows.shadowOf(d).setWidth(w);Shadows.shadowOf(d).setHeight(h);Shadows.shadowOf(d).setRealWidth(w);Shadows.shadowOf(d).setRealHeight(h);
   controller=Robolectric.buildActivity(MainActivity.class).setup().visible();a=controller.get();
-  for(int n=0;n<3;n++){a.catalog().worker.submit(()->{}).get(10,java.util.concurrent.TimeUnit.SECONDS);Shadows.shadowOf(Looper.getMainLooper()).idle();}
+  for(int n=0;n<3;n++){a.catalog().worker.submit(()->{}).get(10,java.util.concurrent.TimeUnit.SECONDS);a.catalog().iconWorker.submit(()->{}).get(10,java.util.concurrent.TimeUnit.SECONDS);Shadows.shadowOf(Looper.getMainLooper()).idle();}
  }
  @After public void stop(){OsdDialog.dismissAll();if(controller!=null)controller.pause().stop().destroy();}
  void layout(){for(int pass=0;pass<3;pass++){View v=a.getWindow().getDecorView();v.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));v.layout(0,0,w,h);Shadows.shadowOf(Looper.getMainLooper()).idle();}}

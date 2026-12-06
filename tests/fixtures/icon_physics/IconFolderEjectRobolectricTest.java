@@ -38,7 +38,7 @@ public class IconFolderEjectRobolectricTest {
     // This fixture exercises post-setup interaction, not the upgrade setup prompt.
     BackendSetup.select(app,BackendHandoff.Mode.NORMAL);
     controller=Robolectric.buildActivity(MainActivity.class).setup().visible();a=controller.get();controller.windowFocusChanged(true);
-    for(int n=0;n<3;n++){a.catalog().worker.submit(()->{}).get(10,java.util.concurrent.TimeUnit.SECONDS);Shadows.shadowOf(Looper.getMainLooper()).idle();}
+    for(int n=0;n<3;n++){a.catalog().worker.submit(()->{}).get(10,java.util.concurrent.TimeUnit.SECONDS);a.catalog().iconWorker.submit(()->{}).get(10,java.util.concurrent.TimeUnit.SECONDS);Shadows.shadowOf(Looper.getMainLooper()).idle();}
   }
   @After public void after(){OsdDialog.dismissAll();if(a!=null){a.icons().cancel();a.h.removeCallbacksAndMessages(null);}if(controller!=null)controller.pause().stop().destroy();}
   void advance(long ms){Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms));}
