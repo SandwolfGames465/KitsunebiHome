@@ -43,7 +43,7 @@ public class PhoneRowsRobolectricTest {
  void layout(){for(int pass=0;pass<3;pass++){View v=a.getWindow().getDecorView();v.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));v.layout(0,0,w,h);Shadows.shadowOf(Looper.getMainLooper()).idle();}}
  IconGrid grid(String page){a.select(page);layout();for(IconSurface s:a.page.iconSurfaces)if(s instanceof IconGrid && page.equals(s.container))return (IconGrid)s;throw new AssertionError(page);}
  void geometry(String page,int rows){
-  IconGrid g=grid(page);assertEquals(w/2<384?4:5,g.lm.getSpanCount());assertEquals(rows,PhoneGridRows.from(a));
+  IconGrid g=grid(page);assertEquals(4,g.lm.getSpanCount());assertEquals(rows,PhoneGridRows.from(a));
   // Home's optional widget header keeps its existing natural size and scrolling behavior.
   g.lm.scrollToPositionWithOffset(g.headerCount(),0);layout();
   cells(g,rows);
@@ -70,7 +70,7 @@ public class PhoneRowsRobolectricTest {
   g.lm.scrollToPositionWithOffset(g.headerCount(),0);layout();
   assertEquals(oldHeight-111,g.rv.getHeight());cells(g,6);
  }
- @Test public void widePhoneKeepsFiveColumns() throws Exception {w=822;start(1782);geometry("apps",6);geometry("home",6);}
+ @Test public void widePhoneHasFourColumns() throws Exception {w=822;start(1782);geometry("apps",6);geometry("home",6);}
  @Test public void tabletAndFlipStayOutOfPhonePolicy(){
   RuntimeEnvironment.setQualifiers("sw600dp-w600dp-h1024dp-port-mdpi");
   controller=Robolectric.buildActivity(MainActivity.class).setup().visible();a=controller.get();

@@ -42,7 +42,8 @@ with tempfile.TemporaryDirectory(prefix='icon-physics-') as tmp:
     package = dst/'com/android/cts/kitsunebihome'
     telemetry_only = {'VlcFullLogsRobolectricTest.java', 'PerformanceInteractionActivityRobolectricTest.java'}
     has_telemetry = (repo/'src-temp').is_dir() and os.environ.get('PERFORMANCE_REPORT_TEST') == '1'
-    for path in physics.glob('*.java'):
+    column_test = fixture/'IconGridColumnsRobolectricTest.java'
+    for path in list(physics.glob('*.java')) + [column_test]:
         if path.name in telemetry_only and not has_telemetry:
             continue
         shutil.copy(path, package/path.name)
@@ -70,6 +71,7 @@ with tempfile.TemporaryDirectory(prefix='icon-physics-') as tmp:
     write_pom()
     # This workspace is new for every invocation, so reports cannot come from an older run.
     wanted = {q.stem for q in physics.glob('*.java') if '@Test' in q.read_text() and (q.name not in telemetry_only or has_telemetry)}
+    wanted.add(column_test.stem)
     if os.environ.get('ONLY_TESTS'):
         patterns = os.environ['ONLY_TESTS'].split(',')
         wanted = {w for w in wanted if any(fnmatch.fnmatchcase(w, p) for p in patterns)}

@@ -44,14 +44,15 @@ abstract class IconSurface {
     View v;
     if(item==null||!eligible(item))v=a.emptyDock(index);
     else if(IconLayout.folder(item.key)){
-      LinearLayout c=new LinearLayout(a);c.setOrientation(LinearLayout.VERTICAL);c.setGravity(Gravity.CENTER_HORIZONTAL);
+      LinearLayout c=!IconLayout.DOCK.equals(container)&&PhonePortraitCell.enabled(a)?new PhonePortraitCell(a):new LinearLayout(a);c.setOrientation(LinearLayout.VERTICAL);c.setGravity(Gravity.CENTER_HORIZONTAL);
       c.setPadding(a.dp(4),a.dp(6),a.dp(4),a.dp(6));c.setFocusable(true);c.setClickable(true);c.setBackground(a.focusBg(0));
       TextView icon=new TextView(a);icon.setText("\uD83D\uDCC1");icon.setTextSize(a.land?36:32);icon.setGravity(Gravity.CENTER);
-      int size=a.dp(a.land?56:48);c.addView(icon,new LinearLayout.LayoutParams(size,size));
+      int size=a.dp(c instanceof PhonePortraitCell?60:a.land?56:48);c.addView(icon,new LinearLayout.LayoutParams(size,size));
       TextView title=new TextView(a);title.setText(IconLayout.name(item.key));title.setTextSize(a.land?14:12);title.setTextColor(-1);title.setMaxLines(1);title.setGravity(Gravity.CENTER);a.shadow(title);
+      if(c instanceof PhonePortraitCell)title.setEllipsize(android.text.TextUtils.TruncateAt.END);
       c.addView(title,new LinearLayout.LayoutParams(-1,-2));v=c;
     }else {
-      try{ApplicationInfo ai=a.catalog().info(item.key);v=a.cell(ai,0,IconLayout.HOME.equals(container));}
+      try{ApplicationInfo ai=a.catalog().info(item.key);v=IconLayout.DOCK.equals(container)?a.cell(ai,0,false):a.bindGridCell(null,ai,IconLayout.HOME.equals(container));}
       catch(Exception e){v=new View(a);}
     }
     a.styleTabletCell(v, false);

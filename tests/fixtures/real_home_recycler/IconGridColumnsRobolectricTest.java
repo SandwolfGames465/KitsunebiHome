@@ -48,7 +48,7 @@ public class IconGridColumnsRobolectricTest {
   }
   void dock(int want){
     assertEquals(want,a.dockCols());assertNotNull(a.dockRow1);assertNotNull(a.dockRow2);
-    assertEquals(want,a.dockRow1.getColumnCount());assertEquals(want,a.dockRow2.getColumnCount());
+    assertEquals(a.land?1:want,a.dockRow1.getColumnCount());assertEquals(a.land?1:want,a.dockRow2.getColumnCount());
     assertEquals(want,a.dockRow1.getChildCount());assertEquals(want,a.dockRow2.getChildCount());
   }
   void pages(int want,boolean withApps){
@@ -58,8 +58,8 @@ public class IconGridColumnsRobolectricTest {
     dock(a.sp.getInt("dockCols",5));
     a.select("apps");currentGrid(want,true);
     if(withApps)assertTrue(((ViewGroup)a.page.view).getChildAt(((ViewGroup)a.page.view).getChildCount()-1) instanceof RecyclerView);
-    // Games retains its preexisting 5/8 layout, even on the new 4/7 class.
-    a.select("games");currentGrid(a.land?8:5,true);assertEquals(a.land?8:5,a.cols());
+    // Games uses four portrait phone columns but retains its legacy landscape and natural row layout.
+    a.select("games");currentGrid(a.land?8:4,true);assertEquals(a.land?8:5,a.cols());
     a.select("home");dock(a.sp.getInt("dockCols",5));
   }
   void check(int want,boolean withApps){start(withApps);pages(want,withApps);}
@@ -70,17 +70,17 @@ public class IconGridColumnsRobolectricTest {
     a.onConfigurationChanged(new android.content.res.Configuration(a.getResources().getConfiguration()));
     assertNotSame("configuration callback rebuilds",oldRoot,a.root);
   }
-  @Test @Config(qualifiers="sw319dp-w319dp-h640dp-port-mdpi") public void below320PortraitKeepsFive(){check(5,true);}
+  @Test @Config(qualifiers="sw319dp-w319dp-h640dp-port-mdpi") public void below320PortraitFour(){check(4,true);}
   @Test @Config(qualifiers="sw319dp-w960dp-h319dp-land-mdpi") public void below320LandscapeKeepsEight(){check(8,true);}
   @Test @Config(qualifiers="sw320dp-w320dp-h640dp-port-mdpi") public void at320PortraitFour(){check(4,true);}
   @Test @Config(qualifiers="sw320dp-w960dp-h320dp-land-mdpi") public void at320LandscapeSeven(){check(7,true);}
   @Test @Config(qualifiers="sw383dp-w383dp-h640dp-port-mdpi") public void at383PortraitFour(){check(4,true);}
   @Test @Config(qualifiers="sw383dp-w960dp-h383dp-land-mdpi") public void at383LandscapeSeven(){check(7,true);}
-  @Test @Config(qualifiers="sw384dp-w384dp-h640dp-port-mdpi") public void at384PortraitFive(){check(5,true);}
+  @Test @Config(qualifiers="sw384dp-w384dp-h640dp-port-mdpi") public void at384PortraitFour(){check(4,true);}
   @Test @Config(qualifiers="sw384dp-w960dp-h384dp-land-mdpi") public void at384LandscapeEight(){check(8,true);}
   @Test public void emptyPortraitAppsFallbackFour(){check(4,false);}
   @Test @Config(qualifiers="sw320dp-w960dp-h320dp-land-mdpi") public void emptyLandscapeAppsFallbackSeven(){check(7,false);}
-  @Test @Config(qualifiers="sw384dp-w384dp-h640dp-port-mdpi") public void emptyWideClassPortraitFive(){check(5,false);}
+  @Test @Config(qualifiers="sw384dp-w384dp-h640dp-port-mdpi") public void emptyWideClassPortraitFour(){check(4,false);}
   @Test @Config(qualifiers="sw384dp-w960dp-h384dp-land-mdpi") public void emptyWideClassLandscapeEight(){check(8,false);}
   @Test @Config(qualifiers="sw800dp-w1280dp-h800dp-land-mdpi") public void wideTabletStillEight(){check(8,true);}
   @Test @Config(qualifiers="sw320dp-w320dp-h640dp-port-mdpi") public void rotateSmallClassBothWays(){
@@ -90,7 +90,7 @@ public class IconGridColumnsRobolectricTest {
   }
   @Test @Config(qualifiers="sw384dp-w960dp-h384dp-land-mdpi") public void rotateLargeClassBothWays(){
     start(true);pages(8,true);
-    change("sw384dp-w384dp-h960dp-port-mdpi");pages(5,true);
+    change("sw384dp-w384dp-h960dp-port-mdpi");pages(4,true);
     change("sw384dp-w960dp-h384dp-land-mdpi");pages(8,true);
   }
   @Test @Config(qualifiers="sw320dp-w960dp-h320dp-land-mdpi") public void wideWindowDoesNotPromoteSmallestWidthClass(){
@@ -108,9 +108,9 @@ public class IconGridColumnsRobolectricTest {
   }
   @Test @Config(qualifiers="sw383dp-w383dp-h900dp-port-mdpi") public void portraitResizeRecomputesClassBothWays(){
     start(true);pages(4,true);
-    change("sw384dp-w384dp-h900dp-port-mdpi");pages(5,true);
+    change("sw384dp-w384dp-h900dp-port-mdpi");pages(4,true);
     change("sw383dp-w383dp-h900dp-port-mdpi");pages(4,true);
-    change("sw319dp-w319dp-h900dp-port-mdpi");pages(5,true);
+    change("sw319dp-w319dp-h900dp-port-mdpi");pages(4,true);
     change("sw320dp-w320dp-h900dp-port-mdpi");pages(4,true);
   }
   @Test public void everyDockSettingSurvivesRotationAndResize(){
@@ -120,7 +120,7 @@ public class IconGridColumnsRobolectricTest {
       change("sw320dp-w320dp-h960dp-port-mdpi");pages(4,true);dock(n);
       change("sw320dp-w960dp-h320dp-land-mdpi");pages(7,true);dock(n);
       change("sw384dp-w960dp-h384dp-land-mdpi");pages(8,true);dock(n);
-      change("sw384dp-w384dp-h960dp-port-mdpi");pages(5,true);dock(n);
+      change("sw384dp-w384dp-h960dp-port-mdpi");pages(4,true);dock(n);
       assertEquals(n,a.sp.getInt("dockCols",0));
     }
   }
@@ -128,7 +128,7 @@ public class IconGridColumnsRobolectricTest {
     start(true);a.sp.edit().putBoolean("hideDock",true).putInt("dockCols",6).commit();
     change("sw320dp-w960dp-h320dp-land-mdpi");assertEquals(7,a.homeAppsCols());
     assertNull(a.dockRow1);assertNull(a.dockRow2);
-    change("sw384dp-w384dp-h960dp-port-mdpi");assertEquals(5,a.homeAppsCols());
+    change("sw384dp-w384dp-h960dp-port-mdpi");assertEquals(4,a.homeAppsCols());
     assertNull(a.dockRow1);assertNull(a.dockRow2);assertEquals(6,a.dockCols());
   }
   @Test public void dpadMovesByResponsiveColumnCount(){

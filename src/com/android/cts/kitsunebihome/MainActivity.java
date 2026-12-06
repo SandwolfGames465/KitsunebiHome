@@ -693,6 +693,7 @@ public class MainActivity extends Activity {
   int homeAppsCols() {
     if (compact()) return 3;
     if (tablet != null) return tablet.columns;
+    if (PhonePortraitCell.enabled(this)) return 4;
     int sw = getResources().getConfiguration().smallestScreenWidthDp;
     if (sw < 320) return cols();
     return land ? (sw < 384 ? 7 : 8) : (sw < 384 ? 4 : 5);
@@ -921,16 +922,22 @@ public class MainActivity extends Activity {
     return bindCell(null, a, w, home);
   }
   View bindCell(View recycled, final ApplicationInfo a, int w, final boolean home) {
+    return bindCell(recycled, a, w, home, false);
+  }
+  View bindGridCell(View recycled, final ApplicationInfo a, final boolean home) {
+    return bindCell(recycled, a, 0, home, true);
+  }
+  private View bindCell(View recycled, final ApplicationInfo a, int w, final boolean home, boolean grid) {
     LinearLayout c;
     if (recycled instanceof LinearLayout && ((LinearLayout) recycled).getChildCount() == 2
         && ((LinearLayout) recycled).getChildAt(0) instanceof ImageView) {
       c = (LinearLayout) recycled;
       ((TextView) c.getChildAt(1)).setText(catalog().label(a));
     } else {
-    c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setGravity(Gravity.CENTER_HORIZONTAL);
+    c = grid && PhonePortraitCell.enabled(this) ? new PhonePortraitCell(this) : new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setGravity(Gravity.CENTER_HORIZONTAL);
     c.setPadding(dp(4), dp(6), dp(4), dp(6)); c.setFocusable(true); c.setClickable(true); c.setBackground(focusBg(0));
     ImageView iv = new ImageView(this);
-    int s = dp(land ? 56 : 48); c.addView(iv, new LinearLayout.LayoutParams(s, s));
+    int s = dp(c instanceof PhonePortraitCell ? 60 : land ? 56 : 48); c.addView(iv, new LinearLayout.LayoutParams(s, s));
     TextView t = new TextView(this); t.setText(catalog().label(a)); t.setTextSize(land ? 14 : 12); t.setMaxLines(1); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
     t.setGravity(Gravity.CENTER); t.setTextColor(0xffffffff); shadow(t); c.addView(t, new LinearLayout.LayoutParams(-1, -2));
     }
@@ -1114,7 +1121,7 @@ public class MainActivity extends Activity {
   String openFolder = null;
 
   View grid(List<ApplicationInfo> l) { return grid(l, false); }
-  View grid(List<ApplicationInfo> l, final boolean home) { return grid(l, home, cols()); }
+  View grid(List<ApplicationInfo> l, final boolean home) { return grid(l, home, PhonePortraitCell.enabled(this) ? 4 : cols()); }
   View grid(List<ApplicationInfo> l, final boolean home, int columns) {
     GridView g = new GridView(this); g.setNumColumns(columns); g.setSelector(new ColorDrawable(0)); g.setPadding(dp(8), dp(4), dp(8), dp(4));
     final List<ApplicationInfo> ll = l;
@@ -1122,7 +1129,7 @@ public class MainActivity extends Activity {
       public int getCount() { return ll.size(); }
       public Object getItem(int i) { return ll.get(i); }
       public long getItemId(int i) { return i; }
-      public View getView(int i, View cv, ViewGroup p) { return bindCell(cv, ll.get(i), 0, home); }
+      public View getView(int i, View cv, ViewGroup p) { return bindGridCell(cv, ll.get(i), home); }
     });
     return g;
   }

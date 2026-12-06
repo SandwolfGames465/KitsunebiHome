@@ -73,4 +73,16 @@ public class IconDensityRobolectricTest {
    assertEquals(144,((BitmapDrawable)image.getDrawable()).getBitmap().getWidth());assertEquals(ImageView.ScaleType.CENTER,image.getScaleType());assertEquals(2,cache.iconLoads);
    cache.bind(image,info);assertEquals(2,cache.iconLoads);assertNotEquals(cache.iconKey(info.packageName,144),cache.iconKey(info.packageName,288));cache.close();
  }
+ @Test public void newPhoneSlotsKeepTinyArtworkIntrinsicAtEveryPreviewSize() throws Exception {
+   Drawable source=resource("fixture_icon_tiny","drawable",165,440);
+   for(int size:new int[]{90,105,165}){
+     Bitmap b=AppIcon.render(source,size);int first=(size-24)/2;
+     assertEquals(size,b.getWidth());int min=size,max=-1;
+     for(int x=0;x<size;x++)if(Color.alpha(b.getPixel(x,size/2))>0){min=Math.min(min,x);max=x;}
+     double coverage=0;for(int x=0;x<size;x++)coverage+=Color.alpha(b.getPixel(x,size/2))/255.0;
+     assertEquals("intrinsic 24px coverage, odd centers have two half-alpha edges",24,coverage,.02);
+     assertEquals(24+size%2,max-min+1);
+     assertEquals(first,min);
+   }
+ }
 }

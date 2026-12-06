@@ -64,7 +64,7 @@ final class IconGrid extends IconSurface {
           springs.reset(h.itemView); FrameLayout box=(FrameLayout)h.itemView;
           View old=box.getChildCount()==1?box.getChildAt(0):null;
           View child=null;
-          if(!IconLayout.folder(item.key))try{child=a.bindCell(old,a.catalog().info(item.key),0,IconLayout.HOME.equals(container));}catch(Exception gone){}
+          if(!IconLayout.folder(item.key))try{child=a.bindGridCell(old,a.catalog().info(item.key),IconLayout.HOME.equals(container));}catch(Exception gone){}
           if(child==null)child=create(item,model().indexOf(item));
           if(child!=old){box.removeAllViews();box.addView(child,new FrameLayout.LayoutParams(-1,phoneRows > 0 ? -1 : -2));}
           a.styleTabletCell(child, true);

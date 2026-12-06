@@ -297,11 +297,11 @@ public class TabletSizingRobolectricTest {
     assertFalse(base.sameReading(new TabletLayout.Sample(0,1,0,160,600,1024,600,1024,170f,169.55f)));
     assertFalse(base.sameReading(null));
   }
-  @Test public void phoneAppearanceRemainsExactlyTheBaseline() throws Exception {
+  @Test public void portraitPhonePolicyChangesOnlyGridColumnsAndIconSlots() throws Exception {
     for(int sw:new int[]{320,411}){
       start(sw,240,false,Math.round(sw*1.5f),1280,false);assertNull(a.tablet);
-      assertEquals(sw==320?4:5,a.homeAppsCols());LinearLayout cell=firstCell();
-      assertEquals(a.dp(48),cell.getChildAt(0).getWidth());assertEquals(12*a.getResources().getDisplayMetrics().scaledDensity,((TextView)cell.getChildAt(1)).getTextSize(),0.01f);assertEquals(0,cell.getMinimumHeight());stop();
+      assertEquals(4,a.homeAppsCols());LinearLayout cell=firstCell();
+      assertEquals(a.dp(60),cell.getChildAt(0).getWidth());assertEquals(12*a.getResources().getDisplayMetrics().scaledDensity,((TextView)cell.getChildAt(1)).getTextSize(),0.01f);assertEquals(0,cell.getMinimumHeight());stop();
     }
   }
 }
