@@ -26,6 +26,33 @@ class FilesPage extends LinearLayout {
   private String focusName;
   private boolean pendingFocus;  // set only by explicit content navigation
 
+  private boolean observing;
+  private final android.content.SharedPreferences.OnSharedPreferenceChangeListener preferences =
+      new android.content.SharedPreferences.OnSharedPreferenceChangeListener() {
+    public void onSharedPreferenceChanged(android.content.SharedPreferences sp, String key) {
+      if (FileVisibility.KEY.equals(key)) refresh(false);
+    }
+  };
+  private final BroadcastReceiver media = new BroadcastReceiver() {
+    public void onReceive(Context c, Intent i) { refresh(false); }
+  };
+  private void observe(boolean on) {
+    if (on == observing) return;
+    if (on) {
+      IntentFilter filter = new IntentFilter();
+      filter.addAction(Intent.ACTION_MEDIA_MOUNTED); filter.addAction(Intent.ACTION_MEDIA_UNMOUNTED);
+      filter.addAction(Intent.ACTION_MEDIA_REMOVED); filter.addAction(Intent.ACTION_MEDIA_EJECT);
+      filter.addDataScheme("file");
+      // These are protected system broadcasts. No exported app command surface is added.
+      try { a.registerReceiver(media, filter); } catch (RuntimeException ignored) {}
+      a.sp.registerOnSharedPreferenceChangeListener(preferences);
+    } else {
+      try { a.unregisterReceiver(media); } catch (RuntimeException ignored) {}
+      a.sp.unregisterOnSharedPreferenceChangeListener(preferences);
+    }
+    observing = on;
+  }
+
   FilesPage(MainActivity a) {
     super(a); this.a = a; setOrientation(VERTICAL); setPadding(a.dp(12), a.dp(8), a.dp(12), a.dp(8));
     status = new TextView(a); status.setTextColor(0xffffffff); status.setShadowLayer(4f, 0f, 1.5f, 0xcc000000); status.setPadding(a.dp(4), a.dp(4), a.dp(4), a.dp(4));
@@ -43,18 +70,18 @@ class FilesPage extends LinearLayout {
     try { File p = dir.getParentFile(); if (p != null && !FileOps.isRoot(dir, roots(a)) && FileOps.rootOf(p, roots(a)) != null) up = p; } catch (Throwable e) {}
     focusName = dir.getName(); dir = up; refresh(true); return true;
   }
-  void detach() { detached = true; generation++; cancel.set(true); }
+  void detach() { observe(false); detached = true; generation++; cancel.set(true); }
   @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); detach(); }
-  @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); if (detached) { detached = false; cancel = new AtomicBoolean(); refresh(false); } }
+  @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); observe(true); if (detached) { detached = false; cancel = new AtomicBoolean(); refresh(false); } }
 
   static List<File> roots(Context c) {
     List<File> out = new ArrayList<File>(); Set<String> seen = new HashSet<String>();
     add(out, seen, Environment.getExternalStorageDirectory());
     File[] st = new File("/storage").listFiles();
-    if (st != null) for (File f : st) { String n = f.getName(); if (n.equals("self") || n.equals("emulated") || !f.isDirectory() || !f.canRead()) continue; add(out, seen, f); }
+    if (st != null) for (File f : st) { String n = f.getName(); if (n.equals("self") || n.equals("emulated") || !f.isDirectory()) continue; add(out, seen, f); }
     if (Build.VERSION.SDK_INT >= 19) {
       File[] ex = c.getExternalFilesDirs(null);
-      if (ex != null) for (File f : ex) { if (f == null) continue; String p = f.getAbsolutePath(); int i = p.indexOf("/Android/data/"); if (i > 0) { File r = new File(p.substring(0, i)); if (r.canRead()) add(out, seen, r); } }
+      if (ex != null) for (File f : ex) { if (f == null) continue; String p = f.getAbsolutePath(); int i = p.indexOf("/Android/data/"); if (i > 0) { File r = new File(p.substring(0, i)); add(out, seen, r); } }
     }
     return out;
   }
@@ -69,11 +96,12 @@ class FilesPage extends LinearLayout {
   private int lastAccess = -1;
   private static boolean hasAccess() { return Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager(); }
   /** MainActivity.onResume: refreshes only if the all-files permission state changed since last build. */
-  void onHostResume() { int now = hasAccess() ? 1 : 0; if (lastAccess != -1 && now != lastAccess) refresh(false); }
+  void onHostResume() { refresh(false); }
   private boolean hasFocusInside() { View fv = findFocus(); return fv != null; }
   void refresh(boolean explicit) {
     final boolean wantFocus = explicit || hasFocusInside();
     lastAccess = hasAccess() ? 1 : 0;
+    final boolean hidden = a.sp.getBoolean(FileVisibility.KEY, false);
     final int gen = ++generation; final File d = dir; final String want = focusName; focusName = null;
     say(d == null ? "Storage" : d.getAbsolutePath()); list.removeAllViews();
     if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
@@ -82,15 +110,17 @@ class FilesPage extends LinearLayout {
       put(t); return;
     }
     IO.execute(new Runnable() { public void run() {
-      final List<File> rs = roots(a); List<FileOps.Entry> es = null; String err = null;
-      if (d != null) { try { es = FileOps.list(d, rs); } catch (Exception e) { err = String.valueOf(e.getMessage()); } }
+      final List<File> rs = roots(a);
+      final List<File> visibleRoots = d == null ? FileVisibility.roots(rs, hidden) : rs;
+      List<FileOps.Entry> es = null; String err = null;
+      if (d != null) { try { es = FileVisibility.entries(FileOps.list(d, rs), hidden); } catch (Exception e) { err = String.valueOf(e.getMessage()); } }
       final List<FileOps.Entry> fes = es; final String ferr = err;
       a.runOnUiThread(new Runnable() { public void run() {
         if (gen != generation || detached) return;
         list.removeAllViews(); View focus = null;
         if (d == null) {
-          for (final File r : rs) { TextView t = row("\uD83D\uDCBE " + label(r), 0xffffffff, 0x88000000); t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { dir = r; refresh(true); }}); put(t); if (focus == null) focus = t; }
-          if (rs.isEmpty()) say("No storage found");
+          for (final File r : visibleRoots) { TextView t = row("\uD83D\uDCBE " + label(r), 0xffffffff, 0x88000000); t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { dir = r; refresh(true); }}); put(t); if (focus == null) focus = t; }
+          if (visibleRoots.isEmpty()) say("No storage found");
         } else if (ferr != null) {
           say(ferr); TextView t = row("\u2B06 Up", Accent.get(), 0x88000000); t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { back(); }}); put(t); focus = t;
         } else {

@@ -119,6 +119,7 @@ final class LauncherControls {
     m.add(new MenuEntry("Live TV Settings", "live"));
     m.add(new MenuEntry("Closed Captions", "captions"));
     m.add(new MenuEntry("Libraries & Paths", "libraries"));
+    m.add(new MenuEntry("File Manager Settings", "files"));
     if (SoftmodSettings.granted(c)) m.add(new MenuEntry(SoftmodSettings.LABEL, "softmod"));
     return m;
   }
@@ -134,6 +135,7 @@ final class LauncherControls {
     else if ("tabs".equals(section)) TabManagement.show(a);
     else if ("live".equals(section)) liveSettings(a);
     else if ("libraries".equals(section)) LibrarySettings.show(a);
+    else if ("files".equals(section)) fileSettings(a);
     else if ("softmod".equals(section)) { if (SoftmodSettings.granted(a)) SoftmodSettings.show(a); }
   }
   static void open(final MainActivity a, View anchor, String section) { open((Context) a, section); }
@@ -154,6 +156,17 @@ final class LauncherControls {
     final boolean on = sp(a).getBoolean(key, def);
     labels.add(label + ": " + (on ? "ON" : "OFF") + " (tap to change)");
     acts.add(new Runnable() { public void run() { sp(a).edit().putBoolean(key, !on).apply(); LauncherSync.changed(a); if (after != null) after.run(); }});
+  }
+
+  static void fileSettings(final Context a) {
+    final List<String> labels = new ArrayList<String>();
+    final List<Runnable> acts = new ArrayList<Runnable>();
+    toggleRow(a, labels, acts, "Show hidden files and disks", FileVisibility.KEY, false,
+        new Runnable() { public void run() { fileSettings(a); } });
+    new OsdDialog.Builder(a).setTitle("File Manager Settings")
+        .setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() {
+          public void onClick(DialogInterface d, int which) { acts.get(which).run(); }
+        }).setNegativeButton("Close", null).show();
   }
 
   /** Internal configuration stays in Context-only overlay windows. */
