@@ -19,10 +19,7 @@ final class AppIcon {
     if (d instanceof BitmapDrawable) {
       Bitmap b = ((BitmapDrawable)d).getBitmap(); return b == null ? -1 : Math.min(b.getWidth(),b.getHeight());
     }
-    if (Build.VERSION.SDK_INT >= 26 && d instanceof AdaptiveIconDrawable) {
-      AdaptiveIconDrawable a = (AdaptiveIconDrawable)d;
-      return Math.min(quality(a.getBackground()), quality(a.getForeground()));
-    }
+    if (Build.VERSION.SDK_INT >= 26) return Api26.quality(d);
     return 1000000; // Vector, color and framework drawables render directly at the requested bounds.
   }
   static boolean densityOnlyDirectory(String path) {
@@ -44,23 +41,21 @@ final class AppIcon {
   static Drawable resource(Resources r, ApplicationInfo app, int id, int target, int density,int depth) {
     if(depth>8)return null;
     Drawable best = null;
-    boolean xmlResource=false;
-    try{TypedValue v=new TypedValue();r.getValue(id,v,true);xmlResource=v.string!=null&&v.string.toString().endsWith(".xml");}catch(RuntimeException absent){}
-    // Resolve adaptive layer references separately so bitmap layers are decoded without density scaling.
-    if(Build.VERSION.SDK_INT>=26&&xmlResource)try(XmlResourceParser xml=r.getXml(id)) {
-      int bg=0,fg=0,mono=0;boolean adaptive=false;
-      for(int e=xml.next();e!=org.xmlpull.v1.XmlPullParser.END_DOCUMENT;e=xml.next())if(e==org.xmlpull.v1.XmlPullParser.START_TAG){
-        if("adaptive-icon".equals(xml.getName()))adaptive=true;
-        if("background".equals(xml.getName()))bg=xml.getAttributeResourceValue(ANDROID,"drawable",0);
-        if("foreground".equals(xml.getName()))fg=xml.getAttributeResourceValue(ANDROID,"drawable",0);
-        if("monochrome".equals(xml.getName()))mono=xml.getAttributeResourceValue(ANDROID,"drawable",0);
-      }
-      if(adaptive&&bg!=0&&fg!=0&&bg!=id&&fg!=id){
-        Drawable background=resource(r,app,bg,target,density,depth+1),foreground=resource(r,app,fg,target,density,depth+1);
-        if(Build.VERSION.SDK_INT>=33&&mono!=0&&mono!=id)return new AdaptiveIconDrawable(background,foreground,resource(r,app,mono,target,density,depth+1));
-        return new AdaptiveIconDrawable(background,foreground);
-      }
-    }catch(Exception notAdaptive){}
+    if (Build.VERSION.SDK_INT >= 26 && xmlResource(r,id)) try {
+      Drawable adaptive = Api26.resource(r,app,id,target,density,depth);
+      if (adaptive != null) return adaptive;
+    } catch (Exception notAdaptive) {}
+    best = densityResources(r,app,id,target,density);
+    return alternateResources(r,app,id,best);
+  }
+  static boolean xmlResource(Resources r,int id) {
+    try {
+      TypedValue value = new TypedValue(); r.getValue(id,value,true);
+      return value.string != null && value.string.toString().endsWith(".xml");
+    } catch (RuntimeException absent) { return false; }
+  }
+  static Drawable densityResources(Resources r,ApplicationInfo app,int id,int target,int density) {
+    Drawable best = null;
     for (int dpi : densities(target,density)) try {
       TypedValue value = new TypedValue(); r.getValueForDensity(id,dpi,value,true);
       Drawable d = raw(app, value.string == null ? null : value.string.toString());
@@ -74,6 +69,9 @@ final class AppIcon {
       }
       best = better(best,d);
     } catch (RuntimeException absent) {}
+    return best;
+  }
+  static Drawable alternateResources(Resources r,ApplicationInfo app,int id,Drawable best) {
     // Alternate qualified mipmap/drawable files with this resource name, including nodpi/anydpi.
     try {
       String name = r.getResourceEntryName(id);
@@ -158,15 +156,58 @@ final class AppIcon {
       RectF dest=new RectF(slot.exactCenterX()-w/2,slot.exactCenterY()-h/2,slot.exactCenterX()+w/2,slot.exactCenterY()+h/2);
       Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);canvas.drawBitmap(bitmap,null,dest,paint);return;
     }
-    if(Build.VERSION.SDK_INT>=26&&source instanceof AdaptiveIconDrawable){
-      AdaptiveIconDrawable a=(AdaptiveIconDrawable)source;
-      source=Build.VERSION.SDK_INT>=33?new AdaptiveIconDrawable(clamp(a.getBackground()),clamp(a.getForeground()),clamp(a.getMonochrome())):
-          new AdaptiveIconDrawable(clamp(a.getBackground()),clamp(a.getForeground()));
-    }
+    if(Build.VERSION.SDK_INT>=26)source=Api26.clamped(source);
     source.setBounds(slot);source.draw(canvas);
   }
   static Drawable clamp(final Drawable source) {
     if(!(source instanceof BitmapDrawable))return source;
     return new Drawable(){public void draw(Canvas c){AppIcon.draw(source,c,getBounds());}public void setAlpha(int a){source.setAlpha(a);}public void setColorFilter(ColorFilter f){source.setColorFilter(f);}public int getOpacity(){return PixelFormat.TRANSLUCENT;}};
   }
+  // Keep newer framework types out of the outer class. ART 7 verifies guarded bytecode too.
+  @android.annotation.TargetApi(26)
+  private static final class Api26 {
+    static int quality(Drawable source) {
+      if (source instanceof AdaptiveIconDrawable) {
+        AdaptiveIconDrawable adaptive = (AdaptiveIconDrawable)source;
+        return Math.min(AppIcon.quality(adaptive.getBackground()),AppIcon.quality(adaptive.getForeground()));
+      }
+      return 1000000;
+    }
+    static Drawable resource(Resources r,ApplicationInfo app,int id,int target,int density,int depth) throws Exception {
+      // Decode referenced bitmap layers at their raw density, just as for ordinary resources.
+      try (XmlResourceParser xml=r.getXml(id)) {
+        int background=0,foreground=0,monochrome=0; boolean adaptive=false;
+        for(int event=xml.next();event!=org.xmlpull.v1.XmlPullParser.END_DOCUMENT;event=xml.next())
+          if(event==org.xmlpull.v1.XmlPullParser.START_TAG) {
+            if("adaptive-icon".equals(xml.getName()))adaptive=true;
+            if("background".equals(xml.getName()))background=xml.getAttributeResourceValue(ANDROID,"drawable",0);
+            if("foreground".equals(xml.getName()))foreground=xml.getAttributeResourceValue(ANDROID,"drawable",0);
+            if("monochrome".equals(xml.getName()))monochrome=xml.getAttributeResourceValue(ANDROID,"drawable",0);
+          }
+        if(!adaptive||background==0||foreground==0||background==id||foreground==id)return null;
+        Drawable bg=AppIcon.resource(r,app,background,target,density,depth+1);
+        Drawable fg=AppIcon.resource(r,app,foreground,target,density,depth+1);
+        if(Build.VERSION.SDK_INT>=33&&monochrome!=0&&monochrome!=id)
+          return Api33.create(bg,fg,AppIcon.resource(r,app,monochrome,target,density,depth+1));
+        return new AdaptiveIconDrawable(bg,fg);
+      }
+    }
+    static Drawable clamped(Drawable source) {
+      if(!(source instanceof AdaptiveIconDrawable))return source;
+      if(Build.VERSION.SDK_INT>=33)return Api33.clamped(source);
+      AdaptiveIconDrawable adaptive=(AdaptiveIconDrawable)source;
+      return new AdaptiveIconDrawable(clamp(adaptive.getBackground()),clamp(adaptive.getForeground()));
+    }
+  }
+  @android.annotation.TargetApi(33)
+  private static final class Api33 {
+    static Drawable create(Drawable background,Drawable foreground,Drawable monochrome) {
+      return new AdaptiveIconDrawable(background,foreground,monochrome);
+    }
+    static Drawable clamped(Drawable source) {
+      AdaptiveIconDrawable adaptive=(AdaptiveIconDrawable)source;
+      return create(clamp(adaptive.getBackground()),clamp(adaptive.getForeground()),clamp(adaptive.getMonochrome()));
+    }
+  }
+
 }
