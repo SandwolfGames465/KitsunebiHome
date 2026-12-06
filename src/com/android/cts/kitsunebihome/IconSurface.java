@@ -69,9 +69,11 @@ abstract class IconSurface {
     v.setOnLongClickListener(w->{if(!a.icons().holdMenu())a.iconMenu(item,container,v);return true;});
 
   }
+  // Newly rebound weighted cells have no usable animation origin until layout.
+  static boolean laidOut(View v){return v!=null&&v.isLaidOut()&&v.getWidth()>0&&v.getHeight()>0;}
   Map<String,RectF> capture(){
     Map<String,RectF> p=new HashMap<String,RectF>();
-    for(IconLayout.Item i:visible)if(i!=null){View v=view(i.id);if(v!=null)p.put(i.id,visual(v));}
+    for(IconLayout.Item i:visible)if(i!=null){View v=view(i.id);if(laidOut(v))p.put(i.id,visual(v));}
     return p;
   }
   void animateAfter(final Map<String,RectF> old){
@@ -81,7 +83,7 @@ abstract class IconSurface {
         if(root().getViewTreeObserver().isAlive())root().getViewTreeObserver().removeOnPreDrawListener(this);
         if(destroyed||token!=refresh)return true;
         for(IconLayout.Item i:visible)if(i!=null){View v=view(i.id);RectF was=old.get(i.id);
-          if(v!=null&&was!=null){RectF now=bounds(v);springs.rebase(v,was.left-now.left,was.top-now.top);}
+          if(laidOut(v)&&was!=null){RectF now=bounds(v);springs.rebase(v,was.left-now.left,was.top-now.top);}
         }
         return true;
       }

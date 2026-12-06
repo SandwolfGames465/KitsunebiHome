@@ -471,7 +471,14 @@ final class IconDrag {
   void pageDestroyed(PageRecord p){
     if(active&&!transfer&&target!=null&&target.owner==p)cancel();
   }
-  void cancel(){if(active&&!remote)eatStream=true;serial++;active=false;settling=false;draft=null;cached=null;cleanup();refresh();}
+  void cancel(){
+    // Idle lifecycle cancellation still invalidates the model and clears pending
+    // input, but has no drag preview to undo. Keep already-bound cells in place.
+    boolean restore=active||settling||draft!=null;
+    if(active&&!remote)eatStream=true;
+    serial++;active=false;settling=false;draft=null;cached=null;cleanup();
+    if(restore)refresh();
+  }
   void recycleVelocity(){if(velocity!=null){velocity.recycle();velocity=null;}}
   void cleanup(){
     active=false;settling=false;transfer=false;remote=false;eject=false;held=null;heldView=null;clearCandidate();clearHover();
