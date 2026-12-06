@@ -1035,7 +1035,7 @@ public class MainActivity extends Activity {
         && !Intent.ACTION_PACKAGE_CHANGED.equals(action) && !Intent.ACTION_PACKAGE_REPLACED.equals(action)
         && !Intent.ACTION_EXTERNAL_APPLICATIONS_AVAILABLE.equals(action) && !Intent.ACTION_EXTERNAL_APPLICATIONS_UNAVAILABLE.equals(action)) return;
     if (iconDrag != null) iconDrag.cancel();
-    catalog().invalidate();
+    catalog().packageChanged(i);
   }
   void refreshAppsIfDirty() {
     if (!appsDirty) return;

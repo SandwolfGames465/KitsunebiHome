@@ -19,6 +19,7 @@ final class AppCatalog {
   interface Changed { void run(); }
   final Context context;
   final PackageManager pm;
+  final AppIconDiskCache disk;
   final Handler main = new Handler(Looper.getMainLooper());
   final ThreadPoolExecutor worker = new ThreadPoolExecutor(0, 1, 10, TimeUnit.SECONDS,
       new LinkedBlockingQueue<Runnable>(), r -> new Thread(r, "launcher-apps"));
@@ -59,6 +60,7 @@ final class AppCatalog {
   String configuration;
   AppCatalog(Context c, Changed changed) {
     context = c.getApplicationContext(); pm = context.getPackageManager(); this.changed = changed;
+    disk=AppIconDiskCache.shared(context);
     configuration = config();
   }
   String config() {
@@ -71,6 +73,14 @@ final class AppCatalog {
     if (closed) return;
     generation++; loaded = false; missing.clear(); pins.clear(); icons.evictAll(); cancelJobs();
     ensure();
+  }
+  void packageChanged(Intent intent) {
+    String pkg=intent==null||intent.getData()==null?null:intent.getData().getSchemeSpecificPart();
+    String[] packages=intent==null?null:intent.getStringArrayExtra(Intent.EXTRA_CHANGED_PACKAGE_LIST);
+    if(pkg!=null)disk.invalidatePackage(pkg);
+    else if(packages!=null){for(String name:packages)if(name!=null)disk.invalidatePackage(name);}
+    else disk.invalidatePackage(null);
+    invalidate();
   }
   void scan() {
     scanning = true; scans++; final int token = generation;
@@ -205,15 +215,19 @@ final class AppCatalog {
     job.priority=visible(view)?0:1;iconWorker.execute(job);
   }
   final class IconJob implements Runnable {
-    final ApplicationInfo info;final int size,token;final String key;final long sequence;
+    final ApplicationInfo info;final int size,token;final String key,renderConfig;final long sequence;
     volatile boolean cancelled;volatile int priority;
     IconJob(ApplicationInfo info,int size,String key) {
-      this.info=info;this.size=size;this.key=key;this.token=generation;this.sequence=AppCatalog.this.sequence++;
+      this.info=info;this.size=size;this.key=key;this.token=generation;this.renderConfig=context.getResources().getConfiguration().toString();this.sequence=AppCatalog.this.sequence++;
     }
     public void run() {
       if(cancelled)return;
-      Bitmap bitmap=null;
-      try{bitmap=AppIcon.render(AppIcon.load(context,info,size),size);}catch(RuntimeException unavailable){}
+      // Identity/PackageManager/filesystem work stays in this priority lane, never in bind().
+      final AppIconDiskCache.Key diskKey=disk.key(info,size,renderConfig);
+      Bitmap bitmap=disk.read(diskKey);
+      final boolean diskHit=bitmap!=null;
+      if(cancelled)return;
+      if(bitmap==null)try{bitmap=AppIcon.render(AppIcon.load(context,info,size),size);}catch(RuntimeException unavailable){}
       final Bitmap result=bitmap;
       if(cancelled)return; // Native resource decoding is not safely interruptible; discard its obsolete result.
       main.post(()->{
@@ -224,6 +238,8 @@ final class AppCatalog {
           if(target!=null&&info.packageName.equals(target.getTag())&&key.equals(requests.get(target))&&key.equals(iconKey(info.packageName,iconSize(target))))
             target.setImageDrawable(result==null?null:new BitmapDrawable(context.getResources(),result));
         }
+        // Only accepted/published results can enter the background write queue.
+        if(!diskHit)disk.afterPublish(diskKey,result);
       });
     }
   }
