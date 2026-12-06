@@ -29,6 +29,19 @@ final class CompactTarget {
     String target = read(c);
     return target.startsWith("tab:") ? TabState.name(target.substring(4)) : RemoteAppActions.label(c,target);
   }
+  /** The compact strip needs the app name, not the Settings action summary. */
+  static String stripLabel(Context c) {
+    String target = read(c);
+    if (target.startsWith("tab:")) return TabState.name(target.substring(4));
+    String pkg = RemoteAppActions.packageName(target);
+    try {
+      android.content.pm.PackageManager pm = c.getPackageManager();
+      CharSequence name = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0));
+      return name == null || name.toString().trim().isEmpty() ? pkg : name.toString();
+    } catch (RuntimeException | android.content.pm.PackageManager.NameNotFoundException missing) {
+      return pkg;
+    }
+  }
   static void set(Context c, String target) {
     if (target == null || !(target.startsWith("tab:") && tab(c,target.substring(4)))
         && RemoteAppActions.packageName(target) == null) return;

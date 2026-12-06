@@ -1672,7 +1672,7 @@ public class MainActivity extends Activity {
     if (hint == null) return;
     if (compact()) {
       hint.removeAllViews();
-      String[] labels = {CompactTarget.label(this), "OK", "Settings"};
+      String[] labels = {CompactTarget.stripLabel(this), "OK", "Settings"};
       for (int i = 0; i < labels.length; i++) {
         final int action = i;
         TextView key = new TextView(this); key.setText(labels[i]); key.setTextColor(0xffffffff);
