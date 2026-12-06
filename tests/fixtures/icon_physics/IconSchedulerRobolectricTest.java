@@ -35,7 +35,7 @@ public class IconSchedulerRobolectricTest {
       assertNotSame("resource load must not use UI thread",Looper.getMainLooper(),Looper.myLooper());
       calls.incrementAndGet();order.add(packageName);
       if(entered!=null){entered.countDown();try{assertTrue(release.await(15,TimeUnit.SECONDS));}catch(InterruptedException e){throw new AssertionError(e);}}
-      return new ColorDrawable(Color.CYAN);
+      return new VisibleIconFixture(Color.CYAN);
     }
   }
   @Before public void init(){context=RuntimeEnvironment.getApplication();catalog=new AppCatalog(context,()->{});}

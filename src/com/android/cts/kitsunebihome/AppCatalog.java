@@ -227,7 +227,7 @@ final class AppCatalog {
       Bitmap bitmap=disk.read(diskKey);
       final boolean diskHit=bitmap!=null;
       if(cancelled)return;
-      if(bitmap==null)try{bitmap=AppIcon.render(AppIcon.load(context,info,size),size);}catch(RuntimeException unavailable){}
+      if(bitmap==null)try{bitmap=AppIcon.loadRendered(context,info,size);}catch(RuntimeException unavailable){}
       final Bitmap result=bitmap;
       if(cancelled)return; // Native resource decoding is not safely interruptible; discard its obsolete result.
       main.post(()->{

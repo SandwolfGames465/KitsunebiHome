@@ -16,7 +16,7 @@ import org.robolectric.annotation.*;
 import org.robolectric.shadows.*;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk={21,30},manifest=Config.NONE)
+@Config(sdk={21,30},manifest=Config.NONE,shadows=VisibleIconFixture.Defaults.class)
 @GraphicsMode(GraphicsMode.Mode.LEGACY)
 @LooperMode(LooperMode.Mode.PAUSED)
 public class AppCatalogRobolectricTest {
@@ -30,6 +30,7 @@ public class AppCatalogRobolectricTest {
   }
   @After public void after(){cache.close();}
   void install(String pkg,String label,String category) {
+    // An explicit visible fixture, not Robolectric LEGACY's unpainted framework default.
     ApplicationInfo ai=new ApplicationInfo(); ai.packageName=pkg;ai.nonLocalizedLabel=label;ai.enabled=true;
     PackageInfo pi=new PackageInfo();pi.packageName=pkg;pi.applicationInfo=ai;
     ShadowPackageManager pm=Shadows.shadowOf(app.getPackageManager()); pm.installPackage(pi);

@@ -18,7 +18,7 @@ import java.util.concurrent.locks.ReentrantLock;
 final class AppIconDiskCache {
   static final long MAX_BYTES=32L*1024*1024, MAX_PENDING_BYTES=8L*1024*1024;
   static final int MAX_ENTRIES=2048, MAX_PIXELS=1024, MAX_FILE_BYTES=8*1024*1024;
-  static final String DIRECTORY="app-icons-png-v1", RENDERER="AppIcon-v1-no-upscale";
+  static final String DIRECTORY="app-icons-png-v1", RENDERER="AppIcon-v2-visible-recovery-no-upscale";
   private static AppIconDiskCache shared;
   static synchronized AppIconDiskCache shared(Context context) {
     if(shared==null)shared=new AppIconDiskCache(context,MAX_BYTES,MAX_ENTRIES);

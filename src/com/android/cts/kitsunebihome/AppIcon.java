@@ -90,7 +90,20 @@ final class AppIcon {
     ArrayList<String> paths=new ArrayList<String>(); paths.add(app.sourceDir);
     if(app.splitSourceDirs!=null)Collections.addAll(paths,app.splitSourceDirs);return paths.toArray(new String[0]);
   }
-  static Drawable unscaled(Resources r,int id) {
+  static Drawable unscaled(Resources r,int id) { return unscaled(r,id,0); }
+  static Drawable unscaled(Resources r,int id,int depth) {
+    if(depth>8)return null;
+    // A <bitmap> wrapper opens as binary XML, not encoded bitmap bytes. Resolve its
+    // referenced source before decoding so framework density scaling is never baked in.
+    if(xmlResource(r,id))try(XmlResourceParser xml=r.getXml(id)){
+      for(int event=xml.next();event!=org.xmlpull.v1.XmlPullParser.END_DOCUMENT;event=xml.next())
+        if(event==org.xmlpull.v1.XmlPullParser.START_TAG){
+          if(!"bitmap".equals(xml.getName()))return null;
+          int src=xml.getAttributeResourceValue(ANDROID,"src",0);
+          return src==0||src==id?null:unscaled(r,src,depth+1);
+        }
+      return null;
+    }catch(Exception absent){return null;}
     try(InputStream in=r.openRawResource(id);ByteArrayOutputStream out=new ByteArrayOutputStream()){
       byte[] chunk=new byte[8192];int n,total=0;while((n=in.read(chunk))!=-1){total+=n;if(total>8*1024*1024)return null;out.write(chunk,0,n);}
       byte[] bytes=out.toByteArray();BitmapFactory.Options o=new BitmapFactory.Options();o.inScaled=false;o.inJustDecodeBounds=true;
@@ -143,6 +156,47 @@ final class AppIcon {
     try{Drawable fallback=app.loadIcon(pm);if(best==null||!(fallback instanceof BitmapDrawable))best=better(best,fallback);}catch(RuntimeException absent){}
     return best;
   }
+  /** Worker-only recovery. A successful allocation is not proof an icon has visible content. */
+  static Bitmap loadRendered(Context c,ApplicationInfo app,int pixels) {
+    // User-supplied shortcut artwork can intentionally be transparent. Keep that
+    // separate namespace's rendering contract unchanged by app-icon recovery.
+    if(HomeShortcuts.key(app.packageName))return render(load(c,app,pixels),pixels);
+    Bitmap result=null;
+    try{result=renderVisible(load(c,app,pixels),pixels);}catch(RuntimeException unavailable){}
+    return result!=null?result:recoverRendered(c,app,pixels);
+  }
+  static Bitmap recoverRendered(Context c,ApplicationInfo app,int pixels) {
+    if(HomeShortcuts.key(app.packageName))return null;
+    // The normal path still favors raw high-resolution resources. Framework raster
+    // fallbacks are used only if that result is invisible or could not be drawn.
+    try{
+      Bitmap fallback=renderVisible(app.loadIcon(c.getPackageManager()),pixels);
+      if(fallback!=null)return fallback;
+    }catch(RuntimeException unavailable){}
+    try{
+      LauncherApps launcher=(LauncherApps)c.getSystemService(Context.LAUNCHER_APPS_SERVICE);
+      if(launcher!=null)for(LauncherActivityInfo activity:launcher.getActivityList(app.packageName,android.os.Process.myUserHandle()))
+        for(int density:densities(pixels,c.getResources().getDisplayMetrics().densityDpi))try{
+          Bitmap fallback=renderVisible(activity.getIcon(density),pixels);
+          if(fallback!=null)return fallback;
+        }catch(RuntimeException unavailable){}
+    }catch(RuntimeException unavailable){}
+    return null; // No drawable worked. Do not cache an all-transparent success.
+  }
+  static Bitmap renderVisible(Drawable source,int pixels) {
+    try{
+      if(quality(source)<0)return null;
+      Bitmap result=render(source,pixels);
+      if(result==null)return null;
+      int[] row=new int[result.getWidth()];
+      for(int y=0;y<result.getHeight();y++){
+        result.getPixels(row,0,row.length,0,y,row.length,1);
+        for(int color:row)if((color>>>24)!=0)return result;
+      }
+      result.recycle();
+    }catch(RuntimeException undrawable){}
+    return null;
+  }
   static Bitmap render(Drawable source,int pixels) {
     if(source==null)return null;
     Bitmap result=Bitmap.createBitmap(pixels,pixels,Bitmap.Config.ARGB_8888);result.setDensity(Bitmap.DENSITY_NONE);
@@ -169,7 +223,8 @@ final class AppIcon {
     static int quality(Drawable source) {
       if (source instanceof AdaptiveIconDrawable) {
         AdaptiveIconDrawable adaptive = (AdaptiveIconDrawable)source;
-        return Math.min(AppIcon.quality(adaptive.getBackground()),AppIcon.quality(adaptive.getForeground()));
+        int bg=AppIcon.quality(adaptive.getBackground()),fg=AppIcon.quality(adaptive.getForeground());
+        return bg<0?fg:fg<0?bg:Math.min(bg,fg);
       }
       return 1000000;
     }
