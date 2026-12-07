@@ -1,0 +1,1 @@
+Only the minimum tablet classification boundary changes from 476dp to 465dp. TV precedence, compact exclusion, phone sizing, and higher 600/700dp boundaries stay unchanged. Boundary tests include 464,465,475,476dp across orientations and densities.\n

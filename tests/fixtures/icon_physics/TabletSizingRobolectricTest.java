@@ -90,8 +90,8 @@ public class TabletSizingRobolectricTest {
   RecyclerView grid(){for(IconSurface surface:a.page.iconSurfaces)if(surface instanceof IconGrid)return ((IconGrid)surface).rv;throw new AssertionError("grid missing");}
   LinearLayout firstCell(){return (LinearLayout)((ViewGroup)grid().getChildAt(0)).getChildAt(0);}
   @Test public void exactWidthAndActualDensityBoundaries(){
-    for(int sw:new int[]{475,476,599,600,699,700,713,800})for(int density:new int[]{160,180,213}){
-      int expected=sw<476?0:sw<600?1:sw<700?2:3;
+    for(int sw:new int[]{464,465,475,476,599,600,699,700,713,800})for(int density:new int[]{160,180,213}){
+      int expected=sw<465?0:sw<600?1:sw<700?2:3;
       assertEquals("logical density is never a shortcut",expected,TabletLayout.profile(sw,false));
       assertEquals(0,TabletLayout.profile(sw,true));
     }
@@ -100,7 +100,7 @@ public class TabletSizingRobolectricTest {
     assertEquals(0,TabletLayout.profile(320,false));
   }
   @Test public void realQualifiedDimensionResourcesRespectLowDpiFirst() throws Exception {
-    for(int sw:new int[]{476,599,600,699,700,713,800})for(int dpi:new int[]{160,180,213})for(boolean land:new boolean[]{false,true}){
+    for(int sw:new int[]{465,475,476,599,600,699,700,713,800})for(int dpi:new int[]{160,180,213})for(boolean land:new boolean[]{false,true}){
       int shortSide=Math.round(sw*dpi/160f),longSide=Math.round(sw*dpi/100f);
       start(sw,dpi,land,land?longSide:shortSide,land?shortSide:longSide,false);
       assertNotNull(a.tablet);int icon=sw<700?72:64;int row=sw<600?140:sw<700?128:132;
@@ -184,9 +184,9 @@ public class TabletSizingRobolectricTest {
       a.testResources=resources(713,density,false,800,1280,1);a.onConfigurationChanged(a.testResources.getConfiguration());layout(800,1280);
       assertEquals(TabletLayout.HD10,a.tablet.profile);
     }
-    for(int sw:new int[]{699,700,713,800,599,476,475}){
+    for(int sw:new int[]{699,700,713,800,599,476,475,465,464}){
       a.testResources=resources(sw,180,false,Math.round(sw*180f/160f),1280,1);a.onConfigurationChanged(a.testResources.getConfiguration());layout(a.getResources().getDisplayMetrics().widthPixels,1280);
-      assertEquals(sw<476?0:sw<600?1:sw<700?2:3,a.tablet==null?0:a.tablet.profile);
+      assertEquals(sw<465?0:sw<600?1:sw<700?2:3,a.tablet==null?0:a.tablet.profile);
     }
   }
 

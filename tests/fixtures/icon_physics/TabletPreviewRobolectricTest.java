@@ -60,7 +60,7 @@ public class TabletPreviewRobolectricTest extends TabletSizingRobolectricTest {
     }
   }
   @Test public void phoneAndTvPixelsAreUnchanged() throws Exception {
-    int[][] configs={{475,213,632,1067,0},{475,213,1067,632,1},{320,240,480,854,0},{411,240,617,1096,0},{320,240,854,480,1},{411,240,1096,617,1},{713,180,800,1280,2},{600,213,800,1280,2},{713,180,1280,800,3}};
+    int[][] configs={{464,213,632,1067,0},{464,213,1067,632,1},{320,240,480,854,0},{411,240,617,1096,0},{320,240,854,480,1},{411,240,1096,617,1},{713,180,800,1280,2},{600,213,800,1280,2},{713,180,1280,800,3}};
     for(int[] x:configs){
       Bitmap old=null;
       for(boolean before:new boolean[]{true,false}){

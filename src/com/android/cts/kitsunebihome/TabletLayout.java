@@ -74,7 +74,7 @@ final class TabletLayout {
         && near((float) Math.hypot(a.inchesX(), a.inchesY()), (float) Math.hypot(b.inchesX(), b.inchesY()), 0.05f);
   }
 
-  static int base(int sw) { return sw < 476 ? NONE : sw < 600 ? FIRE7 : sw < 700 ? HD8 : HD10; }
+  static int base(int sw) { return sw < 465 ? NONE : sw < 600 ? FIRE7 : sw < 700 ? HD8 : HD10; }
   static int ceiling(float inches) { return inches < 6.5f ? NONE : inches < 7.5f ? FIRE7 : inches < 9f ? HD8 : HD10; }
 
   /**
