@@ -1731,12 +1731,16 @@ public class MainActivity extends Activity {
   }
   ImmersiveBars immersive;
   void immersiveHint(boolean shown) { if (immersive == null) immersive = new ImmersiveBars(this); immersive.set(shown); }
-  @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f && immersive != null) immersive.reapply(); if (f && page != null && page.active && page.guideReturn != null) page.guideReturn.run(); }
+  @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (!f) compactSoftkeys.clearRight(); if (f && immersive != null) immersive.reapply(); if (f && page != null && page.active && page.guideReturn != null) page.guideReturn.run(); }
   GuideTuneFeedback guideTune;
   @Override public boolean dispatchKeyEvent(KeyEvent e) {
     LastInput.note(this, e);
     if (guideTune != null) return guideTune.key(e);
-    if (compactSoftkeys.dispatch(e, compact(), CompactKeyMap.index(this, e), () -> CompactTarget.run(this), () -> LauncherControls.showOsd(this))) return true;
+    int softkeyIndex=CompactKeyMap.index(this,e);
+    // RSK DOWN/repeats/long UP must reach policy unhandled, not fall into BACK/MENU handling.
+    if(compact() && softkeyIndex==1)
+      return compactSoftkeys.dispatch(e,true,1,() -> CompactTarget.run(this),() -> LauncherControls.showOsd(this));
+    if (compactSoftkeys.dispatch(e, compact(), softkeyIndex, () -> CompactTarget.run(this), () -> LauncherControls.showOsd(this))) return true;
     if (iconDrag != null && iconDrag.key(e)) return true;
     if (RemoteActions.dispatch(this,e)) return true;
     if (GuidePager.dispatch(e)) return true;
