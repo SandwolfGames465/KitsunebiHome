@@ -43,4 +43,38 @@ public class LiveBufferSettingsRobolectricTest {
     assertEquals(7500,LivePlaybackSettings.cache(a));d=open();assertTrue(d.selectedRow==find(d.body,"7500 ms (default)"));
     assertTrue(find(d.body,"3000 ms").performClick());assertEquals(3000,LivePlaybackSettings.cache(a));
   }
+
+  @Test public void explicitChoiceBeatsLearnedOnEveryTuneAndRecreation(){
+    for(int choice:LiveBufferPolicy.CHOICES){
+      prefs.edit().putInt("liveCacheMs",choice).commit();
+      LiveBufferPolicy p=LivePlaybackSettings.policy(c,30000);
+      assertEquals(choice,p.cacheMs);assertEquals("setting",p.targetSource());
+      assertEquals(choice,LivePlaybackSettings.policy(c,30000).cacheMs);
+    }
+  }
+  @Test public void absentChoiceKeepsLearnedAndDefaultWithAccurateLabels(){
+    assertFalse(prefs.contains("liveCacheMs"));
+    assertEquals("default",LivePlaybackSettings.policy(c,0).targetSource());
+    LiveBufferPolicy p=LivePlaybackSettings.policy(c,19000);
+    assertEquals(19000,p.cacheMs);assertEquals("learned",p.targetSource());
+    assertFalse(prefs.contains("liveCacheMs"));
+    prefs.edit().putInt("liveCacheMs",7500).commit();
+    p=LivePlaybackSettings.policy(c,19000);
+    assertEquals(7500,p.cacheMs);assertEquals("setting",p.targetSource());
+    p.buffering(100,0);assertTrue(p.buffering(1,3000));
+    assertEquals(11500,p.cacheMs);assertEquals("auto-raised",p.targetSource());
+  }
+  @Test public void signalLabelsTargetOriginAndDoesNotRoundPositiveLearnedRateToZero(){
+    SignalInfo.In in=new SignalInfo.In();in.bufferTargetMs=19000;
+    for(String source:new String[]{"learned","default","setting","auto-raised"}){
+      in.bufferTargetSource=source;
+      assertTrue(java.util.Arrays.toString(SignalInfo.lines(in)).contains("19000 ms ("+source+")"));
+    }
+    in.serverBps=1;
+    assertTrue(java.util.Arrays.toString(SignalInfo.lines(in)).contains("<0.01 Mbps (learned)"));
+    in.serverBps=0;
+    assertTrue(java.util.Arrays.toString(SignalInfo.lines(in)).contains("Server speed  Unavailable"));
+    in.serverBps=Double.NaN;
+    assertTrue(java.util.Arrays.toString(SignalInfo.lines(in)).contains("Server speed  Unavailable"));
+  }
 }

@@ -478,7 +478,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       previous=state.getInt("previous_index",-1);if(previous<0||previous>=n)previous=-1;
     }
     playlistReady=true;
-    liveBuffer = new LiveBufferPolicy(LivePlaybackSettings.cache(this)); bufStore = new LiveBufferStore(this);
+    liveBuffer = LivePlaybackSettings.policy(this, 0); bufStore = new LiveBufferStore(this);
     if(!reuse){
       root = new FrameLayout(this); root.setBackgroundColor(0xff000000); root.setFitsSystemWindows(true);
       PlayerSurfaces.noHighlight(root); surfaces = new PlayerSurfaces(this); surfaces.addTo(root); video = surfaces.video;
@@ -737,7 +737,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     software = false; userPaused = false; error = false; hasDisplayedFrame = false; countdownStarted = false; terminalReason = ""; failures.reset();
     if (live) {
       LiveBufferStore.Entry known = bufStore.channel(channels[index].slot, channels[index].id, channels[index].tvgId);
-      liveBuffer = new LiveBufferPolicy(LivePlaybackSettings.cache(this), known == null ? 0 : known.targetMs);
+      liveBuffer = LivePlaybackSettings.policy(this, known == null ? 0 : known.targetMs);
     }
     lastFailure = ""; playlistWarning = ""; diagnosticText = "";
     videoWidth = videoHeight = 0; videoRatio = 0; pendingTune = true; formatLogs.reset();
@@ -760,7 +760,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   void changeLiveCache(int value) {
     if (!live || destroyed) return;
     resetBannerTiming();
-    liveBuffer = new LiveBufferPolicy(value);
+    liveBuffer = new LiveBufferPolicy(value, 0, true);
     pendingTune = true;
     if (active && ready) startMedia();
   }
@@ -769,7 +769,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     resetBannerTiming();
     pendingTune = true;
     h.removeCallbacks(watchdog); h.removeCallbacks(frameCheck);
-    Log.i(TAG,"Repeated buffering; raising Live TV cache once to " + liveBuffer.cacheMs + " ms");
+    Log.i(TAG,"Repeated buffering; raising Live TV cache to " + liveBuffer.cacheMs + " ms");
     setStatus("Retrying with " + liveBuffer.cacheMs + " ms buffer...",false); showInfo();
     final int token = generation;
     h.post(new Runnable() { public void run() {
@@ -988,7 +988,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (pcmNote.length() > 0) text.append(pcmNote).append('\n');
     text.append("VLC state ").append(playbackStatus).append(". Decoder ").append(software ? "software" : "automatic").append('.');
     if (live) text.append(" ").append(holdDiag());
-    if (live && liveBuffer != null) text.append(" Network buffer ").append(liveBuffer.cacheMs).append(" ms").append(liveBuffer.bumped ? " (auto-raised once)." : ".");
+    if (live && liveBuffer != null) text.append(" Network buffer ").append(liveBuffer.cacheMs).append(" ms").append(" (" + liveBuffer.targetSource() + ").");
     if (!nativeState.diagnostics.isEmpty()) text.append("\n").append(nativeState.diagnostics);
     if (!playlistWarning.isEmpty()) text.append("\n").append(playlistWarning);
     if (!terminalReason.isEmpty()) text.append("\nFailure. ").append(terminalReason);
@@ -1110,6 +1110,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     else { double r = SignalInfo.rate(sigBytes, sigMs, b, now); sigBps = r; sigBytes = b; sigMs = now; }
     in.measuredBps = sigBps; in.learnedStreamBps = streamBps();
     in.bufferReportedPct = ready && bufferingSeen ? nativePct : -1; in.bufferTargetMs = liveBuffer == null ? -1 : liveBuffer.cacheMs;
+    in.bufferTargetSource = liveBuffer == null ? "" : liveBuffer.targetSource();
     in.stalls = sessionStalls;
     boolean okCh = channels != null && index >= 0 && index < channels.length && channels[index] != null;
     LiveBufferStore.Entry srv = bufStore == null || !okCh ? null : bufStore.server(channels[index].url);

@@ -9,6 +9,10 @@ final class LivePlaybackSettings {
   static int cache(Context c) {
     return LiveBufferPolicy.valid(c.getSharedPreferences("k",0).getInt("liveCacheMs",LiveBufferPolicy.DEFAULT));
   }
+  static LiveBufferPolicy policy(Context c, int learned) {
+    android.content.SharedPreferences p = c.getSharedPreferences("k",0);
+    return new LiveBufferPolicy(cache(c), learned, p.contains("liveCacheMs"));
+  }
   static void show(final Context a) {
     int selected = 0, value = cache(a);
     final String[] labels = {"1000 ms", "3000 ms", "5000 ms", "7500 ms (default)", "10000 ms"};

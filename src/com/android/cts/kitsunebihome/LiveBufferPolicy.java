@@ -12,16 +12,28 @@ final class LiveBufferPolicy {
   /** Stalls closer together than this are one episode (percent flapping). */
   static final long MIN_GAP_MS = 2000;
   final int manualMs;
+  final boolean explicit;
+  final boolean fromLearned;
   int cacheMs, stalls;
   boolean bumped, settled, inStall;
   long lastStall = Long.MIN_VALUE;
   /** manual = user setting, learned = persisted per-channel target (0 = none). */
   LiveBufferPolicy(int manual, int learned) {
+    this(manual, learned, false);
+  }
+  LiveBufferPolicy(int manual, int learned, boolean explicit) {
     manualMs = valid(manual);
-    cacheMs = Math.min(CAP_MS, Math.max(manualMs, learned));
-    bumped = cacheMs > manualMs;
+    this.explicit = explicit;
+    cacheMs = explicit ? manualMs : Math.min(CAP_MS, Math.max(manualMs, learned));
+    fromLearned = !explicit && cacheMs > manualMs;
+    bumped = fromLearned;
   }
   LiveBufferPolicy(int manual) { this(manual, 0); }
+  String targetSource() {
+    if (stalls > 0 && bumped) return "auto-raised";
+    if (fromLearned) return "learned";
+    return explicit ? "setting" : "default";
+  }
   static int valid(int value) {
     for (int choice : CHOICES) if (choice == value) return value;
     return DEFAULT;

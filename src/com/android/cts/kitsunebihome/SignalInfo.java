@@ -11,6 +11,7 @@ final class SignalInfo {
   static final class In {
     int width, height; String videoCodec = "", audio = "";
     double measuredBps = -1, learnedStreamBps = -1, serverBps = -1;
+    String bufferTargetSource = "";
     int bufferReportedPct = -1, bufferTargetMs = -1, stalls = -1;
     /** -1 unknown, else ChannelHealth badness 0..1. */
     double health = -1;
@@ -24,7 +25,7 @@ final class SignalInfo {
     return t;
   }
   static boolean ok(double d) { return !Double.isNaN(d) && !Double.isInfinite(d); }
-  static String mbps(double bytesPerSec) { return String.format(Locale.US, "%.2f Mbps", bytesPerSec * 8 / 1e6); }
+  static String mbps(double bytesPerSec) { return bytesPerSec > 0 && bytesPerSec < 625 ? "<0.01 Mbps" : String.format(Locale.US, "%.2f Mbps", bytesPerSec * 8 / 1e6); }
   static String[] lines(In i) {
     ArrayList<String> o = new ArrayList<String>();
     o.add("Resolution  " + (i.width > 0 && i.height > 0 ? i.width + "x" + i.height + " (decoded)" : NA));
@@ -35,7 +36,11 @@ final class SignalInfo {
     o.add("Bitrate  " + br);
     // libVLC's Buffering event is a reported progress value, not a measured queue fill.
     String buf = i.bufferReportedPct >= 0 ? "Buffering " + i.bufferReportedPct + "% (reported)" : "Buffering " + NA;
-    if (i.bufferTargetMs > 0) buf += ", target " + i.bufferTargetMs + " ms (setting)";
+    if (i.bufferTargetMs > 0) {
+      String source = i.bufferTargetSource;
+      if (!"setting".equals(source) && !"default".equals(source) && !"learned".equals(source) && !"auto-raised".equals(source)) source = "target";
+      buf += ", target " + i.bufferTargetMs + " ms (" + source + ")";
+    }
     o.add("Buffer  " + buf);
     o.add("Server speed  " + (ok(i.serverBps) && i.serverBps > 0 ? mbps(i.serverBps) + " (learned)" : NA));
     o.add("Channel health  " + (i.health >= 0 && i.health <= 1 ? (i.health < 0.34 ? "Good" : i.health < 0.67 ? "Fair" : "Poor") + " (history)" : NA));
