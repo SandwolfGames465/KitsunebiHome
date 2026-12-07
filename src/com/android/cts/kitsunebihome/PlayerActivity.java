@@ -1099,8 +1099,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (ready) { in.width = videoWidth; in.height = videoHeight; }
     if (ready) {
       IMedia.Track[] tracks = nativeState.tracks;
-      if (tracks != null && nativeState.video >= 0) for (IMedia.Track track : tracks)
-        if (track instanceof IMedia.VideoTrack && track.id == nativeState.video) in.videoCodec = track.codec == null ? "" : track.codec;
+      in.videoCodec = FormatMetadata.videoLabel(FormatMetadata.selectedVideo(tracks, nativeState.video));
       IMedia.AudioTrack audio = tracks == null ? null : FormatMetadata.selectedAudio(tracks, nativeState.audio);
       in.audio = audio == null ? "" : FormatMetadata.audioLabel(audio);
     }

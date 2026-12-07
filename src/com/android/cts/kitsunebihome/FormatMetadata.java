@@ -29,6 +29,22 @@ final class FormatMetadata {
     return null;
   }
 
+  /** Exactly one selected video ES in the fresh snapshot. Missing or ambiguous is unknown. */
+  static IMedia.VideoTrack selectedVideo(IMedia.Track[] tracks, int selectedId) {
+    if (tracks == null || selectedId < 0) return null;
+    IMedia.VideoTrack selected = null;
+    for (IMedia.Track track : tracks) if (track != null && track.id == selectedId) {
+      // Duplicate ids, including a different track type, cannot establish selection.
+      if (!(track instanceof IMedia.VideoTrack) || selected != null) return null;
+      selected = (IMedia.VideoTrack) track;
+    }
+    return selected;
+  }
+
+  static String videoLabel(IMedia.VideoTrack video) {
+    return video == null ? "" : StreamFormat.video(video.fourcc, video.codec, video.originalCodec);
+  }
+
   /** Visible layout size from a layout callback, or 0 if invalid. */
   static int[] layoutSize(int width, int height, int visibleWidth, int visibleHeight) {
     if (width <= 0 || height <= 0) return new int[] {0, 0};

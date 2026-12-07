@@ -33,6 +33,12 @@ public class FmHarness { static void chk(boolean b,String m){ if(!b) throw new A
   IMedia.AudioTrack adts=new IMedia.AudioTrack("ADTS","",0x53544441,1,0,0,0,"","",2,48000);
   chk(!FormatMetadata.applyAudio(f,new IMedia.Track[]{adts},1)&&f.audioLabel.equals("AAC Stereo"),"exact probe selected ADTS ES recognized");
   chk(FormatMetadata.applyAudio(f,new IMedia.Track[]{adts},7)&&f.audioLabel.isEmpty(),"ADTS unmatched selection still clears");
+  IMedia.VideoTrack v=new IMedia.VideoTrack("generic","avc1",0,7,0,0,0,"","",1080,1920,1,1,30,1,0,0);
+  chk(FormatMetadata.selectedVideo(new IMedia.Track[]{a1,v},7)==v,"unique selected video");
+  chk(FormatMetadata.selectedVideo(new IMedia.Track[]{v,v},7)==null,"duplicate is unavailable");
+  chk(FormatMetadata.selectedVideo(new IMedia.Track[]{v},99)==null,"no sole-video guess");
+  chk(FormatMetadata.videoLabel(v).equals("H.264 / AVC"),"original codec fallback");
+  chk(StreamFormat.video(0x63766568,"generic",null).equals("H.265 / HEVC"),"little endian fourcc");
   System.out.println("format metadata checks pass"); } }
 '''
 pathlib.Path(d,"FmHarness.java").write_text(h)

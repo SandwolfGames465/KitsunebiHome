@@ -32,6 +32,37 @@ final class StreamFormat {
   }
   static int tier(int height) { return height <= 0 ? 0 : height >= 800 ? 4 : height >= 600 ? 3 : height >= 420 ? 2 : 1; }
   String video() { return new String[] {"", "[LQ]", "[SD]", "[HQ]", "[HDTV]"}[tier(height)]; }
+  /** Selected source codec, independent of decoded dimensions and presentation tier. */
+  static String video(int fourcc, String codec, String originalCodec) {
+    StringBuilder code = new StringBuilder(4);
+    for (int i = 0; i < 4; i++) {
+      char c = (char) ((fourcc >>> (i * 8)) & 255);
+      if (c < 32 || c > 126) { code.setLength(0); break; }
+      code.append(c);
+    }
+    String label = videoCodec(code.toString());
+    if (label.isEmpty()) label = videoCodec(codec);
+    return label.isEmpty() ? videoCodec(originalCodec) : label;
+  }
+  private static String videoCodec(String codec) {
+    String c = codec == null ? "" : codec.trim().toLowerCase(Locale.ROOT);
+    switch (c) {
+      case "h264": case "avc1": case "avc3": case "avc": case "h.264": return "H.264 / AVC";
+      case "hevc": case "h265": case "hvc1": case "hev1": case "h.265": return "H.265 / HEVC";
+      case "mpgv": case "mp2v": case "mpeg2": case "mpeg-2": return "MPEG-2 Video";
+      case "mp1v": case "mpeg1": case "mpeg-1": return "MPEG-1 Video";
+      case "mp4v": case "mpeg4": case "xvid": case "divx": case "dx50": return "MPEG-4 Video";
+      case "vp80": case "vp8": return "VP8";
+      case "vp90": case "vp09": case "vp9": return "VP9";
+      case "av01": case "av1": return "AV1";
+      case "theo": case "theora": return "Theora";
+      case "wvc1": case "vc-1": case "vc1": return "VC-1";
+      case "wmv3": return "WMV3";
+      case "mjpg": case "mjpeg": return "MJPEG";
+      case "apch": case "apcn": case "apcs": case "apco": case "ap4h": case "ap4x": case "prores": return "ProRes";
+      default: return "";
+    }
+  }
   static String audio(int fourcc, String fallback, int channels) {
     // VLC FourCC packs its first ASCII character in the low byte.
     StringBuilder code = new StringBuilder(4);
