@@ -46,6 +46,7 @@ final class AppCatalog {
     protected int sizeOf(String key, Bitmap b) { return b.getAllocationByteCount(); }
   };
   final Map<String,List<WeakReference<ImageView>>> waiting = new HashMap<String,List<WeakReference<ImageView>>>();
+  final LruCache<String,AppIconDiskCache.Key> diskKeys = new LruCache<String,AppIconDiskCache.Key>(256);
   final Map<ImageView,ApplicationInfo> bound = new WeakHashMap<ImageView,ApplicationInfo>();
   final Map<ImageView,String> requests = new WeakHashMap<ImageView,String>();
   String iconKey(String pkg, int pixels) { return pkg + "@" + pixels + ":" + context.getResources().getDisplayMetrics().densityDpi; }
@@ -71,7 +72,7 @@ final class AppCatalog {
   void ensure() { if (!closed && !loaded && !scanning) scan(); }
   void invalidate() {
     if (closed) return;
-    generation++; loaded = false; missing.clear(); pins.clear(); icons.evictAll(); cancelJobs();
+    generation++; loaded = false; missing.clear(); pins.clear(); icons.evictAll(); diskKeys.evictAll(); cancelJobs();
     ensure();
   }
   void packageChanged(Intent intent) {
@@ -203,7 +204,7 @@ final class AppCatalog {
     bound.put(view,info);view.setTag(pkg);requests.put(view,key);view.setScaleType(ImageView.ScaleType.CENTER);
     if(visible(view))refreshPriorities();
     Bitmap cached=icons.get(key);
-    view.setImageDrawable(cached==null?null:new BitmapDrawable(context.getResources(),cached));
+    publish(view,cached,diskKeys.get(key),key,generation);
     if(cached!=null||closed||detached.contains(view))return;
     List<WeakReference<ImageView>> targets=waiting.get(key);
     if(targets!=null) {
@@ -213,6 +214,35 @@ final class AppCatalog {
     targets=new ArrayList<WeakReference<ImageView>>();targets.add(new WeakReference<ImageView>(view));waiting.put(key,targets);
     IconJob job=new IconJob(info,size,key);jobs.put(key,job);iconLoads++;
     job.priority=visible(view)?0:1;iconWorker.execute(job);
+  }
+  void publish(ImageView target,Bitmap bitmap,AppIconDiskCache.Key diskKey,String key,int token) {
+    target.setImageDrawable(bitmap==null?null:diskKey==null?new BitmapDrawable(context.getResources(),bitmap):new DrawnIcon(target,bitmap,diskKey,key,token));
+  }
+  /** Holds the same catalog-owned immutable-after-render bitmap, never a converted copy.
+   * BitmapDrawable.draw returning is a completed software draw/recording, not GPU scanout. */
+  final class DrawnIcon extends BitmapDrawable {
+    final WeakReference<ImageView> target;
+    final AppIconDiskCache.Key diskKey;
+    final String key;final int token;
+    boolean accepted;
+    DrawnIcon(ImageView view,Bitmap bitmap,AppIconDiskCache.Key diskKey,String key,int token) {
+      super(context.getResources(),bitmap);target=new WeakReference<ImageView>(view);this.diskKey=diskKey;this.key=key;this.token=token;
+    }
+    boolean current(ImageView view) {
+      if(view==null||closed||token!=generation||view.getDrawable()!=this||!key.equals(requests.get(view))||!key.equals(iconKey(diskKey.pkg,iconSize(view)))||!visible(view))return false;
+      View ancestor=view;
+      while(ancestor!=null) {
+        if(ancestor.getAlpha()<=0)return false;
+        android.view.ViewParent parent=ancestor.getParent();ancestor=parent instanceof View?(View)parent:null;
+      }
+      return true;
+    }
+    @Override public void draw(Canvas canvas) {
+      ImageView view=target.get();Rect clip=new Rect();
+      boolean eligible=!accepted&&current(view)&&canvas.getClipBounds(clip)&&Rect.intersects(clip,getBounds())&&getAlpha()>0;
+      super.draw(canvas);
+      if(eligible&&current(view)){accepted=true;disk.afterDraw(diskKey,getBitmap());}
+    }
   }
   final class IconJob implements Runnable {
     final ApplicationInfo info;final int size,token;final String key,renderConfig;final long sequence;
@@ -233,18 +263,17 @@ final class AppCatalog {
       main.post(()->{
         if(closed||cancelled||token!=generation||jobs.get(key)!=this)return;
         jobs.remove(key);List<WeakReference<ImageView>> pending=waiting.remove(key);
-        if(result!=null)icons.put(key,result);
+        if(result!=null){icons.put(key,result);if(diskKey!=null&&!diskHit)diskKeys.put(key,diskKey);}
         if(pending!=null)for(WeakReference<ImageView> ref:pending){ImageView target=ref.get();
           if(target!=null&&info.packageName.equals(target.getTag())&&key.equals(requests.get(target))&&key.equals(iconKey(info.packageName,iconSize(target))))
-            target.setImageDrawable(result==null?null:new BitmapDrawable(context.getResources(),result));
+            publish(target,result,diskHit?null:diskKey,key,token);
         }
-        // Only accepted/published results can enter the background write queue.
-        if(!diskHit)disk.afterPublish(diskKey,result);
+        // Persistence is triggered only after this exact drawable's completed draw.
       });
     }
   }
   void close() {
     closed=true;generation++;cancelJobs();bound.clear();requests.clear();observed.clear();detached.clear();
-    icons.evictAll();main.removeCallbacksAndMessages(null);worker.shutdownNow();iconWorker.shutdownNow();
+    icons.evictAll();diskKeys.evictAll();main.removeCallbacksAndMessages(null);worker.shutdownNow();iconWorker.shutdownNow();
   }
 }

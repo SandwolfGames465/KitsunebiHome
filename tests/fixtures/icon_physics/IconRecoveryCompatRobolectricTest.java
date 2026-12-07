@@ -4,5 +4,5 @@ import android.app.*;import android.content.pm.*;import android.content.res.*;im
 public class IconRecoveryCompatRobolectricTest{
  @Test public void recoverySignaturesDoNotExposeNewerFrameworkTypes(){for(java.lang.reflect.Method m:AppIcon.class.getDeclaredMethods()){assertFalse(m.getReturnType().getName().contains("Adaptive"));for(Class<?> t:m.getParameterTypes())assertFalse(t.getName().contains("Adaptive"));}}
  @Test public void bitmapWrapperResolvesToUnscaledPixelsOnLegacyApis(){Application c=RuntimeEnvironment.getApplication();Resources r=c.getResources();int id=r.getIdentifier("fixture_icon_wrapper","drawable","com.android.cts.kitsunebihome");assertTrue(id!=0);ApplicationInfo a=new ApplicationInfo();a.sourceDir="/no-base.apk";Drawable d=AppIcon.resource(r,a,id,144,480);assertTrue(d instanceof BitmapDrawable);assertEquals(24,((BitmapDrawable)d).getBitmap().getWidth());assertNull(AppIcon.unscaled(r,id,9));}
- @Test public void renderIdentityInvalidatesEarlierTransparentDiskSuccesses(){assertEquals("AppIcon-v2-visible-recovery-no-upscale",AppIconDiskCache.RENDERER);}
+ @Test public void renderIdentityInvalidatesEarlierTransparentDiskSuccesses(){assertEquals("AppIcon-raw-v1-no-upscale-recovery",AppIconDiskCache.RENDERER);}
 }
