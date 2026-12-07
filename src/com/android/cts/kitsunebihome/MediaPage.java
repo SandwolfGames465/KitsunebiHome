@@ -25,7 +25,7 @@ class MediaPage {
       t.setFocusable(true); t.setClickable(true); t.setBackground(a.focusBg(0x88000000)); t.setTextColor(0xffffffff); t.setShadowLayer(4f, 0f, 1.5f, 0xcc000000);
       t.setOnLongClickListener(new View.OnLongClickListener() { public boolean onLongClick(View v) { if (ix >= nd) a.removeMedia(kind, ix - nd); return true; }});
       t.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
-        Intent in = new Intent(a, PlayerActivity.class); in.putExtra("uris", uris.toArray(new String[0])); in.putExtra("titles", titles.toArray(new String[0])); in.putExtra("index", ix); a.startActivity(in); }});
+        play(a, uris, titles, ix, false); }});
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = a.dp(4); l.addView(t, lp);
     }
     return sc;
@@ -124,11 +124,26 @@ class MediaPage {
   }
   static void play(MainActivity a, List<String> us, List<String> ts, int ix) { play(a, us, ts, ix, false); }
   static void play(MainActivity a, List<String> us, List<String> ts, int ix, boolean music) {
-    a.startActivity(playbackIntent(a, us, ts, ix, music));
+    if (us.isEmpty()) return;
+    final PageRecord owner = a.owner();
+    new Thread(() -> {
+      Intent intent = null;
+      try {
+        intent = playbackIntent(a,us,ts,ix,music);
+        final Intent ready = intent;
+        a.runOnUiThread(() -> {
+          if (a.isFinishing() || a.isDestroyed() || (owner != null && !owner.alive())) { PlayerPlaylist.cancel(a,ready); return; }
+          try { a.startActivity(ready); }
+          catch (RuntimeException e) { PlayerPlaylist.cancel(a,ready); Toast.makeText(a,"Cannot open playback",Toast.LENGTH_LONG).show(); }
+        });
+      } catch (java.io.IOException | RuntimeException e) {
+        PlayerPlaylist.cancel(a,intent);
+        a.runOnUiThread(() -> { if (!a.isFinishing() && !a.isDestroyed()) Toast.makeText(a,"Cannot prepare playback. " + e.getMessage(),Toast.LENGTH_LONG).show(); });
+      }
+    },"media-player-handoff").start();
   }
-  static Intent playbackIntent(Context context, List<String> uris, List<String> titles, int index, boolean music) {
-    return new Intent(context, PlayerActivity.class).putExtra("uris", uris.toArray(new String[0]))
-      .putExtra("titles", titles.toArray(new String[0])).putExtra("index", index).putExtra("music", music);
+  static Intent playbackIntent(Context context, List<String> uris, List<String> titles, int index, boolean music) throws java.io.IOException {
+    return PlayerPlaylist.write(context,PlayerPlaylist.media(uris,titles,index,music));
   }
 
   static final String ROOT = "/sdcard/Kitsunebi/";

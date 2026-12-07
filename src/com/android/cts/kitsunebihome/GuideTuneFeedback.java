@@ -19,6 +19,7 @@ final class GuideTuneFeedback {
   volatile boolean cancelled;
   boolean drawn, handedOff;
   Thread worker;
+  volatile Intent launchIntent;
   long requestedUptime = SystemClock.uptimeMillis(), drawnUptime;
   GuideTuneFeedback(final MainActivity host, final PageRecord owner, LiveData.Channel selected,
       final List<LiveData.Channel> full) {
@@ -47,28 +48,23 @@ final class GuideTuneFeedback {
     worker = new Thread(new Runnable() { public void run() {
       final Intent intent;
       try { intent = payload(full, selected); }
-      catch (RuntimeException ex) { host.runOnUiThread(() -> cancel()); return; }
-      if (cancelled) return;
+      catch (java.io.IOException | RuntimeException ex) { host.runOnUiThread(() -> {
+        if (valid()) android.widget.Toast.makeText(host, "Cannot prepare playback. " + ex.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+        cancel();
+      }); return; }
+      launchIntent = intent;
+      if (cancelled) { PlayerPlaylist.cancel(host,intent); return; }
       host.runOnUiThread(new Runnable() { public void run() {
         if (!valid()) { cancel(); return; }
         try { handedOff = true; host.startActivity(intent); }
-        catch (RuntimeException ex) { handedOff = false; cancel(); }
+        catch (RuntimeException ex) { handedOff = false; android.widget.Toast.makeText(host, "Cannot open playback", android.widget.Toast.LENGTH_LONG).show(); cancel(); }
       }});
     }}, "guide-player-handoff");
     worker.setDaemon(true); worker.start();
   }
-  Intent payload(List<LiveData.Channel> full, LiveData.Channel selected) {
-    int n = full.size(), at = 0;
-    String[] uris = new String[n], ids = new String[n], titles = new String[n], subs = new String[n];
-    for (int k = 0; k < n; k++) {
-      if (cancelled) throw new IllegalStateException("Cancelled");
-      LiveData.Channel ch = full.get(k);
-      uris[k] = ch.url; ids[k] = ch.id; titles[k] = ch.name;
-      subs[k] = LiveData.nowNextText(host.getApplicationContext(), ch.id);
-      if (ch == selected) at = k; // Preserve duplicate-id identity and unfiltered navigation order.
-    }
-    return new Intent(host, PlayerActivity.class).putExtra("uris", uris).putExtra("channel_ids", ids)
-        .putExtra("titles", titles).putExtra("subs", subs).putExtra("index", at).putExtra("live", true);
+  Intent payload(List<LiveData.Channel> full, LiveData.Channel selected) throws java.io.IOException {
+    if (cancelled) throw new java.io.IOException("Cancelled");
+    return PlayerPlaylist.write(host,PlayerPlaylist.guide(host.getApplicationContext(),full,selected));
   }
   boolean key(KeyEvent event) {
     int key = event.getKeyCode();
@@ -77,6 +73,7 @@ final class GuideTuneFeedback {
   }
   void cancel() {
     cancelled = true;
+    if (!handedOff) { if (worker != null) worker.interrupt(); PlayerPlaylist.cancel(host,launchIntent); }
     if (view.getParent() instanceof ViewGroup) ((ViewGroup)view.getParent()).removeView(view);
     if (host.guideTune == this) host.guideTune = null;
   }

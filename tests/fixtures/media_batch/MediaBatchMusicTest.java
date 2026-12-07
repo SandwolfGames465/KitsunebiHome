@@ -26,13 +26,15 @@ public class MediaBatchMusicTest {
   assertNull(MusicChannel.readArt(c,android.net.Uri.parse("data:image/png,untrusted")));
   assertNull(MusicChannel.readArt(c,android.net.Uri.parse("javascript:bad")));
  }
- @Test public void playlistAndAudiobooksKeepOnePlayerWithExplicitMusicFlag(){
+ @Test public void playlistAndAudiobooksKeepOnePlayerWithExplicitMusicFlag()throws Exception{
   java.util.List<String> us=java.util.Arrays.asList("file:///A.mp3","file:///B.mp3");
   java.util.List<String> ts=java.util.Arrays.asList("A","B");
   Context c=RuntimeEnvironment.getApplication();
-  Intent music=MediaPage.playbackIntent(c,us,ts,1,true),book=MediaPage.playbackIntent(c,us,ts,0,false);
+  Intent[] ready=new Intent[2];Throwable[] error=new Throwable[1];
+  Thread worker=new Thread(()->{try{ready[0]=MediaPage.playbackIntent(c,us,ts,1,true);ready[1]=MediaPage.playbackIntent(c,us,ts,0,false);}catch(Throwable e){error[0]=e;}});worker.start();worker.join(10000);assertFalse(worker.isAlive());if(error[0]!=null)throw new AssertionError(error[0]);
+  Intent music=ready[0],book=ready[1];
   assertEquals(PlayerActivity.class.getName(),music.getComponent().getClassName());
-  assertArrayEquals(new String[]{"file:///A.mp3","file:///B.mp3"},music.getStringArrayExtra("uris"));
+  assertNull(music.getStringArrayExtra("uris"));assertNotNull(music.getStringExtra(PlayerPlaylist.REF));assertEquals("file:///B.mp3",PlayerPlaylist.selectedOnly(music).items[0].channel.url);
   assertTrue(music.getBooleanExtra("music",false));assertFalse(book.getBooleanExtra("music",true));
   assertEquals(1,music.getIntExtra("index",-1));assertEquals(0,book.getIntExtra("index",-1));
  }

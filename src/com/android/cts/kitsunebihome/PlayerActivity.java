@@ -76,7 +76,8 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (netMonitor != null) netMonitor.retry();
   }
   void stopWorkers() {
-    generation++; active = false; destroyed = true;
+    generation++; launchGeneration++; active = false; destroyed = true;
+    if (playlistThread != null) playlistThread.interrupt();
     h.removeCallbacks(restartWatchdog); h.removeCallbacks(retryIdle); nativeWorker.close(); channelWorker.close();
     if (nowPlaying != null) nowPlaying.close();
   }
@@ -322,7 +323,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }};
   final Runnable leave = new Runnable() { public void run() { backAt = 0; finish(); }};
   final Runnable tick = new Runnable() { public void run() {
-    if (!active || destroyed) return;
+    if (!playlistReady || !active || destroyed) return;
     if (banner.view.getVisibility() == View.VISIBLE) updateBanner(); else updateFormatBadge();
     requestSnapshot();
     bufferTick();
@@ -355,40 +356,133 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     fixedTV = DevicePresentation.television(this);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-    uris = getIntent().getStringArrayExtra("uris"); titles = getIntent().getStringArrayExtra("titles");
-    subs = getIntent().getStringArrayExtra("subs"); live = getIntent().getBooleanExtra("live", false);
-    music = !live && getIntent().getBooleanExtra("music", false);
-    index = getIntent().getIntExtra("index", 0);
-    Uri data = getIntent().getData();
-    if (uris == null && data != null && !"kitsunebi".equals(data.getScheme())) {
-      uris = new String[]{data.toString()}; titles = new String[]{data.getLastPathSegment()};
+    // Bounded legacy inputs are accepted for old integrations/tests, never emitted by this app.
+    // Snapshot, TV deep-link and external URI paths load exclusively on the channel worker.
+    if (!getIntent().hasExtra(PlayerPlaylist.REF) && getIntent().hasExtra("uris")) {
+      try { installPlaylist(legacyInput(getIntent()),state); }
+      catch (java.io.IOException | RuntimeException e) { launchError(e.getMessage()); }
+    } else beginPlaylist(state);
+  }
+  @Override protected void onNewIntent(android.content.Intent intent) {
+    super.onNewIntent(intent);
+    generation++;launchGeneration++;previous=-1;pendingTune=true;ready=false;error=false;
+    if(playlistThread!=null)playlistThread.interrupt();
+    snapshotQueued=false;restartTimedOut=false;retryWhenIdle=false;
+    h.removeCallbacks(restartWatchdog);h.removeCallbacks(retryIdle);h.removeCallbacks(watchdog);h.removeCallbacks(frameCheck);
+    unregisterControl();resetBannerTiming();h.removeCallbacks(tick);h.removeCallbacks(formatPoll);
+    h.removeCallbacks(commitDigits);digits="";h.removeCallbacks(leave);backAt=0;
+    if (netMonitor!=null)netMonitor.dispose();
+    nativeWorker.clearExcept("init");
+    if(mp!=null)nativeCommand("handoff-stop",()->{if(mp!=null)mp.stop();});
+    setIntent(intent);
+    if(!intent.hasExtra(PlayerPlaylist.REF) && intent.hasExtra("uris")){
+      playlistReady=false;try{installPlaylist(legacyInput(intent),null);}catch(java.io.IOException|RuntimeException e){launchError(e.getMessage());}
+    }else beginPlaylist(null);
+  }
+  int launchGeneration;
+  boolean playlistReady;
+  Thread playlistThread;
+  PlayerPlaylist.Data legacyInput(android.content.Intent intent) throws java.io.IOException {
+    String[] urls=intent.getStringArrayExtra("uris"), names=intent.getStringArrayExtra("titles"),
+      descriptions=intent.getStringArrayExtra("subs"), ids=intent.getStringArrayExtra("channel_ids");
+    if(urls==null || urls.length==0 || urls.length>16)throw new java.io.IOException("Legacy playlist too large. Open it from the guide or library again.");
+    int bytes=0;
+    for(String[] values:new String[][]{urls,names,descriptions,ids})if(values!=null) {
+      if(values.length>16)throw new java.io.IOException("Legacy playlist too large");
+      for(String value:values) if(value!=null){bytes+=value.length()*2;if(bytes>16384)throw new java.io.IOException("Legacy playlist too large");}
     }
-    LiveData.loadCache(this);
-    if (uris == null && data != null && "kitsunebi".equals(data.getScheme())) {
-      LiveData.Channel ch = LiveData.byId(data.getLastPathSegment());
-      if (ch != null) { uris = new String[]{ch.url}; titles = new String[]{ch.name}; live = true; }
-    }
-    music = music && !live;
-    if (uris == null || uris.length == 0) { finish(); return; }
-    index = Math.max(0, Math.min(index, uris.length - 1));
-    channels = new LiveData.Channel[uris.length]; numbers = new String[uris.length];
-    String[] ids = getIntent().getStringArrayExtra("channel_ids");
-    for (int i = 0; i < uris.length; i++) {
-      if (live) {
-        if (ids != null && i < ids.length) channels[i] = LiveData.byId(ids[i]);
-        if (channels[i] == null) synchronized (LiveData.channels) {
-          for (LiveData.Channel ch : LiveData.channels) if (ch.url.equals(uris[i])) { channels[i] = ch; break; }
-        }
+    boolean isLive=intent.getBooleanExtra("live",false);
+    PlayerPlaylist.Item[] items=new PlayerPlaylist.Item[urls.length];
+    for(int i=0;i<urls.length;i++){
+      LiveData.Channel source=null;
+      if(isLive) synchronized(LiveData.channels) {
+        for(LiveData.Channel ch:LiveData.channels)if(ch.url.equals(urls[i]) && (ids==null || i>=ids.length || PlayerPlaylist.nn(ch.id).equals(ids[i]))) {source=ch;break;}
       }
-      numbers[i] = channels[i] != null && !channels[i].number.isEmpty() ? channels[i].number : Integer.toString(i + 1);
+      if(source==null){source=new LiveData.Channel();source.id=ids!=null&&i<ids.length?ids[i]:"";source.url=urls[i];source.name=names!=null&&i<names.length?names[i]:"";}
+      items[i]=new PlayerPlaylist.Item(source,descriptions!=null&&i<descriptions.length?descriptions[i]:"");
     }
-    if (state != null) {
-      index = Math.max(0, Math.min(state.getInt("channel_index", index), uris.length - 1));
-      previous = state.getInt("previous_index", -1);
+    return new PlayerPlaylist.Data(items,Math.max(0,Math.min(intent.getIntExtra("index",0),items.length-1)),isLive,intent.getBooleanExtra("music",false));
+  }
+  void beginPlaylist(final Bundle state) {
+    final int token=++launchGeneration;
+    final android.content.Intent launch=new android.content.Intent(getIntent());
+    playlistReady=false;
+    LinearLayout waiting=launchPanel("Loading playlist...");
+    setContentView(waiting);
+    playlistThread=new Thread(() -> {
+      try {
+        PlayerPlaylist.Data data=readPlaylist(launch);
+        h.post(() -> {if(!destroyed && token==launchGeneration)installPlaylist(data,state);});
+      } catch(java.io.IOException | RuntimeException e) {
+        final String message=e.getMessage();
+        h.post(() -> {if(!destroyed && token==launchGeneration)launchError(message);});
+      }
+    },"player-playlist-read");
+    playlistThread.setDaemon(true);playlistThread.start();
+  }
+  PlayerPlaylist.Data readPlaylist(android.content.Intent intent) throws java.io.IOException {
+    if(intent.hasExtra(PlayerPlaylist.REF)){
+      PlayerPlaylist.Data snapshot=PlayerPlaylist.read(this,intent);
+      if(snapshot.live)LiveData.loadCache(this); // EPG only. Never re-resolve snapshot channels/ordering by ID.
+      return snapshot;
     }
+    Uri data=intent.getData();
+    if(data==null || data.toString().length()>PlayerPlaylist.MAX_STRING)throw new java.io.IOException("No valid playlist or media URI");
+    if("kitsunebi".equals(data.getScheme())) {
+      if(!"live".equals(data.getHost()))throw new java.io.IOException("Invalid TV channel link");
+      LiveData.loadCache(this);
+      LiveData.Channel ch=LiveData.byId(data.getLastPathSegment());
+      if(ch==null)throw new java.io.IOException("This TV channel is no longer in the guide");
+      return new PlayerPlaylist.Data(new PlayerPlaylist.Item[]{new PlayerPlaylist.Item(ch,LiveData.nowNextText(this,ch.id))},0,true,false);
+    }
+    return PlayerPlaylist.media(Collections.singletonList(data.toString()),Collections.singletonList(data.getLastPathSegment()),0,false);
+  }
+  LinearLayout launchPanel(String message) {
+    LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setBackgroundColor(0xff000000);
+    panel.setGravity(Gravity.CENTER);int pad=(int)(16*getResources().getDisplayMetrics().density);panel.setPadding(pad,pad,pad,pad);
+    TextView text=new TextView(this);text.setTextColor(0xffffffff);text.setTextSize(18);text.setText(message);panel.addView(text);
+    return panel;
+  }
+  void launchError(String message) {
+    LinearLayout panel=launchPanel("Cannot load playback. " + (message==null?"The playlist is unavailable.":message));
+    Button retry=new Button(this);retry.setText("Retry");retry.setOnClickListener(v->beginPlaylist(null));panel.addView(retry);
+    try {
+      final PlayerPlaylist.Data selected=PlayerPlaylist.selectedOnly(getIntent());
+      Button fallback=new Button(this);fallback.setText("Play selected item only");
+      fallback.setOnClickListener(v->installPlaylist(selected,null));panel.addView(fallback);
+    }catch(java.io.IOException | RuntimeException ignored){}
+    Button back=new Button(this);back.setText("Back");back.setOnClickListener(v->hardExit());panel.addView(back);
+    setContentView(panel);retry.requestFocus();
+  }
+  void installPlaylist(PlayerPlaylist.Data data, Bundle state) {
+    boolean reuse=root!=null;
+    if(reuse){
+      closeMenu();resetBannerTiming();
+      if(cornerClock!=null){cornerClock.detach();cornerClock=null;}
+      if(netMonitor!=null){netMonitor.dispose();netMonitor=null;}
+      if(netOverlay!=null){root.removeView(netOverlay.getView());netOverlay=null;}
+      if(cover!=null){root.removeView(cover);cover=null;}
+      if(musicChannel!=null){musicChannel.close();root.removeView(musicChannel.view);musicChannel=null;}
+      if(transport!=null){transport.detach(root);transport=null;}
+      if(banner!=null)banner.removeFrom(root);
+    }
+    live=data.live;music=data.music;index=data.index;
+    int n=data.items.length;uris=new String[n];titles=new String[n];subs=new String[n];numbers=new String[n];channels=new LiveData.Channel[n];
+    for(int i=0;i<n;i++){
+      PlayerPlaylist.Item it=data.items[i];LiveData.Channel ch=it.channel;
+      uris[i]=ch.url;titles[i]=ch.name;subs[i]=it.subtitle;channels[i]=live?ch:null;
+      numbers[i]=live&&!PlayerPlaylist.nn(ch.number).isEmpty()?ch.number:Integer.toString(i+1);
+    }
+    if(state!=null){
+      index=Math.max(0,Math.min(state.getInt("channel_index",index),n-1));
+      previous=state.getInt("previous_index",-1);if(previous<0||previous>=n)previous=-1;
+    }
+    playlistReady=true;
     liveBuffer = new LiveBufferPolicy(LivePlaybackSettings.cache(this)); bufStore = new LiveBufferStore(this);
-    root = new FrameLayout(this); root.setBackgroundColor(0xff000000); root.setFitsSystemWindows(true);
-    PlayerSurfaces.noHighlight(root); surfaces = new PlayerSurfaces(this); surfaces.addTo(root); video = surfaces.video;
+    if(!reuse){
+      root = new FrameLayout(this); root.setBackgroundColor(0xff000000); root.setFitsSystemWindows(true);
+      PlayerSurfaces.noHighlight(root); surfaces = new PlayerSurfaces(this); surfaces.addTo(root); video = surfaces.video;
+    }
     if (live) { cover = new View(this); cover.setBackgroundColor(0xff000000); cover.setVisibility(View.GONE); root.addView(cover, new FrameLayout.LayoutParams(-1, -1)); PlayerSurfaces.noHighlight(cover); }
     if (live) cornerClock = new LiveClock(this, root);
     if (live) {
@@ -396,7 +490,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
       netOverlay.setOnRetry(new Runnable() { public void run() { if (netMonitor != null) retryNetwork(); }});
       netMonitor = new LiveNetworkMonitor(this, h, new LiveNetworkMonitor.Listener() { public void onState(NetworkLossPolicy.Action a) { onNetwork(a); } });
     }
-    nowPlaying = new PlayerNowPlaying(this);
+    if(nowPlaying==null)nowPlaying = new PlayerNowPlaying(this);
     if (music) musicChannel = new MusicChannel(this, root);
     if (!live) createTransport();
     captions = new CaptionController(CaptionSettings.store(this));
@@ -411,9 +505,12 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     root.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
       public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) { resizeVideo(); }
     });
-    top = new FrameLayout(this); PlayerSurfaces.noHighlight(top); top.addView(root, new FrameLayout.LayoutParams(-1, -1)); setContentView(top); showInfo();
-    if (Build.VERSION.SDK_INT >= 33) BackCallback.register(this);
-    initVlc();
+    if(!reuse){top = new FrameLayout(this); PlayerSurfaces.noHighlight(top); top.addView(root, new FrameLayout.LayoutParams(-1, -1));}
+    setContentView(top);showInfo();
+    if (!reuse && Build.VERSION.SDK_INT >= 33) BackCallback.register(this);
+    if(active){registerControl();if(netMonitor!=null)netMonitor.start();if(cornerClock!=null)cornerClock.start();}
+    if(mp==null)initVlc();else{attachOutput();h.post(tick);}
+    if(active){h.removeCallbacks(formatPoll);h.postDelayed(formatPoll,FORMAT_POLL_MS);}
   }
   AudioNormalization.Session normalizationSession;
   volatile String pcmNote = "";
@@ -504,7 +601,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     RemoteControl.unregister(this, controlReceiver); controlReceiver = null;
   }
   @Override protected void onStart() {
-    registerControl();
+    if (playlistReady) registerControl();
     super.onStart(); active = true;
     if (cornerClock != null) cornerClock.refresh();
     if (netMonitor != null) netMonitor.start();
@@ -513,7 +610,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     h.removeCallbacks(formatPoll); h.postDelayed(formatPoll, FORMAT_POLL_MS);
   }
   void attachOutput() {
-    if (!active || destroyed || mp == null) return;
+    if (!playlistReady || !active || destroyed || mp == null) return;
     try {
       IVLCVout out = mp.getVLCVout();
       if (!out.areViewsAttached()) { ready = false; surfaces.attach(out, this); }
@@ -523,7 +620,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
   @Override public void onSurfacesCreated(IVLCVout out) {
     if (destroyed) return;
-    surfacesAvailable = true; if (!active) return;
+    surfacesAvailable = true; if (!playlistReady || !active) return;
     ready = true; Log.i(TAG, "Video surface ready");
     if (pendingTune) startMedia(); else if (!userPaused && !error) nativeCommand("transport", new Runnable() { public void run() { mp.play(); }});
   }
@@ -532,7 +629,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (active && !destroyed) {
       if (mp != null) nativeCommand("transport", new Runnable() { public void run() { mp.pause(); }});
       // AWindow detaches on holder destruction, including an orientation change.
-      h.post(new Runnable() { public void run() { attachOutput(); }});
+      if (playlistReady) h.post(new Runnable() { public void run() { attachOutput(); }});
     }
   }
 
@@ -1123,6 +1220,11 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
   }
   @Override public boolean dispatchKeyEvent(KeyEvent event) {
     LastInput.note(this, event); syncTouchButtons();
+    if (!playlistReady) {
+      int key=event.getKeyCode();
+      if ((key==KeyEvent.KEYCODE_BACK || key==KeyEvent.KEYCODE_BUTTON_B || key==KeyEvent.KEYCODE_ESCAPE) && event.getAction()==KeyEvent.ACTION_DOWN) {hardExit();return true;}
+      return super.dispatchKeyEvent(event);
+    }
     if (blankTail.consume(event)) return true;
     if (ccKeyHeld && event.getKeyCode() == KeyEvent.KEYCODE_CAPTIONS && event.getAction() == KeyEvent.ACTION_UP) { ccKeyHeld = false; return true; }
     if (blank) { if (event.getAction() == KeyEvent.ACTION_DOWN) { blankTail.remember(event); unblank(); } return true; }
@@ -1148,6 +1250,7 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     return super.dispatchKeyEvent(event);
   }
   @Override public boolean onKeyDown(int key, KeyEvent event) {
+    if (!playlistReady) return super.onKeyDown(key,event);
     if (netDown && netMonitor != null && (key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER || key == KeyEvent.KEYCODE_BUTTON_A
         || key == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || key == KeyEvent.KEYCODE_MEDIA_PLAY)) {
       if (event.getRepeatCount() == 0) retryNetwork();

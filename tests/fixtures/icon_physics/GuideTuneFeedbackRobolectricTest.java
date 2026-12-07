@@ -51,17 +51,19 @@ public class GuideTuneFeedbackRobolectricTest {
     f.worker.join(5000);assertFalse("payload worker completed",f.worker.isAlive());
     Shadows.shadowOf(Looper.getMainLooper()).idle();
     Intent intent=Shadows.shadowOf(a).getNextStartedActivity();assertNotNull(intent);
-    assertEquals(3,intent.getStringArrayExtra("uris").length);assertEquals(2,intent.getIntExtra("index",-1));
+    assertNull(intent.getStringArrayExtra("uris"));assertEquals(2,intent.getIntExtra("index",-1));
+    assertEquals(3,PlayerPlaylistRobolectricTest.io(()->PlayerPlaylist.read(a,intent)).items.length);
     assertEquals(PlayerActivity.class.getName(),intent.getComponent().getClassName());assertTrue(f.handedOff);
     draw(f);Shadows.shadowOf(Looper.getMainLooper()).idle();assertNull(Shadows.shadowOf(a).peekNextStartedActivity());
     controller.pause().resume();assertNull("return removes feedback",a.guideTune);assertTrue(f.cancelled);
   }
-  @Test public void payloadPreservesEntireOrderAndDuplicateSelection(){
-    GuideTuneFeedback f=show();Intent intent=f.payload(list,list.get(2));
-    assertArrayEquals(new String[]{list.get(0).url,list.get(1).url,list.get(2).url},intent.getStringArrayExtra("uris"));
-    assertArrayEquals(new String[]{"duplicate","duplicate","duplicate"},intent.getStringArrayExtra("channel_ids"));
+  @Test public void payloadPreservesEntireOrderAndDuplicateSelection() throws Exception {
+    GuideTuneFeedback f=show();Intent intent=PlayerPlaylistRobolectricTest.io(()->f.payload(list,list.get(2)));
+    PlayerPlaylist.Data data=PlayerPlaylistRobolectricTest.io(()->PlayerPlaylist.read(a,intent));
+    assertNull(intent.getStringArrayExtra("uris"));assertEquals(3,data.items.length);
+    for(int i=0;i<3;i++){assertEquals(list.get(i).url,data.items[i].channel.url);assertEquals("duplicate",data.items[i].channel.id);}
     assertEquals(2,intent.getIntExtra("index",-1));assertTrue(intent.getBooleanExtra("live",false));
-    assertEquals(3,intent.getStringArrayExtra("subs").length);
+    assertEquals(3,data.items.length);
     assertEquals("Agent2",list.get(2).userAgent);assertEquals("https://example.invalid/ref",list.get(2).referrer);
   }
   @Test public void realBackDispatchCancelsAndRepeatOkCannotLaunch(){
