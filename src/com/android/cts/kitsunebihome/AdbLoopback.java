@@ -81,7 +81,12 @@ final class AdbLoopback {
         }finally{j.finish(ok);if(j.session!=null)j.session.close();}
       }});
       return true;
-    }catch(RejectedExecutionException e){j.finish(false);return false;}
+    }catch(RejectedExecutionException e){
+      j.cancelled=true;j.finished.set(true);
+      if(j.deadline!=null)j.deadline.cancel(false);
+      if(current==j)current=null;
+      return false;
+    }
   }
   static boolean bootstrap(Job j)throws Exception{
     authorized=false;
@@ -117,6 +122,24 @@ final class AdbLoopback {
     return true;
   }
   static boolean reboot(Context c,Object owner,RebootAccess.Guard guard,Result result){return authorized&&submit(c,owner,result,false,null,true,guard);}
+  // Report the refusal without treating an unresolved journal entry as a running thread.
+  static synchronized String connect(Context c,Object owner,Result result){
+    if(!supported())return "Requires Android 8 or newer";
+    if(!enabled(c))return "Enable the helper first";
+    if(!unlocked(c))return "Unlock the device first";
+    if(!PACKAGE.equals(c.getPackageName()))return "Local ADB unavailable for this app";
+    try{
+      // Recovers verified terminal receipts only. Never releases unknown operations.
+      BackendHandoff.Snapshot s=BackendSetup.snapshot(c);
+      if(s.pending())return "Setup mode change pending. The previous operation needs reconciliation.";
+      if(s.needsReconciliation())return "A previous operation needs reconciliation before connecting";
+      if(!BackendHandoff.permits(s.effective,BackendHandoff.Provider.ADB))
+        return "Select ADB Helper in Setup mode first";
+      if(current!=null)return "The local ADB helper is already working";
+      if(request(c,owner,result))return "Connecting to local ADB";
+      return "Could not start local ADB. Try Connect / recheck again.";
+    }catch(RuntimeException unavailable){return "Setup state unavailable. Local ADB was not started.";}
+  }
   static boolean request(Context c,Object owner,Result result){return submit(c,owner,result,true,null);}
   static synchronized void automatic(Context c){
     if(!enabled(c)||authorized||current!=null)return;
@@ -187,11 +210,10 @@ final class AdbLoopback {
       .setPositiveButton("Back",null)
       .setOnDismissListener(new DialogInterface.OnDismissListener(){public void onDismiss(DialogInterface d){cancel(d);}}).create();
     connect.setOnClickListener(new View.OnClickListener(){public void onClick(View v){
-      if(!request(c,dialog[0],update))state.setText(enabled(c)?"Another operation is running":"Enable the helper first");
-      else state.setText("Connecting to local ADB");
+      state.setText(connect(c,dialog[0],update));
     }});
     toggle.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener(){public void onCheckedChanged(CompoundButton v,boolean on){
-      setEnabled(c,on);state.setText(status);if(on)request(c,dialog[0],update);
+      setEnabled(c,on);state.setText(on?connect(c,dialog[0],update):status);
     }});
     dialog[0].show();
   }
