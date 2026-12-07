@@ -15,26 +15,32 @@ final class TuneInHold {
   final double streamBps; // bytes/second, 0 = unknown
   /** Remembered server speed (bytes/s, 0 none). Only ever lowers the early estimate; never inflates it. */
   final double priorBps;
-  private long lastWall, lastBytes, totalBytes, firstBytesWall = -1;
+  private long firstWall, lastWall, lastBytes, totalBytes, sampleAfter;
   private boolean seen;
   TuneInHold(long wall, int targetMs, double streamBytesPerSec) { this(wall, targetMs, streamBytesPerSec, 0); }
   TuneInHold(long wall, int targetMs, double streamBytesPerSec, double savedServerBps) {
     priorBps = (savedServerBps > 0 && savedServerBps <= LiveBufferStore.MAX_BPS) ? savedServerBps : 0;
-    start = wall; lastWall = wall; this.targetMs = targetMs;
+    start = wall; sampleAfter = wall; lastWall = wall; this.targetMs = targetMs;
     streamBps = (streamBytesPerSec > 0 && !Double.isNaN(streamBytesPerSec) && !Double.isInfinite(streamBytesPerSec)) ? streamBytesPerSec : 0;
   }
   void sample(long wall, long bytes) {
-    if (!seen) { seen = true; lastBytes = bytes; lastWall = wall; return; }
+    // Only independently acquired, monotonic samples from this tune are evidence.
+    if (wall < sampleAfter || bytes < 0 || (seen && wall <= lastWall)) return;
+    if (!seen) { seen = true; firstWall = lastWall = wall; lastBytes = bytes; return; }
     long d = LiveBufferCounters.bytesDelta(lastBytes, bytes);
     lastBytes = bytes; lastWall = wall;
-    if (d < 0) return; // counter reset: ignore sample, never counts as fast
-    if (d > 0 && firstBytesWall < 0) firstBytesWall = wall;
+    if (d < 0) { firstWall = wall; totalBytes = 0; return; } // reset starts a new window
     totalBytes += d;
   }
-  /** Average download rate since start, bytes/second. */
+  /** A user pause/resume breaks continuity; ignore already acquired pre-boundary snapshots. */
+  void restartSamplesAt(long wall) {
+    sampleAfter = Math.max(sampleAfter, wall);
+    seen = false; totalBytes = 0; firstWall = lastWall = sampleAfter;
+  }
+  /** Observed input delivery over the actual sample window, not server capacity or queue depth. */
   double throughput(long wall) {
-    long el = wall - start;
-    return el <= 0 ? 0 : totalBytes * 1000.0 / el;
+    long el = lastWall - firstWall;
+    return !seen || wall < lastWall || el <= 0 ? 0 : totalBytes * 1000.0 / el;
   }
   /** Rate used for decisions: measured only, except in the first PRIOR_MS a slower saved rate caps it. */
   double effectiveThroughput(long wall) {

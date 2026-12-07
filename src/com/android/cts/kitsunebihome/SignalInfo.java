@@ -42,7 +42,7 @@ final class SignalInfo {
       buf += ", target " + i.bufferTargetMs + " ms (" + source + ")";
     }
     o.add("Buffer  " + buf);
-    o.add("Server speed  " + (ok(i.serverBps) && i.serverBps > 0 ? mbps(i.serverBps) + " (learned)" : NA));
+    o.add("Server speed  " + (ok(i.serverBps) && i.serverBps > 0 ? mbps(i.serverBps) + " (learned input)" : NA));
     o.add("Channel health  " + (i.health >= 0 && i.health <= 1 ? (i.health < 0.34 ? "Good" : i.health < 0.67 ? "Fair" : "Poor") + " (history)" : NA));
     o.add("Stalls  " + (i.stalls >= 0 ? i.stalls + " this tune" : NA));
     return o.toArray(new String[0]);

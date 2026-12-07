@@ -6,7 +6,7 @@ import org.videolan.libvlc.interfaces.IMedia;
 /** Detached native snapshot. Constructed only on the VLC worker, published only on main. */
 final class PlayerSnapshot {
   boolean playing, seekable, displayed, hasVideo, rotated;
-  long time, length, read = -1, demux = -1;
+  long time, length, read = -1, demux = -1, statsAt = -1;
   float position = -1;
   int audio = -1, video = -1, spu = -1;
   IMedia.Track[] tracks;
@@ -31,7 +31,9 @@ final class PlayerSnapshot {
         if (o.video != p.getVideoTrack()) o.video = -1;
         if (o.tracks != null) for (IMedia.Track t : o.tracks) if (t instanceof IMedia.VideoTrack) o.hasVideo = true;
         IMedia.Stats st = m.getStats();
+        long statsAt = android.os.SystemClock.elapsedRealtime();
         if (st != null) {
+          o.statsAt = statsAt;
           o.displayed = st.displayedPictures > 0;
           o.read = LiveBufferCounters.unsigned(st.readBytes); o.demux = LiveBufferCounters.unsigned(st.demuxReadBytes);
           o.diagnostics = "Read " + st.readBytes + " bytes, video decoded " + st.decodedVideo + ", displayed " + st.displayedPictures + ", lost " + st.lostPictures + ", audio decoded " + st.decodedAudio;

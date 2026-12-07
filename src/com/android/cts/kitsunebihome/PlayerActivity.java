@@ -51,6 +51,8 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (snapshotGeneration == token) snapshotQueued = false;
     if (!currentTune(token) || result == null || pendingTune) return;
     PlayerSnapshot before = nativeState; nativeState = result;
+    if (live && holdActive && hold != null && !userPaused && !netDown && !error)
+      hold.sample(result.statsAt, result.read);
     if (pendingPlaying != null && pendingPlaying.booleanValue() == result.playing) pendingPlaying = null;
     if (pendingSeek >= 0 && Math.abs(result.time - pendingSeek) < 1000) pendingSeek = -1;
     if (result.displayed || (result.time > before.time && before.time > 0)) playbackProgress();
@@ -195,8 +197,6 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     if (!live || mp == null || destroyed || pendingTune || error || netDown || userPaused) return;
     long now = SystemClock.elapsedRealtime();
     if (holdActive) {
-      long hb = readStat(false);
-      if (hb >= 0) hold.sample(now, hb);
       long el = now - tuneStart;
       if (progressEvidence() || hold.release(now) || el >= Math.min(TUNE_DEADLINE_MS, hold.desiredHoldMs(now))) endHold(now);
       else {
@@ -1206,6 +1206,8 @@ public class PlayerActivity extends Activity implements IVLCVout.Callback, IVLCV
     requestSeek((pendingSeek >= 0 ? pendingSeek : nativeState.time) + delta);
   }
   void requestPlaying(final boolean play) {
+    if (holdActive && hold != null && (userPaused || !play))
+      hold.restartSamplesAt(android.os.SystemClock.elapsedRealtime());
     pendingPlaying = play; userPaused = !play;
     if (!play || ready) nativeCommand("transport", new Runnable() { public void run() { if (play) mp.play(); else mp.pause(); }});
   }

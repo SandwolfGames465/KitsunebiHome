@@ -9,7 +9,7 @@ import java.util.Comparator;
 import java.util.Map;
 
 /**
- * Learned per-channel buffer target, stream rate and per-server download speed, in its own
+ * Learned per-channel buffer target, stream rate and per-host observed input delivery, in its own
  * SharedPreferences file ("live_buffer") so player writes never touch the main "k" prefs.
  * Keys are SHA-256 of slot, channel id, tvg id (channel) or host only (server). No URL, token
  * or credential is stored or logged. Entries expire after 7 days and are capped at 512.
@@ -74,7 +74,8 @@ final class LiveBufferStore {
     int colon = r.lastIndexOf(':'); if (colon > 0 && r.indexOf(']') < colon) r = r.substring(0, colon);
     return r.toLowerCase(java.util.Locale.US);
   }
-  static String serverKey(String url) { String h = host(url); return h.length() == 0 ? "" : "s" + sha(h); }
+  // v2 discards rates diluted by pre-baseline/main-dispatch time; channel history stays intact.
+  static String serverKey(String url) { String h = host(url); return h.length() == 0 ? "" : "s2" + sha(h); }
 
   private final SharedPreferences prefs;
   LiveBufferStore(Context c) { prefs = c.getApplicationContext().getSharedPreferences(FILE, 0); }
@@ -98,6 +99,7 @@ final class LiveBufferStore {
     put(k, e, fresh);
   }
   void saveServer(String url, double speedBps) {
+    if (!(speedBps > 0) || Double.isInfinite(speedBps) || speedBps > MAX_BPS) return;
     String k = serverKey(url);
     if (k.length() == 0) return;
     long now = System.currentTimeMillis();

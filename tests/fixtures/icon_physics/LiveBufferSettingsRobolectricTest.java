@@ -71,7 +71,7 @@ public class LiveBufferSettingsRobolectricTest {
       assertTrue(java.util.Arrays.toString(SignalInfo.lines(in)).contains("19000 ms ("+source+")"));
     }
     in.serverBps=1;
-    assertTrue(java.util.Arrays.toString(SignalInfo.lines(in)).contains("<0.01 Mbps (learned)"));
+    assertTrue(java.util.Arrays.toString(SignalInfo.lines(in)).contains("<0.01 Mbps (learned input)"));
     in.serverBps=0;
     assertTrue(java.util.Arrays.toString(SignalInfo.lines(in)).contains("Server speed  Unavailable"));
     in.serverBps=Double.NaN;
