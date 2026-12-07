@@ -74,6 +74,13 @@ final class BackendHandoff {
         write(new Snapshot(s.requested,s.requested,null,null,s.answered,
             s.requested!=s.effective&&s.autoGrant));
     }}
+    /** Interrupted across a verified kernel reboot, explicitly acknowledged, outcome unknown.
+     * Suppress autoGrant even for a queued mode: acknowledgement is not consent to redispatch. */
+    void setupAbandoned(String token){ synchronized(LOCK){
+        Snapshot s=read();
+        if(token==null||!token.equals(s.operation))throw new IllegalStateException("Stale setup batch");
+        write(new Snapshot(s.requested,s.requested,null,null,s.answered,false));
+    }}
     static boolean permits(Mode mode,Provider provider){
         return mode==Mode.LEGACY_UNSELECTED
             ||mode!=Mode.UNSELECTED&&provider==Provider.APP

@@ -18,6 +18,24 @@ final class BackendSetup {
     static BackendHandoff.Snapshot snapshot(Context c){synchronized(LOCK){UpdateRebootBarrier.forContext(c).recoverSetup();
         new SetupPermissionBatch(c.getSharedPreferences("backend_setup",0),journal(c),SetupPermissionInventory.android(c)).recoverTerminal();
         return journal(c).snapshot();}}
+    /** Permission batches only. Never acknowledge an installer, countdown, or unattributed token. */
+    static SetupPermissionBatch.Recovery permissionRecovery(Context c){return permissionRecovery(c,SetupBootIdentity.KERNEL);}
+    static SetupPermissionBatch.Recovery permissionRecovery(Context c,SetupBootIdentity.Source boot){
+        synchronized(LOCK){
+            if(SetupPermissionRunner.isBusy()||UpdateRebootBarrier.forContext(c).read().kind!=UpdateRebootBarrier.Kind.IDLE)
+                return SetupPermissionBatch.Recovery.NONE;
+            return new SetupPermissionBatch(c.getSharedPreferences("backend_setup",0),journal(c),
+                SetupPermissionInventory.android(c),boot).recovery();
+        }
+    }
+    static boolean acknowledgePermissionRecovery(Context c,String token){return acknowledgePermissionRecovery(c,token,SetupBootIdentity.KERNEL);}
+    static boolean acknowledgePermissionRecovery(Context c,String token,SetupBootIdentity.Source boot){
+        synchronized(LOCK){
+            if(SetupPermissionRunner.isBusy()||UpdateRebootBarrier.forContext(c).read().kind!=UpdateRebootBarrier.Kind.IDLE)return false;
+            return new SetupPermissionBatch(c.getSharedPreferences("backend_setup",0),journal(c),
+                SetupPermissionInventory.android(c),boot).acknowledge(token);
+        }
+    }
     static boolean matches(Context c,BackendHandoff.Provider provider){
         synchronized(LOCK){try{return BackendHandoff.permits(journal(c).snapshot().effective,provider);}
         catch(RuntimeException unavailable){return false;}}

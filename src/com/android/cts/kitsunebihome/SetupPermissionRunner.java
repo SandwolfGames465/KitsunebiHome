@@ -9,6 +9,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class SetupPermissionRunner {
     interface Result {void done(String status,List<SetupPermissionInventory.Entry> entries);}
     private static final AtomicBoolean busy=new AtomicBoolean();
+    static boolean isBusy(){return busy.get();}
     static boolean start(Context input,final Result callback){
         final Context c=input.getApplicationContext();
         final BackendHandoff.Snapshot s=BackendSetup.snapshot(c);

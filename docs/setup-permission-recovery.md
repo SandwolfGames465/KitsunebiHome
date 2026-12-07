@@ -1,0 +1,15 @@
+# Interrupted permission setup
+
+Scope is permission_batch_v1 only, not installer, reboot-countdown or arbitrary backend operations.
+
+A timeout, closed socket, cancelled future, elapsed deadline, process death or positive permission readback does not prove the provider command stopped. Same-boot UNKNOWN therefore remains reserved. No TTL unlock, fallback, inferred grant or automatic redispatch is added.
+
+New permission batches synchronously commit their UUID, provider and kernel boot UUID in a PREPARED record before BackendHandoff.begin, then commit IN_FLIGHT before issuing any command. The prior begin-before-batch orphan crash gap is closed for new batches. All subsequent records retain that original boot identity. Failed commits poison that preferences handle for the lifetime of the process, including new batch instances, because SharedPreferences may expose an uncommitted value in memory.
+
+A different readable /proc/sys/kernel/random/boot_id proves that prior-boot userspace processes no longer execute. It does not establish whether the permission command succeeded before reboot. The Permissions page offers explicit acknowledgement only for an exact matching batch token and provider, with the installer/countdown barrier IDLE and no live permission runner. It commits ABANDONED, releases the matching handoff as outcome unknown, then commits ACKNOWLEDGED. This release consumes all autoGrant flags, including a queued mode choice; it never retries, requests grants, or resumes a provider. Permission display remains actual readback. A crash between these writes stays reserved or leaves the already-acknowledged token released; it cannot release a different/new token. Known TERMINAL receipts retain their existing terminal recovery path.
+
+Legacy permission batches without a boot identity are anchored to the current readable kernel boot UUID without unlocking. They require a later full kernel reboot and acknowledgement. They cannot assume that a reboot before upgrading cleared the original command. Soft framework restart, app restart and clock changes do not count. BOOT_COUNT and time estimates are deliberately not used as kernel-reboot evidence.
+
+Limits are explicit. A device denying access to its kernel boot UUID remains reserved; no less reliable fallback is substituted. An old orphan handoff with no matching permission-batch receipt cannot be attributed safely and stays reserved. Malformed records fail closed and the Permissions page displays an unavailable-record message rather than clearing state or crashing. This does not claim to recover every legacy unknown operation on every vendor device.
+
+Tests use injected boot sources for same/different/absent boot identity, legacy anchoring, explicit acknowledgement, pending modes with no automatic retry, malformed records, stale tokens/providers, other reservations, active-runner rejection, positive-readback rejection, commit failure, concurrent acknowledgement, pre-begin receipt ordering and API21/24 compatibility. Real ART checks are host Android7 verifier checks, not vendor-device or live ADB/root execution.

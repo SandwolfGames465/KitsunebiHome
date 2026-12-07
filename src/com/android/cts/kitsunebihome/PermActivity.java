@@ -44,7 +44,6 @@ public class PermActivity extends Activity {
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
-    BackendSetup.snapshot(this);
     first = getIntent().getBooleanExtra("first", false);
     items = permissionItems(this);
     list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); list.setPadding(dp(16), dp(20), dp(16), dp(20));
@@ -125,11 +124,42 @@ public class PermActivity extends Activity {
 
   void render() {
     list.removeAllViews();
-    BackendHandoff.Snapshot setup=BackendSetup.snapshot(this);
+    BackendHandoff.Snapshot setup;
+    try{setup=BackendSetup.snapshot(this);}
+    catch(RuntimeException unavailable){
+      TextView error=new TextView(this);error.setText("Setup operation records are unavailable or damaged. Existing operations and grants have not been cleared.");
+      error.setTextColor(ORANGE);error.setTextSize(15);list.addView(error);
+      list.addView(btn("Close",0xffffffff,new View.OnClickListener(){public void onClick(View v){completeSetup();}}));return;
+    }
     if(!setup.answered||chooseMode){renderModes(setup);return;}
     TextView mode=new TextView(this);mode.setTextColor(0xffffffff);
     mode.setText(setup.pending()?"Setup mode pending: "+modeName(setup.requested)+"\nStill active: "+modeName(setup.effective):"Setup mode: "+modeName(setup.effective));
     list.addView(mode);
+    if(setup.needsReconciliation()){
+      try{
+        final SetupPermissionBatch.Recovery recovery=BackendSetup.permissionRecovery(this);
+        String detail=recovery==SetupPermissionBatch.Recovery.READY?
+          "The device rebooted after an interrupted permission operation. Its outcome is unknown. Acknowledge it below, then run setup again if needed.":
+          recovery==SetupPermissionBatch.Recovery.WAITING_FOR_REBOOT?
+          "A permission operation may still be running. Fully restart the device, then return here to acknowledge it. Closing the app or waiting does not clear it.":
+          recovery==SetupPermissionBatch.Recovery.BOOT_UNAVAILABLE?
+          "The interrupted permission operation remains reserved because this device does not expose a verifiable kernel boot identity.":
+          "An existing setup or backend operation remains reserved. It has not been cleared.";
+        TextView recoveryText=new TextView(this);recoveryText.setText(detail);recoveryText.setTextColor(ORANGE);
+        recoveryText.setTextSize(15);list.addView(recoveryText);
+        if(recovery==SetupPermissionBatch.Recovery.READY){
+          final String interruptedToken=setup.operation;
+          list.addView(btn("Acknowledge interrupted permission setup",ORANGE,new View.OnClickListener(){public void onClick(View v){
+            boolean cleared=false;try{cleared=BackendSetup.acknowledgePermissionRecovery(PermActivity.this,interruptedToken);}
+            catch(RuntimeException unavailable){}
+            android.widget.Toast.makeText(PermActivity.this,cleared?
+              "Interrupted setup acknowledged. No permissions were assumed or retried.":"Operation remains reserved.",android.widget.Toast.LENGTH_LONG).show();
+            render();
+          }}));
+        }
+      }catch(RuntimeException unavailable){/* Corrupt or unavailable evidence keeps existing reservation. */}
+    }
+
     if(grantStatus!=null){
       TextView batchStatus=new TextView(this);batchStatus.setTextColor(0xffdddddd);batchStatus.setText(grantStatus);list.addView(batchStatus);
       for(SetupPermissionInventory.Entry entry:grantEntries){
