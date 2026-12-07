@@ -26,7 +26,7 @@ final class SoftmodSettings {
   static final String K_CARRIER_HIDE = "carrierHide", K_CARRIER_ADDED = "carrierAdded";
   static final String K_CARRIER_NULL = "carrierOriginallyNull", K_CARRIER_PENDING = "carrierPending";
   // Samsung's actual SlimIndicator consumers, not invented status-bar icon slots.
-  static final String[] CARRIER_TOKENS = {"slimindicator_home_carrier", "slimindicator_lock_carrier", "slimindicator_panel_carrier"};
+  static final String[] CARRIER_TOKENS = {"slimindicator_home_carrier", "slimindicator_lock_carrier", "slimindicator_panel_carrier", "carrier"};
   static boolean samsung(String manufacturer) { return "samsung".equalsIgnoreCase(manufacturer); }
 
   /** label, canonical token, extra known aliases (used only when actually present in the current list). */
@@ -135,7 +135,7 @@ final class SoftmodSettings {
   // ---------- Samsung carrier labels ----------
 
   static String carrierList(String current, boolean hide, Set<String> added) {
-    List<String> t = tokens(current);
+    List<String> t = new ArrayList<String>(new LinkedHashSet<String>(tokens(current)));
     for (String token : CARRIER_TOKENS) {
       if (hide && !t.contains(token)) t.add(token);
       if (!hide && added.contains(token)) while (t.remove(token)) { }
