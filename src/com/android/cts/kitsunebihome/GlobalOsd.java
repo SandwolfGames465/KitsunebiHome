@@ -18,7 +18,7 @@ import android.widget.TextView;
 final class GlobalOsd {
   static final String EXTRA_SECTION = "openOsdSection";
   /** Sections MainActivity may open from this overlay. Anything else is ignored. */
-  static final String[] SECTIONS = {"updater", "general", "inputs", "amlogic", "captions", "tabs", "live", "libraries", "files", "softmod"};
+  static final String[] SECTIONS = {"getMoreApps", "appsOrder", "updater", "general", "inputs", "amlogic", "captions", "tabs", "live", "libraries", "files", "softmod"};
 
   private static GlobalOsd current;
   private static long returnGeneration;

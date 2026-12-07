@@ -44,10 +44,10 @@ public class CompactLayoutRobolectricTest {
       View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
     assertEquals(80,holder.itemView.getMeasuredHeight());
   }
-  @Test public void compactCellUsesSmallIconAndSingleLineLabel(){
+  @Test public void compactCellUsesOrientationSpecificApprovedSizing(){
     LinearLayout cell=(LinearLayout)a.cell(a.getApplicationInfo(),0);
-    assertEquals(a.dp(32),cell.getChildAt(0).getLayoutParams().width);
-    assertEquals(1,((TextView)cell.getChildAt(1)).getMaxLines());
+    assertEquals(a.land ? a.dp(32) : 48,cell.getChildAt(0).getLayoutParams().width);
+    assertEquals(a.land ? 1 : 2,((TextView)cell.getChildAt(1)).getMaxLines());
     assertEquals(0,cell.getMinimumHeight());
   }
 }

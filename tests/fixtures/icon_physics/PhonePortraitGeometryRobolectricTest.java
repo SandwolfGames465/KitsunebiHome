@@ -138,9 +138,9 @@ public class PhonePortraitGeometryRobolectricTest {
   w=600;h=1024;start();assertNotNull(a.tablet);assertFalse(PhonePortraitCell.enabled(a));assertEquals(a.tablet.columns,a.homeAppsCols());
   LinearLayout c=(LinearLayout)a.bindGridCell(null,a.getApplicationInfo(),false);assertFalse(c instanceof PhonePortraitCell);assertEquals(a.tablet.icon,c.getChildAt(0).getLayoutParams().width);assertEquals(a.tablet.label,((TextView)c.getChildAt(1)).getTextSize(),.01);assertEquals(5,games().getNumColumns());
  }
- @Test @Config(qualifiers="sw240dp-w240dp-h320dp-port-mdpi") public void flipKeepsExistingThreeColumn32dpCells() throws Exception {
+ @Test @Config(qualifiers="sw240dp-w240dp-h320dp-port-mdpi") public void flipUsesApprovedThreeColumn48PixelCells() throws Exception {
   w=240;h=320;start(CompactLayoutRobolectricTest.Flip.class);assertFalse(PhonePortraitCell.enabled(a));assertEquals(3,a.homeAppsCols());
-  LinearLayout c=(LinearLayout)a.bindGridCell(null,a.getApplicationInfo(),false);assertFalse(c instanceof PhonePortraitCell);assertEquals(a.dp(32),c.getChildAt(0).getLayoutParams().width);assertEquals(10,((TextView)c.getChildAt(1)).getTextSize(),.01);assertEquals(5,games().getNumColumns());
+  LinearLayout c=(LinearLayout)a.bindGridCell(null,a.getApplicationInfo(),false);assertFalse(c instanceof PhonePortraitCell);assertEquals(48,c.getChildAt(0).getLayoutParams().width);assertEquals(11,((TextView)c.getChildAt(1)).getTextSize(),.01);assertEquals(2,((TextView)c.getChildAt(1)).getMaxLines());assertEquals(5,games().getNumColumns());
  }
  @Test public void forcedPortraitTvKeepsPriorFourColumns48dpAt320dp() throws Exception {
   Shadows.shadowOf(RuntimeEnvironment.getApplication().getPackageManager()).setSystemFeature(PackageManager.FEATURE_LEANBACK,true);

@@ -11,12 +11,12 @@ public class CompactRibbonRobolectricTest extends CompactLayoutRobolectricTest {
   void press(int code){long down=clock+=100;a.dispatchKeyEvent(new KeyEvent(down,down,0,code,0));a.dispatchKeyEvent(new KeyEvent(down,down+20,1,code,0));}
   TextView label(int at){return (TextView)a.hint.getChildAt(at);}
   @After public void closeOverlay(){GlobalOsd.dismiss();}
-  @Test public void visibleRibbonUsesThreeEqualSlotsAndNeverStealsFocus(){
+  @Test public void visibleRibbonUsesApprovedSlotsAndNeverStealsFocus(){
     a.updateHint();assertEquals(View.VISIBLE,a.hint.getVisibility());assertEquals(3,a.hint.getChildCount());
     assertEquals("Notifications",label(0).getText().toString());assertEquals("OK",label(1).getText().toString());assertEquals("Settings",label(2).getText().toString());
     for(int i=0;i<3;i++){
       TextView v=label(i);LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)v.getLayoutParams();
-      assertEquals(0,p.width);assertEquals(1f,p.weight,0f);assertFalse("label must not be a D-pad destination",v.isFocusable());
+      assertEquals(0,p.width);assertEquals(i==0?112f:i==1?40f:88f,p.weight,0f);assertEquals(23,p.height);assertFalse("label must not be a D-pad destination",v.isFocusable());
     }
     assertTrue(label(0).isClickable());assertFalse(label(1).isClickable());assertTrue(label(2).isClickable());
   }

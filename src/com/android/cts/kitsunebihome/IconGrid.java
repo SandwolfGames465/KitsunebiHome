@@ -66,7 +66,7 @@ final class IconGrid extends IconSurface {
           View child=null;
           if(!IconLayout.folder(item.key))try{child=a.bindGridCell(old,a.catalog().info(item.key),IconLayout.HOME.equals(container));}catch(Exception gone){}
           if(child==null)child=create(item,model().indexOf(item));
-          if(child!=old){if(old!=null)a.catalog().unbindTree(old);box.removeAllViews();box.addView(child,new FrameLayout.LayoutParams(-1,phoneRows > 0 ? -1 : -2));}
+          if(child!=old){if(old!=null)a.catalog().unbindTree(old);box.removeAllViews();box.addView(child,new FrameLayout.LayoutParams(-1,phoneRows > 0 || a.flip48() ? -1 : -2));}
           a.styleTabletCell(child, true);
           bind(child,item,model().indexOf(item));
           h.id=item.id;h.catalogGeneration=a.catalog().generation;

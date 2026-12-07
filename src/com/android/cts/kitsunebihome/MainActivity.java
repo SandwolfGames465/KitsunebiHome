@@ -190,6 +190,8 @@ public class MainActivity extends Activity {
     else if ("pickWidgetsTab".equals(action)) { if (!tabs.contains("widgets")) { tabs.add("widgets"); saveTabs(); } select("widgets"); pickWidget(false); }
     else if ("pickSearch".equals(action)) { pickSearch = true; pickWidgetReal(false); }
     else if ("openLiveTv".equals(action)) { reloadFromPrefs(); select("livetv"); }
+    else if (flip48() && "getMoreApps".equals(action)) getMore();
+    else if (flip48() && "appsOrder".equals(action)) iconSortMenu();
   }
 
   void saveTabs() {
@@ -414,6 +416,7 @@ public class MainActivity extends Activity {
       if (!compact()) tr.addView(LauncherControls.menuButton(this));
       trl.setMargins(0, dp(10), dp(8), 0);
     }
+    if (flip48()) { trl.height = 18; trl.setMargins(0, 0, 0, 0); }
     root.addView(tr, trl);
     content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL);
     content.setClipChildren(true);
@@ -534,7 +537,12 @@ public class MainActivity extends Activity {
         gv.setSelection(0);
         return gv.hasFocus();
       }});
-      tabRow.addView(t);
+      if (flip48()) {
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 12);
+        t.setPadding(0, 0, 0, 0); t.setGravity(Gravity.CENTER);
+        t.setMaxLines(1); t.setHorizontallyScrolling(false);
+        tabRow.addView(t, new LinearLayout.LayoutParams(60, 18));
+      } else tabRow.addView(t);
     }
   }
 
@@ -619,6 +627,7 @@ public class MainActivity extends Activity {
   /** Landscape dock side, default right. Only the literal "left" selects left. */
   /** Header structure preferences. Defaults are off; an explicit stored value always wins. */
   boolean compact() { return CompactClass.is(this); }
+  boolean flip48() { return compact() && !land; }
   boolean headerHideSearch() { return sp.getBoolean(HIDE_SEARCH_KEY, compact()); }
   boolean headerHideShop() { return sp.getBoolean(HIDE_SHOP_KEY, compact()); }
   static final String HIDE_SEARCH_KEY = "hideSearch", HIDE_SHOP_KEY = "hideShop";
@@ -956,11 +965,21 @@ public class MainActivity extends Activity {
       if (cell.getChildCount() == 2 && cell.getChildAt(1) instanceof TextView) {
         View icon = cell.getChildAt(0);
         android.view.ViewGroup.LayoutParams lp = icon.getLayoutParams();
-        lp.width = dp(32); lp.height = dp(32); icon.setLayoutParams(lp);
+        lp.width = flip48() ? 48 : dp(32); lp.height = lp.width;
+        if (lp instanceof LinearLayout.LayoutParams) ((LinearLayout.LayoutParams) lp).bottomMargin = flip48() ? 3 : 0;
+        icon.setLayoutParams(lp);
         cell.setPadding(dp(2), dp(2), dp(2), dp(2));
         cell.setMinimumHeight(0); cell.setGravity(Gravity.CENTER);
         TextView label = (TextView) cell.getChildAt(1);
-        label.setTextSize(10); label.setSingleLine(true);
+        if (flip48()) {
+          cell.setPadding(2, 2, 2, 8); cell.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+          label.setSingleLine(false); label.setMaxLines(2); label.setHorizontallyScrolling(false);
+          label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 11);
+          label.setIncludeFontPadding(false); label.setGravity(Gravity.CENTER);
+          label.setLineSpacing(0, 1);
+          android.view.ViewGroup.LayoutParams text = label.getLayoutParams();
+          text.height = 26; label.setLayoutParams(text);
+        } else { label.setTextSize(10); label.setSingleLine(true); }
       }
       return;
     }
@@ -1143,15 +1162,15 @@ public class MainActivity extends Activity {
         TextView back = new TextView(this); back.setText("< " + openFolder); back.setTextSize(18); back.setFocusable(true); back.setBackground(focusBg(0)); back.setPadding(dp(8), dp(8), dp(8), dp(8));
         back.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { openFolder = null; select(cur); }});
         top.addView(back);
-      } else {
+      } else if (!flip48()) {
         TextView more = new TextView(this); more.setText("Get More Apps"); more.setTextSize(land ? 18 : 15); more.setTextColor(ORANGE); more.setFocusable(true); more.setBackground(focusBg(0)); more.setPadding(dp(10), dp(8), dp(10), dp(8));
         more.setShadowLayer(dp(2), dp(1), dp(1), 0xff000000);
         more.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { getMore(); }});
         top.addView(more);
       }
     }
-    p.addView(top);
-    if (!games && openFolder == null) {
+    if (!flip48() || (!games && openFolder != null)) p.addView(top);
+    if (!games && openFolder == null && !flip48()) {
       TextView sort = new TextView(this); sort.setText(sp.getBoolean("iconCustomApps", false) ? "Order: Custom" : "Order: Alphabetical");
       sort.setTextColor(ORANGE); sort.setTextSize(15); sort.setPadding(dp(12),dp(8),dp(12),dp(8)); sort.setFocusable(true); sort.setBackground(focusBg(0));
       sort.setShadowLayer(dp(2), dp(1), dp(1), 0xff000000);
@@ -1673,6 +1692,11 @@ public class MainActivity extends Activity {
     if (compact()) {
       hint.removeAllViews();
       String[] labels = {CompactTarget.stripLabel(this), "OK", "Settings"};
+      hint.setShowDividers(flip48() ? LinearLayout.SHOW_DIVIDER_MIDDLE : LinearLayout.SHOW_DIVIDER_NONE);
+      if (flip48()) {
+        GradientDrawable divider = new GradientDrawable(); divider.setColor(0xff697480); divider.setSize(1, 23);
+        hint.setDividerDrawable(divider); hint.setDividerPadding(3);
+      }
       for (int i = 0; i < labels.length; i++) {
         final int action = i;
         TextView key = new TextView(this); key.setText(labels[i]); key.setTextColor(0xffffffff);
@@ -1682,7 +1706,13 @@ public class MainActivity extends Activity {
         // Labels are not focus targets: D-pad OK still activates the actual focused content.
         if (i != 1) key.setOnClickListener(v -> { if (action == 0) CompactTarget.run(this); else LauncherControls.showOsd(this); });
         key.setFocusable(false); key.setFocusableInTouchMode(false);
-        hint.addView(key, new LinearLayout.LayoutParams(0, -2, 1));
+        if (flip48()) {
+          key.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, 14);
+          key.setSingleLine(false); key.setMaxLines(1); key.setHorizontallyScrolling(false);
+          key.setGravity((i == 0 ? Gravity.LEFT : i == 2 ? Gravity.RIGHT : Gravity.CENTER) | Gravity.CENTER_VERTICAL);
+          key.setPadding(3, 0, 3, 0);
+          hint.addView(key, new LinearLayout.LayoutParams(0, 23, i == 0 ? 112 : i == 1 ? 40 : 88));
+        } else hint.addView(key, new LinearLayout.LayoutParams(0, -2, 1));
       }
       hint.setVisibility(View.VISIBLE); immersiveHint(true); if(statusIp!=null)statusIp.refresh(); return;
     }

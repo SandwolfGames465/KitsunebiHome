@@ -112,6 +112,10 @@ final class LauncherControls {
     java.util.List<MenuEntry> m = new java.util.ArrayList<MenuEntry>();
     m.add(new MenuEntry("System Settings", "system"));
     m.add(new MenuEntry("General Settings", "general"));
+    if (compactAppsActions(c)) {
+      m.add(new MenuEntry("Get More Apps", "getMoreApps"));
+      m.add(new MenuEntry("Order", "appsOrder"));
+    }
     m.add(new MenuEntry(UpdaterSettings.LABEL, "updater"));
     if (!HostInputs.detected(c).isEmpty()) m.add(new MenuEntry("Video Inputs", "inputs"));
     if (NativeSettings.amlogic(c) != null) m.add(new MenuEntry("AmLogic Settings", "amlogic"));
@@ -124,10 +128,16 @@ final class LauncherControls {
     return m;
   }
 
+  static boolean compactAppsActions(Context c) {
+    return c instanceof MainActivity ? ((MainActivity) c).flip48()
+      : CompactClass.is(c) && c.getResources().getConfiguration().orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+  }
+
   /** Opens a section by id. Unknown ids do nothing. Softmod is re-checked at selection time. */
   static void open(final Context a, String section) {
     if ("system".equals(section)) NativeSettings.launch(a, new Intent(android.provider.Settings.ACTION_SETTINGS));
     else if ("general".equals(section)) general(a);
+    else if (("getMoreApps".equals(section) || "appsOrder".equals(section)) && compactAppsActions(a)) launcherAction(a, section);
     else if ("updater".equals(section)) UpdaterSettings.show(a, UpdaterController.get(a));
     else if ("inputs".equals(section)) { if (!HostInputs.detected(a).isEmpty()) HostInputs.show(a); }
     else if ("amlogic".equals(section)) { Intent aml = NativeSettings.amlogic(a); if (aml != null) NativeSettings.launch(a, aml); }

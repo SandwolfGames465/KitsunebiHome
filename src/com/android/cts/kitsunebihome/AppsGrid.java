@@ -45,7 +45,8 @@ final class AppsGrid {
       public void onViewDetachedFromWindow(View v) { pending.clear(); }
     });
     rv.setLayoutManager(lm); rv.setItemAnimator(null); rv.setClipToPadding(false);
-    rv.setPadding(a.dp(8), a.dp(4), a.dp(8), a.dp(4));
+    if (a.flip48()) rv.setPadding(6, 0, 6, 0);
+    else rv.setPadding(a.dp(8), a.dp(4), a.dp(8), a.dp(4));
     new IconGrid(a, a.owner(), a.openFolder == null ? IconLayout.APPS : IconLayout.folderKey(a.openFolder), cols, rv, lm);
     return rv;
   }
