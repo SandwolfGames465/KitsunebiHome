@@ -36,6 +36,51 @@ final class SoftmodSettings {
     {"Headset", "headset"}, {"NFC", "nfc"}, {"Location", "location"}, {"Hotspot", "hotspot"},
     {"Work profile", "managed_profile"}, {"Cast", "cast"}, {"VPN", "vpn"}};
 
+  // Additional observed Samsung slots. NFC reuses its existing row; Hotspot is already covered.
+  static final String[][] SAMSUNG_ICONS = {
+    {"NFC", "nfc", "nfc_on"}, {"ims_volte / ims_volte2", "ims_volte", "ims_volte2"},
+    {"battery_icon", "battery_icon"}, {"data_saver", "data_saver"},
+    {"fuseboxon", "fuseboxon"}, {"power_saver", "power_saver"},
+    {"mode", "mode"}, {"bluetooth_connected", "bluetooth_connected"}};
+  static String[][] samsungRows(String manufacturer) {
+    return samsung(manufacturer) ? SAMSUNG_ICONS : new String[0][];
+  }
+  static boolean samsungHidden(String current, int row) {
+    List<String> list=tokens(current);
+    for (int j=1;j<SAMSUNG_ICONS[row].length;j++) if(list.contains(SAMSUNG_ICONS[row][j])) return true;
+    return false;
+  }
+  static String samsungList(String current,int row,boolean hide) {
+    List<String> list=new ArrayList<String>(new LinkedHashSet<String>(tokens(current)));
+    for(int j=1;j<SAMSUNG_ICONS[row].length;j++) {
+      String token=SAMSUNG_ICONS[row][j];
+      if(hide) { if(!list.contains(token)) list.add(token); }
+      else while(list.remove(token)) { }
+    }
+    return join(list);
+  }
+  static boolean setSamsungIcon(Context c,Store s,boolean permitted,String manufacturer,int row,boolean hide) {
+    if(!permitted || !samsung(manufacturer) || row<0 || row>=SAMSUNG_ICONS.length) return false;
+    try {
+      String next=samsungList(s.get("secure",ICON_LIST),row,hide);
+      if(!s.put("secure",ICON_LIST,next) || !Objects.equals(next,s.get("secure",ICON_LIST))) return false;
+      SharedPreferences p=prefs(c);Set<String> h=set(p,K_OWN_HIDE),sh=set(p,K_OWN_SHOW);
+      String token=SAMSUNG_ICONS[row][1];
+      if(hide){h.add(token);sh.remove(token);}else{sh.add(token);h.remove(token);}
+      return p.edit().putString(K_OWN_HIDE,join(new ArrayList<String>(h)))
+          .putString(K_OWN_SHOW,join(new ArrayList<String>(sh))).commit();
+    } catch(RuntimeException e) { return false; }
+  }
+  static String merged(String current,Set<String> hide,Set<String> show,String manufacturer) {
+    String result=merged(current,hide,show);
+    if(samsung(manufacturer)) for(int i=0;i<SAMSUNG_ICONS.length;i++) {
+      String token=SAMSUNG_ICONS[i][1];
+      if(show.contains(token)) result=samsungList(result,i,false);
+      if(hide.contains(token)) result=samsungList(result,i,true);
+    }
+    return result;
+  }
+
   /** Seam over the Settings provider so failures can be tested. ns is secure, global or system. */
   interface Store {
     String get(String ns, String key) throws RuntimeException;
@@ -288,7 +333,7 @@ final class SoftmodSettings {
       SharedPreferences p = prefs(c);
       if (p.contains(K_OWN_HIDE) || p.contains(K_OWN_SHOW)) {
         String cur = s.get("secure", ICON_LIST);
-        String next = merged(cur, set(p, K_OWN_HIDE), set(p, K_OWN_SHOW));
+        String next = merged(cur, set(p, K_OWN_HIDE), set(p, K_OWN_SHOW), manufacturer);
         if (!next.equals(cur == null ? "" : cur)) s.put("secure", ICON_LIST, next);
       }
       if (samsung(manufacturer) && p.getBoolean(K_CARRIER_HIDE, false)
@@ -379,10 +424,12 @@ final class SoftmodSettings {
     heading(a, b, "STATUS BAR ICONS (checked = hidden)");
     String cur = ""; try { cur = s.get("secure", ICON_LIST); } catch (RuntimeException e) { }
     for (int i = 0; i < ICONS.length; i++) {
-      final int idx = i; final Switch sw = check(a, b, ICONS[i][0], hidden(cur, i));
+      final int idx = i; final Switch sw = check(a, b, ICONS[i][0],
+          samsung(Build.MANUFACTURER) && "nfc".equals(ICONS[i][1]) ? samsungHidden(cur,0) : hidden(cur,i));
       sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton v, boolean on) {
         if (!ok(a, d)) return;
-        if (!setIcon(a, s, true, idx, on)) {
+        if (!(samsung(Build.MANUFACTURER) && "nfc".equals(ICONS[idx][1])
+            ? setSamsungIcon(a,s,true,Build.MANUFACTURER,0,on) : setIcon(a, s, true, idx, on))) {
           v.setOnCheckedChangeListener(null); v.setChecked(!on); v.setOnCheckedChangeListener(this);
           Toast.makeText(a, "Not applied", Toast.LENGTH_SHORT).show();
         }
@@ -391,6 +438,19 @@ final class SoftmodSettings {
     note(a, b, "Your choices are saved and reapplied after boot in case the system resets the list. Other entries in the list are left alone.");
 
     if (samsung(Build.MANUFACTURER)) {
+      heading(a,b,"SAMSUNG STATUS BAR ICONS (checked = hidden)");
+      for(int i=1;i<SAMSUNG_ICONS.length;i++) {
+        final int row=i;final Switch sw=check(a,b,SAMSUNG_ICONS[i][0],samsungHidden(cur,i));
+        sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+          public void onCheckedChanged(CompoundButton v,boolean on) {
+            if(!ok(a,d)) return;
+            if(!setSamsungIcon(a,s,true,Build.MANUFACTURER,row,on)) {
+              v.setOnCheckedChangeListener(null);v.setChecked(!on);v.setOnCheckedChangeListener(this);
+              Toast.makeText(a,"Not applied",Toast.LENGTH_SHORT).show();
+            }
+          }
+        });
+      }
       heading(a, b, "SAMSUNG CARRIER LABELS");
       final Switch carrier = check(a, b, "Hide carrier label", prefs(a).getBoolean(K_CARRIER_HIDE, false));
       carrier.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() { public void onCheckedChanged(CompoundButton v, boolean on) {
