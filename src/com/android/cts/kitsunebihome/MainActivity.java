@@ -34,7 +34,11 @@ public class MainActivity extends Activity {
   TabPager pager; PageRecord incoming; HorizontalScrollView tabScroll;
   String cur = "home";
   GuidePager guidePager;
-  PageRecord page, building, retainedHome; int pageGen;
+  PageRecord page, building; int pageGen;
+  /** Every built tab page that is not on screen, keyed by tab id. Never evicted by use, only by real invalidation or system memory trim. */
+  final java.util.LinkedHashMap<String, PageRecord> retained = new java.util.LinkedHashMap<String, PageRecord>();
+  boolean preloading, preloadConflict, preloadQueued, lowMemory;
+  final Set<String> preloadDeferred = new HashSet<String>();
   FilesPage filesPage;
   List<String> tabs = new ArrayList<String>();
   AppCatalog appCatalog;
@@ -155,11 +159,32 @@ public class MainActivity extends Activity {
     if (!builtHeader.equals(headerSig())) { build(); return; }
     if (t.tabs.equals(tabs) && !dirty) return;
     tabs.clear(); tabs.addAll(t.tabs); fullTabs = new ArrayList<String>(t.full);
+    // Cancel gestures against the old tab/configuration before keeping a valid active page.
+    if (pager != null) pager.abort();
     if (!tabs.contains(cur)) cur = "home";
-    refreshTabs(); select(cur); if (wallpaper != null) wallpaper.refresh(false); if (statusIp != null) statusIp.refresh();
+    refreshTabs(); selectKeepingValid(cur); if (wallpaper != null) wallpaper.refresh(false); if (statusIp != null) statusIp.refresh();
   }
   private String lastPrefSig = "";
-  private String preferenceSignature() {
+  private String preferenceSignature() { return preferenceSignature(null); }
+  /** Pages whose output depends on a key. null means every page (unknown keys are global, so a stale page is never kept). */
+  private static String[] scopeOf(String k) {
+    if (k.equals("homeApps") || k.equals("dock") || k.equals("dockCols") || k.equals("hideDock") || k.equals("dataHidden") || k.equals("dataMode")
+        || k.equals("cycleDay") || k.equals("cycleUser") || k.equals("showRecents") || k.equals("recents") || k.startsWith("wh_") || k.startsWith("homew")) return new String[]{"home"};
+    if (k.equals("folders") || k.equals("pinnedFolders") || k.equals("iconLocalFolders") || k.equals("iconCustomApps") || k.equals("hideGamesFromApps")
+        || k.equals("appsOrder") || k.startsWith("f_") || k.startsWith("ov_")) return new String[]{"home","apps","games"};
+    if (k.startsWith("lib_") || k.startsWith("default_")) {
+      String kind = k.substring(k.indexOf('_') + 1);
+      if (kind.equals("video")) return new String[]{"video","files"};
+      if (kind.equals("music") || kind.equals("audiobooks") || kind.equals("books") || kind.equals("documents")) return new String[]{kind};
+      return null;
+    }
+    // Producers: LiveData.save/favs, ChannelOrder, LiveGuide. Consumers: LiveData.load/LiveGuide only.
+    if (k.equals("hideOffAir") || k.equals("liveGuideOrder") || k.equals("live_favs") || k.startsWith("live_m3u_") || k.startsWith("live_epg_") || k.startsWith("live_legacy_")) return new String[]{"livetv"};
+    // Read only by the player (LivePlaybackSettings); no tab page renders it.
+    if (k.equals("liveCacheMs")) return new String[0];
+    return null;
+  }
+  private String preferenceSignature(String pageId) {
     // All menu preferences matter, including data-widget period/IP, media paths
     // and new settings. A short allowlist silently dropped those updates.
     java.util.TreeMap<String,Object> snapshot = new java.util.TreeMap<String,Object>(sp.getAll());
@@ -169,6 +194,9 @@ public class MainActivity extends Activity {
     // loads write these after select() took its snapshot, so the first HOME
     // resume used to destroy an otherwise unchanged page (the second did not).
     snapshot.remove("permOnboarded");
+    // Tab membership/order is handled per id by pruneRetained; reordering must not rebuild every page.
+    snapshot.remove("tabs");
+    snapshot.remove("tabsCustomized");
     snapshot.remove("health_probe_cursor");
     snapshot.remove(ChannelHealthJob.SWEEP_ACTIVE);
     snapshot.remove(ChannelHealthJob.SWEEP_CURSOR);
@@ -177,6 +205,14 @@ public class MainActivity extends Activity {
     snapshot.remove("chanNumbers");
     snapshot.remove("chanNumVer");
     snapshot.remove("previewChannelId");
+    if (pageId != null) {
+      for (Iterator<String> it = snapshot.keySet().iterator(); it.hasNext();) {
+        String[] scope = scopeOf(it.next());
+        if (scope != null && !Arrays.asList(scope).contains(pageId)) it.remove();
+      }
+    }
+    // Apps/Games content also depends on the open folder (navigation state, not a pref).
+    if ("apps".equals(pageId) || "games".equals(pageId)) return snapshot.toString() + "|openFolder=" + openFolder;
     return snapshot.toString();
   }
   private boolean prefsDirty() {
@@ -269,32 +305,108 @@ public class MainActivity extends Activity {
     else v = stub(id);
     } finally { building = prev; }
     rec.view = v;
-    rec.preferenceSignature = preferenceSignature();
+    rec.preferenceSignature = preferenceSignature(id);
     return rec;
   }
-  /** One detached Home may survive navigation, never configuration/settings/app changes. */
+  /** A retained record is reusable only while alive, built for the current preferences, and its tab still exists. */
+  boolean reusable(PageRecord r) {
+    return r != null && !r.destroyed && tabs.contains(r.id) && r.preferenceSignature.equals(preferenceSignature(r.id));
+  }
+  /** Returns the retained page for id (removing it from retention) or builds a new one. */
   PageRecord obtainRecord(String id) {
-    if ("home".equals(id) && retainedHome != null) {
-      PageRecord r = retainedHome; retainedHome = null;
-      if (!r.destroyed && r.preferenceSignature.equals(preferenceSignature())) return r;
+    PageRecord r = retained.remove(id);
+    if (r != null) {
+      if (reusable(r)) { unhostRetained(r); return r; }
       r.destroy(this);
     }
     return buildRecord(id);
   }
-  void discardRetainedHome() {
-    PageRecord r = retainedHome; retainedHome = null;
+  PageRecord retainedHome() { return retained.get("home"); }
+  /** Destroys retained pages that are stale (preferences changed) or whose tab was removed. */
+  void pruneRetained() {
+    for (PageRecord r : new ArrayList<PageRecord>(retained.values())) {
+      if (!reusable(r)) { retained.remove(r.id); r.destroy(this); }
+    }
+  }
+  void discardRetainedHome() { discardRetained(); }
+  void discardRetained() {
+    List<PageRecord> all = new ArrayList<PageRecord>(retained.values()); retained.clear();
+    for (PageRecord r : all) r.destroy(this);
+  }
+  void discardRetained(String id) {
+    PageRecord r = retained.remove(id);
     if (r != null) r.destroy(this);
   }
   /** Caller has detached the view. Retention never leaves callbacks running offscreen. */
-  void releaseRecord(PageRecord r, boolean retainHome) {
+  void releaseRecord(PageRecord r, boolean retain) {
     if (r == null) return;
     unbind(r); r.deactivate(this); dockDetach(r);
-    if (retainHome && "home".equals(r.id) && !r.destroyed
-        && r.preferenceSignature.equals(preferenceSignature())) {
+    if (retain && !r.destroyed && reusable(r)) {
       if (r.dockAnimator != null) r.dockAnimator.end();
       for (IconSurface surface : r.iconSurfaces) { surface.refresh++; surface.springs.clear(); }
-      discardRetainedHome(); retainedHome = r;
+      hostRetained(r); PageRecord prev = retained.put(r.id, r);
+      if (prev != null && prev != r) prev.destroy(this);
     } else r.destroy(this);
+  }
+  /** Builds every enabled tab that has no retained page yet, one per handler turn, so startup stays responsive. Offscreen only: no activation, ticks or focus. */
+  void preloadAll() {
+    if (preloadQueued || lowMemory || root == null) return;
+    preloadQueued = true;
+    h.post(new Runnable() { public void run() {
+      preloadQueued = false;
+      if (isFinishing() || isDestroyed() || lowMemory || pager == null) return;
+      if (pager.isBusy() || iconDrag != null && iconDrag.active) { h.postDelayed(new Runnable() { public void run() { preloadAll(); }}, 250); return; }
+      pruneRetained();
+      for (String id : new ArrayList<String>(tabs)) {
+        if (id.equals(cur) || retained.containsKey(id) || preloadDeferred.contains(id) || TabOrder.unavailable(id, widgetsOk, recoOk, TabState.detectLiveTv(MainActivity.this))) continue;
+        PageRecord rec = null;
+        preloading = true; preloadConflict = false;
+        try { rec = buildRecord(id); } finally { preloading = false; }
+        if (preloadConflict) { rec.destroy(MainActivity.this); preloadDeferred.add(id); }
+        else {
+          hostRetained(rec); measureOffscreen(rec);
+          PageRecord prev = retained.put(id, rec); if (prev != null) prev.destroy(MainActivity.this);
+        }
+        preloadAll(); return;
+      }
+    }});
+  }
+  /** Lays a detached page out at the pager size so recyclers bind their first cells before the first visit. */
+  void measureOffscreen(PageRecord rec) {
+    int w = pager.getWidth(), hh = pager.getHeight();
+    if (w <= 0 || hh <= 0 || rec.view == null) return;
+    View m = rec.view.getParent() instanceof OffscreenHost ? (View) rec.view.getParent() : rec.view;
+    m.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(hh, View.MeasureSpec.EXACTLY));
+    m.layout(0, 0, w, hh);
+  }
+  int offscreenRelayouts; private boolean relayoutQueued, relayouting;
+  /** Parent of a retained, detached page. Any descendant requestLayout (async data binding) reaches it and schedules one coalesced relayout; no polling. */
+  final class OffscreenHost extends FrameLayout {
+    OffscreenHost(Context c) { super(c); }
+    @Override public void requestLayout() { super.requestLayout(); scheduleOffscreenRelayout(); }
+  }
+  static boolean offscreenOnly(View v) { ViewParent p = v.getParent(); return p == null || p instanceof OffscreenHost; }
+  void hostRetained(PageRecord r) {
+    if (r.view == null || r.view.getParent() instanceof OffscreenHost) return;
+    OffscreenHost hh = new OffscreenHost(this); hh.addView(r.view, new FrameLayout.LayoutParams(-1, -1));
+  }
+  void unhostRetained(PageRecord r) {
+    if (r.view != null && r.view.getParent() instanceof OffscreenHost) { ((OffscreenHost) r.view.getParent()).removeView(r.view); }
+  }
+  void scheduleOffscreenRelayout() {
+    if (relayoutQueued || relayouting || h == null) return;
+    relayoutQueued = true;
+    h.post(new Runnable() { public void run() { relayoutQueued = false; if (!isFinishing() && !isDestroyed()) { offscreenRelayouts++; measureRetained(); } }});
+  }
+  /** Pager size arrives or changes after startup preload: lay out every retained page again so recyclers bind cells at the real size. */
+  void measureRetained() {
+    relayouting = true;
+    try { for (PageRecord r : new ArrayList<PageRecord>(retained.values())) if (!r.destroyed && r.view != null && offscreenOnly(r.view)) measureOffscreen(r); }
+    finally { relayouting = false; }
+  }
+  @Override public void onTrimMemory(int level) {
+    super.onTrimMemory(level);
+    if (level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_COMPLETE) { lowMemory = true; discardRetained(); }
   }
   /** Rebinds the activity aliases to the ACTIVE record (read-only mirrors for existing input code). */
   void bind(PageRecord r) {
@@ -318,19 +430,26 @@ public class MainActivity extends Activity {
   void promote(PageRecord next) {
     PageRecord old = page;
     if (old == next || next.destroyed) return;
+    preloadDeferred.clear();
     if (old != null) old.deactivate(this);
     page = next; cur = next.id; refreshTabs();
     bind(next); next.activate(this); prefsDirty();
+    pruneRetained(); preloadAll();
   }
   PageRecord owner() { return building != null ? building : page; }
   /** Read-only duplicate detection: true when this widget id is already hosted by another alive record or earlier in this page. */
   boolean duplicateWidget(int id) {
     if (id == sp.getInt("searchWidget", -1)) return true; // header search slot owns this host view
     PageRecord r = owner();
-    if (page != null && page != r && page.alive() && page.widgetIds.contains(id)) return true;
-    if (incoming != null && incoming != r && incoming.alive() && incoming.widgetIds.contains(id)) return true;
-    // A newly requested host view takes precedence over a detached cached Home.
-    if (retainedHome != null && retainedHome.widgetIds.contains(id)) discardRetainedHome();
+    if (page != null && page != r && page.alive() && page.widgetIds.contains(id)) { if (preloading) preloadConflict = true; return true; }
+    if (incoming != null && incoming != r && incoming.alive() && incoming.widgetIds.contains(id)) { if (preloading) preloadConflict = true; return true; }
+    if (preloading && r != null) {
+      // Background preload never steals a widget host view from a live page.
+      for (PageRecord x : retained.values()) if (x != r && x.alive() && x.widgetIds.contains(id)) { preloadConflict = true; return true; }
+      if (page != null && page != r && page.alive() && page.widgetIds.contains(id)) { preloadConflict = true; return true; }
+    }
+    // A newly requested host view takes precedence over a detached cached page.
+    for (PageRecord x : new ArrayList<PageRecord>(retained.values())) if (x != r && x.widgetIds.contains(id)) discardRetained(x.id);
     if (r == null) return false;
     if (r.widgetIds.contains(id)) return true;
     r.widgetIds.add(id); return false;
@@ -422,6 +541,7 @@ public class MainActivity extends Activity {
     content.setClipChildren(true);
     content.addOnLayoutChangeListener(new View.OnLayoutChangeListener() { public void onLayoutChange(View x, int l, int t, int r, int b, int ol, int ot, int or, int ob) { x.setClipBounds(new Rect(0, 0, r - l, b - t)); }});
     pager = new TabPager(this); content.addView(pager, new LinearLayout.LayoutParams(-1, -1));
+    pager.addOnLayoutChangeListener(new View.OnLayoutChangeListener() { public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) { if (r - l != or - ol || b - t != ob - ot) measureRetained(); }});
     root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
     hint = new LinearLayout(this); hint.setBackgroundColor(DARK);
     LinearLayout statusStrip = new LinearLayout(this); statusStrip.setBackgroundColor(DARK);
@@ -570,7 +690,7 @@ public class MainActivity extends Activity {
         if (w == 0 && i > 0) Collections.swap(tabs, i, i - 1);
         if (w == 1 && i < tabs.size() - 1) Collections.swap(tabs, i, i + 1);
         if (w == 2 && !id.equals("home")) { cur = TabOrder.remove(tabs, cur, id); if (id.equals("recommendations")) sp.edit().putBoolean("recoEnabled", false).apply(); }
-        saveTabs(); refreshTabs(); select(cur);
+        saveTabs(); refreshTabs(); selectKeepingValid(cur);
       }}).show();
   }
 
@@ -587,7 +707,13 @@ public class MainActivity extends Activity {
       }}).show();
   }
 
+  /** Tab or setting changes keep the active page, adapter, cells and scroll when its own signature is unchanged. Intentional refreshes still call select(). */
+  void selectKeepingValid(String id) {
+    if (page != null && !page.destroyed && page.id.equals(id) && reusable(page)) { pruneRetained(); preloadAll(); }
+    else select(id);
+  }
   public void select(String id) {
+    preloadDeferred.clear();
     if (iconDrag != null) iconDrag.cancel();
     if (TabOrder.unavailable(id, widgetsOk, recoOk, TabState.detectLiveTv(this))) id = "home";
     if ("livetv".equals(id)) ChannelHealthJob.kick(this);
@@ -599,11 +725,13 @@ public class MainActivity extends Activity {
     if (page != null && !cur.equals(id)) LauncherProbe.get(this).pulse(LauncherProbe.PAGING, pager, 220);
     pager.abort();
     PageRecord old = page;
+    pruneRetained();
     if (old != null) { pager.removeView(old.view); releaseRecord(old, !old.id.equals(id)); }
     cur = id; refreshTabs();
     PageRecord rec = obtainRecord(id); page = rec; View v = rec.view;
     pager.setPage(v);
     bind(rec); rec.activate(this); prefsDirty();
+    preloadAll();
     } finally { if (fromTab) root.setDescendantFocusability(oldFocus); }
     if (fromTab) {
       for (int i = 0; i < tabRow.getChildCount(); i++) { View tv = tabRow.getChildAt(i); if (id.equals(tv.getTag())) { tv.requestFocus(); break; } }
@@ -1060,8 +1188,9 @@ public class MainActivity extends Activity {
     if (!appsDirty) return;
     appsDirty = false; loadApps();
     if (pager != null) pager.abort();
-    discardRetainedHome();
+    discardRetained("home"); discardRetained("apps"); discardRetained("games");
     if (iconDrag != null) iconDrag.cancel();
+    preloadAll();
     if ("home".equals(cur) && page != null) {
       rebindAppCells(page.view);
       for (IconSurface surface : page.iconSurfaces) {
@@ -1771,7 +1900,7 @@ public class MainActivity extends Activity {
     if (rq == 9) { ensureDirs(); select(cur); return; }
     if ((rq == 7 || rq == 8) && (cur.equals("recommendations") || cur.equals("video") || cur.equals("music") || cur.equals("audiobooks") || cur.equals("books") || cur.equals("documents"))) select(cur); }
   NowPlaying nowPlaying;
-  @Override protected void onStart() { super.onStart(); if(nowPlaying!=null)nowPlaying.start(); windowStarted=true; if(page!=null && page.dataIp!=null)page.dataIp.start(); registerRemoved(); if (syncReceiver == null) syncReceiver = LauncherSync.register(this, new Runnable() { public void run() { reloadFromPrefs(); }}); try { host.startListening(); } catch (Exception e) {} }
+  @Override protected void onStart() { super.onStart(); lowMemory = false; preloadAll(); if(nowPlaying!=null)nowPlaying.start(); windowStarted=true; if(page!=null && page.dataIp!=null)page.dataIp.start(); registerRemoved(); if (syncReceiver == null) syncReceiver = LauncherSync.register(this, new Runnable() { public void run() { reloadFromPrefs(); }}); try { host.startListening(); } catch (Exception e) {} }
   @Override protected void onStop() { if (hybridPrompt != null) hybridPrompt.close(); if(nowPlaying!=null)nowPlaying.stop(); windowStarted=false; if(page!=null && page.dataIp!=null)page.dataIp.stop(); if (statusIp != null) statusIp.stop(); super.onStop(); if (syncReceiver != null) { try { unregisterReceiver(syncReceiver); } catch (RuntimeException e) {} syncReceiver = null; } try { host.stopListening(); } catch (Exception e) {} stopTick(); }
   @Override protected void onPause() { compactSoftkeys.clear(); if (guideTune != null && !guideTune.handedOff) guideTune.cancel(); LauncherProbe.get(this).stopLauncher(); if(updaterSetup!=null)updaterSetup.pause(); if (iconDrag != null) iconDrag.cancel(); if(statusIp!=null)statusIp.stop(); if (foreground == this) foreground = null; super.onPause(); }
   @Override protected void onDestroy() { if (hybridPrompt != null) hybridPrompt.close(); if (guideTune != null) guideTune.cancel(); unwatchDisplays(); if (iconDrag != null) { iconDrag.cancel(); iconDrag.close(); } if (appCatalog != null) appCatalog.close(); CarrierReapply.detach(this); Accent.stop(this);

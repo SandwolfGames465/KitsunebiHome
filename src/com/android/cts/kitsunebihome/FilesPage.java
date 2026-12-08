@@ -20,21 +20,24 @@ class FilesPage extends LinearLayout {
   private final LinearLayout list;
   private final TextView status;
   private File dir;  // null = root list
-  private int generation;
-  private boolean detached;
+  int generation;
+  boolean detached;
   private AtomicBoolean cancel = new AtomicBoolean();
   private String focusName;
   private boolean pendingFocus;  // set only by explicit content navigation
 
+  boolean dirtyHidden;
+  /** Storage or visibility changed. Visible pages refresh now; a hidden retained page remembers and refreshes once when shown. */
+  void changed() { if (isAttachedToWindow()) refresh(false); else dirtyHidden = true; }
   private boolean observing;
   private final android.content.SharedPreferences.OnSharedPreferenceChangeListener preferences =
       new android.content.SharedPreferences.OnSharedPreferenceChangeListener() {
     public void onSharedPreferenceChanged(android.content.SharedPreferences sp, String key) {
-      if (FileVisibility.KEY.equals(key)) refresh(false);
+      if (FileVisibility.KEY.equals(key)) changed();
     }
   };
   private final BroadcastReceiver media = new BroadcastReceiver() {
-    public void onReceive(Context c, Intent i) { refresh(false); }
+    public void onReceive(Context c, Intent i) { changed(); }
   };
   private void observe(boolean on) {
     if (on == observing) return;
@@ -59,6 +62,7 @@ class FilesPage extends LinearLayout {
     addView(status);
     ScrollView sc = new ScrollView(a); list = new LinearLayout(a); list.setOrientation(VERTICAL); sc.addView(list); sc.setFillViewport(true);
     addView(sc, new LayoutParams(-1, 0, 1f));
+    observe(true);
     refresh(false);
   }
   static FilesPage build(MainActivity a) { return new FilesPage(a); }
@@ -71,8 +75,9 @@ class FilesPage extends LinearLayout {
     focusName = dir.getName(); dir = up; refresh(true); return true;
   }
   void detach() { observe(false); detached = true; generation++; cancel.set(true); }
-  @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); detach(); }
-  @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); observe(true); if (detached) { detached = false; cancel = new AtomicBoolean(); refresh(false); } }
+  /** Hiding a retained page only pauses observation; in-flight listing and generation survive. Final teardown is detach() from PageRecord.destroy. */
+  @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); }
+  @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); observe(true); if (detached) { detached = false; cancel = new AtomicBoolean(); dirtyHidden = false; refresh(false); } else if (dirtyHidden) { dirtyHidden = false; refresh(false); } }
 
   static List<File> roots(Context c) {
     List<File> out = new ArrayList<File>(); Set<String> seen = new HashSet<String>();

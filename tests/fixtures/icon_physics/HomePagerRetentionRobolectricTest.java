@@ -35,13 +35,13 @@ public class HomePagerRetentionRobolectricTest {
   @Test public void swipeAwayAndBackKeepsHomeWidgetWhileHiddenWorkStops(){
     PageRecord home=a.page;TextView data=a.dataTv;String text="Data usage: already measured";data.setText(text);
     commit(1);assertEquals("apps",a.cur);assertFalse("Home must remain valid after paging away",home.destroyed);
-    assertFalse(home.active);assertNull(home.dataTick);assertFalse(home.dataIp.started);assertNull(home.view.getParent());
-    PageRecord apps=a.page;commit(-1);assertTrue(apps.destroyed);retained(home,data,text);
+    assertFalse(home.active);assertNull(home.dataTick);assertFalse(home.dataIp.started);assertTrue(MainActivity.offscreenOnly(home.view));
+    PageRecord apps=a.page;commit(-1);assertFalse("every tab page stays retained",apps.destroyed);retained(home,data,text);
   }
   @Test public void cancelledReturnAndDirectionReversalNeverDestroyRetainedHome(){
     PageRecord home=a.page;TextView data=a.dataTv;data.setText("preserved");commit(1);
     move(-1);PageRecord incoming=a.pager.incoming();assertSame(home,incoming);assertFalse(incoming.active);
-    touch(MotionEvent.ACTION_CANCEL,320);a.pager.settleNow();layout();assertEquals("apps",a.cur);assertFalse(home.destroyed);assertNull(home.view.getParent());
+    touch(MotionEvent.ACTION_CANCEL,320);a.pager.settleNow();layout();assertEquals("apps",a.cur);assertFalse(home.destroyed);assertTrue(MainActivity.offscreenOnly(home.view));
     move(-1);touch(MotionEvent.ACTION_MOVE,5);layout();assertEquals("games",a.pager.incoming().id);assertFalse(home.destroyed);
     touch(MotionEvent.ACTION_CANCEL,5);a.pager.settleNow();layout();commit(-1);retained(home,data,"preserved");
   }

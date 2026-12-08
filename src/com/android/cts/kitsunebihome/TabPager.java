@@ -189,6 +189,7 @@ final class TabPager extends FrameLayout {
     if (v instanceof ViewGroup) ((ViewGroup) v).setDescendantFocusability(off ? ViewGroup.FOCUS_BLOCK_DESCENDANTS : ViewGroup.FOCUS_AFTER_DESCENDANTS);
     v.setImportantForAccessibility(off ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
   }
+  boolean isBusy() { return dragging || tracking || anim != null || inc != null; }
   /** Used by MainActivity.select to show a freshly built page. */
   void setPage(View v) {
     abort(); removeAllViews(); hide(v, false); v.setTranslationX(0); addView(v, new FrameLayout.LayoutParams(-1, -1));

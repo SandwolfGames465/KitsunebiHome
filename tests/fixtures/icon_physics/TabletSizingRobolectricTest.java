@@ -174,9 +174,9 @@ public class TabletSizingRobolectricTest {
   }
   @Test public void dpChangesRebuildBothActiveAndDetachedHome() throws Exception {
     start(713,180,false,800,1280,false);assertEquals(TabletLayout.HD10,a.tablet.profile);
-    a.select("home");PageRecord home=a.page;a.select("apps");assertSame(home,a.retainedHome);
+    a.select("home");PageRecord home=a.page;a.select("apps");assertSame(home,a.retainedHome());
     a.testResources=resources(600,213,false,800,1280,1);a.onConfigurationChanged(a.testResources.getConfiguration());drain();layout(800,1280);
-    assertTrue(home.destroyed);assertNull(a.retainedHome);assertEquals(TabletLayout.HD8,a.tablet.profile);assertEquals(a.dp(72),firstCell().getChildAt(0).getWidth());
+    assertTrue(home.destroyed);assertNotSame(home,a.retainedHome());assertEquals(TabletLayout.HD8,a.tablet.profile);assertEquals(a.dp(72),firstCell().getChildAt(0).getWidth());
     a.testResources=resources(713,180,true,1280,800,1);a.onConfigurationChanged(a.testResources.getConfiguration());layout(1280,800);
     assertEquals(8,a.homeAppsCols());assertEquals(a.dp(64),firstCell().getChildAt(0).getWidth());assertEquals(a.dp(132),firstCell().getHeight());
     a.testResources=resources(713,180,false,800,1280,1);a.onConfigurationChanged(a.testResources.getConfiguration());layout(800,1280);assertEquals(5,a.homeAppsCols());

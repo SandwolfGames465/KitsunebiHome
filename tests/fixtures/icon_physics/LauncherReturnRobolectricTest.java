@@ -45,7 +45,7 @@ public class LauncherReturnRobolectricTest {
   @Test public void homeFromAppsSwitchesOnceThenKeepsHome() {
     a.select("apps");PageRecord apps=a.page;
     controller.newIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME));
-    assertEquals("home",a.cur);assertNotSame(apps,a.page);assertTrue(apps.destroyed);
+    assertEquals("home",a.cur);assertNotSame(apps,a.page);assertFalse("Apps page is retained, not destroyed",apps.destroyed);assertSame(apps,a.retained.get("apps"));
     PageRecord home=a.page;controller.newIntent(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME));assertSame(home,a.page);
   }
 
@@ -69,12 +69,12 @@ public class LauncherReturnRobolectricTest {
   private void assertRetained(PageRecord old, Object widget, int generation) {
     assertSame("Home page must survive an already-Home return", old,a.page);
     assertSame("Data widget must not restart at starting...", widget,a.dataTv);
-    assertEquals("No new Home generation",generation,a.pageGen);
+    assertEquals("No new Home generation",generation,a.page.generation); // pageGen also counts preloaded sibling pages
     assertFalse(old.destroyed);
   }
 
   @Test public void lateChannelRegistryWriteDoesNotRebuildOnFirstHome() {
-    PageRecord old=a.page;Object widget=a.dataTv;int generation=a.pageGen;
+    PageRecord old=a.page;Object widget=a.dataTv;int generation=a.page.generation;
     assertEquals(0,a.sp.getInt("chanNumVer",0));
     // Real asynchronous playlist-load bookkeeping, after the Home view snapshot.
     LiveData.assignNumbers(a,java.util.Collections.<LiveData.Channel>emptyList());
@@ -84,7 +84,7 @@ public class LauncherReturnRobolectricTest {
   }
 
   @Test public void healthProgressBetweenPressesDoesNotRebuildHome() {
-    PageRecord old=a.page;Object widget=a.dataTv;int generation=a.pageGen;
+    PageRecord old=a.page;Object widget=a.dataTv;int generation=a.page.generation;
     a.sp.edit().putInt("health_probe_cursor",3).putInt(ChannelHealthJob.SWEEP_ACTIVE,1)
       .putInt(ChannelHealthJob.SWEEP_CURSOR,1).putInt(ChannelHealthJob.SWEEP_TOTAL,4).commit();
     pressHome();assertRetained(old,widget,generation);
@@ -99,7 +99,7 @@ public class LauncherReturnRobolectricTest {
     sp.edit().clear().putBoolean("dataHidden",false).commit();
     controller=Robolectric.buildActivity(MainActivity.class).create();a=controller.get();
     assertTrue(a.sp.getBoolean("permOnboarded",false));
-    PageRecord old=a.page;Object widget=a.dataTv;int generation=a.pageGen;
+    PageRecord old=a.page;Object widget=a.dataTv;int generation=a.page.generation;
     controller.start().resume().visible();assertRetained(old,widget,generation);
     controller.pause().stop().newIntent(homeIntent()).restart().start().resume();
     assertRetained(old,widget,generation);
@@ -107,14 +107,14 @@ public class LauncherReturnRobolectricTest {
   }
 
   @Test public void explicitHomeTargetIsAlsoIdempotent() {
-    PageRecord old=a.page;Object widget=a.dataTv;int generation=a.pageGen;
+    PageRecord old=a.page;Object widget=a.dataTv;int generation=a.page.generation;
     controller.pause().newIntent(homeIntent().putExtra("openTab","home")).resume();
     assertRetained(old,widget,generation);
     pressHome();assertRetained(old,widget,generation);
   }
 
   @Test public void closingUnchangedControlPanelThenHomeKeepsWidgets() {
-    PageRecord old=a.page;Object widget=a.dataTv;int generation=a.pageGen;
+    PageRecord old=a.page;Object widget=a.dataTv;int generation=a.page.generation;
     LauncherControls.open((android.content.Context)a,"general");
     android.app.Dialog dialog=org.robolectric.shadows.ShadowDialog.getLatestDialog();
     assertNotNull(dialog);assertTrue(dialog.isShowing());dialog.dismiss();
@@ -130,12 +130,12 @@ public class LauncherReturnRobolectricTest {
     controller.pause().newIntent(homeIntent()).resume();
     assertNotSame(old,a.page);assertTrue(old.destroyed);
     assertEquals(DataUnits.G,DataUnits.unit(a.sp,DataUnits.DEFAULT_ID));
-    PageRecord updated=a.page;Object widget=a.dataTv;int generation=a.pageGen;
+    PageRecord updated=a.page;Object widget=a.dataTv;int generation=a.page.generation;
     pressHome();assertRetained(updated,widget,generation);
   }
 
   @Test public void tvPublicationBookkeepingDoesNotResetHome() {
-    PageRecord old=a.page;Object widget=a.dataTv;int generation=a.pageGen;
+    PageRecord old=a.page;Object widget=a.dataTv;int generation=a.page.generation;
     a.sp.edit().putLong("previewChannelId",77L).commit();
     pressHome();assertRetained(old,widget,generation);
     pressHome();assertRetained(old,widget,generation);
