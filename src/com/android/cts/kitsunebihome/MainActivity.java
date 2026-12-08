@@ -1711,7 +1711,8 @@ public class MainActivity extends Activity {
           key.setSingleLine(false); key.setMaxLines(1); key.setHorizontallyScrolling(false);
           key.setGravity((i == 0 ? Gravity.LEFT : i == 2 ? Gravity.RIGHT : Gravity.CENTER) | Gravity.CENTER_VERTICAL);
           key.setPadding(3, 0, 3, 0);
-          hint.addView(key, new LinearLayout.LayoutParams(0, 23, i == 0 ? 112 : i == 1 ? 40 : 88));
+          // Fixed center key and equal side cells keep OK and both dividers screen-centered.
+          hint.addView(key, new LinearLayout.LayoutParams(i == 1 ? 40 : 0, 23, i == 1 ? 0 : 1));
         } else hint.addView(key, new LinearLayout.LayoutParams(0, -2, 1));
       }
       hint.setVisibility(View.VISIBLE); immersiveHint(true); if(statusIp!=null)statusIp.refresh(); return;

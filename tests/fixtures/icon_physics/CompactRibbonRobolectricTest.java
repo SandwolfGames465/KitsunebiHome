@@ -16,7 +16,7 @@ public class CompactRibbonRobolectricTest extends CompactLayoutRobolectricTest {
     assertEquals("Notifications",label(0).getText().toString());assertEquals("OK",label(1).getText().toString());assertEquals("Settings",label(2).getText().toString());
     for(int i=0;i<3;i++){
       TextView v=label(i);LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)v.getLayoutParams();
-      assertEquals(0,p.width);assertEquals(i==0?112f:i==1?40f:88f,p.weight,0f);assertEquals(23,p.height);assertFalse("label must not be a D-pad destination",v.isFocusable());
+      assertEquals(i==1?40:0,p.width);assertEquals(i==1?0f:1f,p.weight,0f);assertEquals(23,p.height);assertFalse("label must not be a D-pad destination",v.isFocusable());
     }
     assertTrue(label(0).isClickable());assertFalse(label(1).isClickable());assertTrue(label(2).isClickable());
   }
