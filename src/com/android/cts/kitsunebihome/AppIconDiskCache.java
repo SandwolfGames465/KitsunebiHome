@@ -25,6 +25,9 @@ class AppIconDiskCache {
     if(shared==null)shared=new AppIconDiskCache(context,MAX_BYTES,MAX_ENTRIES);return shared;
   }
   final Context context;final long maxBytes;final int maxEntries;
+  final String filename;
+  final Handler main=new Handler(Looper.getMainLooper());
+  final Set<Runnable> retries=Collections.newSetFromMap(new WeakHashMap<Runnable,Boolean>());
   final ScheduledThreadPoolExecutor writer=new ScheduledThreadPoolExecutor(1,r->new Thread(r,"launcher-icon-disk"));
   static final class Revision {
     final long value;final boolean dirty;
@@ -63,7 +66,11 @@ class AppIconDiskCache {
   byte[] probe;
   final int order=ByteOrder.nativeOrder()==ByteOrder.LITTLE_ENDIAN?1:2;
   AppIconDiskCache(Context context,long bytes,int entries) {
-    this.context=context.getApplicationContext();maxBytes=Math.min(bytes,MAX_BYTES);maxEntries=Math.min(entries,MAX_ENTRIES);
+    this(context,bytes,entries,"Icons.db");
+  }
+  AppIconDiskCache(Context context,long bytes,int entries,String filename) {
+    if(!filename.equals("Icons.db")&&!filename.equals("Channelogos.db"))throw new IllegalArgumentException("Unknown raw store");
+    this.filename=filename;this.context=context.getApplicationContext();maxBytes=Math.min(bytes,MAX_BYTES);maxEntries=Math.min(entries,MAX_ENTRIES);
     writer.setRemoveOnCancelPolicy(true);writer.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
   }
   static void workerOnly(){if(Looper.myLooper()==Looper.getMainLooper())throw new IllegalStateException("Icon disk IO on main thread");}
@@ -101,8 +108,15 @@ class AppIconDiskCache {
     if(directory==null) {
       File parent=context.getCacheDir().getCanonicalFile(),next=new File(parent,DIRECTORY);
       canonical(next);if(!next.isDirectory()&&!next.mkdirs())throw new IOException("Icon cache unavailable");
-      File temporary=new File(next,"Thumbs.db.tmp");canonical(temporary);if(temporary.exists()&&!temporary.delete())throw new IOException("Stale raw snapshot");
-      migrate(new File(parent,"app-icons-png-v1"));directory=next;
+      File temporary=new File(next,filename+".tmp");canonical(temporary);if(temporary.exists()&&!temporary.delete())throw new IOException("Stale raw snapshot");
+      if(filename.equals("Icons.db")) {
+        File legacy=new File(next,"Thumbs.db"),icons=new File(next,filename),oldTemp=new File(next,"Thumbs.db.tmp");canonical(legacy);canonical(icons);canonical(oldTemp);
+        if(oldTemp.exists()&&!oldTemp.delete())throw new IOException("Stale legacy raw snapshot");
+        if(!icons.exists()&&legacy.isFile()&&!legacy.renameTo(icons))throw new IOException("Legacy raw snapshot");
+        if(icons.exists()&&legacy.exists()&&!legacy.delete())throw new IOException("Duplicate legacy raw snapshot");
+        migrate(new File(parent,"app-icons-png-v1"));
+      }
+      directory=next;
     }
     canonical(directory);return directory;
   }
@@ -121,8 +135,8 @@ class AppIconDiskCache {
   File file(String name)throws IOException {
     workerOnly();if(!name(name))throw new IOException("Invalid icon key");return container();
   }
-  File container()throws IOException {File f=new File(root(),"Thumbs.db");canonical(f);return f;}
-  File temporary()throws IOException {File f=new File(root(),"Thumbs.db.tmp");canonical(f);return f;}
+  File container()throws IOException {File f=new File(root(),filename);canonical(f);return f;}
+  File temporary()throws IOException {File f=new File(root(),filename+".tmp");canonical(f);return f;}
   synchronized byte[] probe() {
     workerOnly();
     if(probe==null) {
@@ -138,10 +152,10 @@ class AppIconDiskCache {
   Bitmap read(Key key) {
     workerOnly();State before=state.get();
     if(!valid(key,before)||before.all.dirty||before.revision(key.pkg).dirty)return null;
-    try(RawIconStore.Snapshot snapshot=new RawIconStore.Snapshot(container(),order,probe(),MAX_BYTES)) {
+    try(RawIconStore.Snapshot snapshot=new RawIconStore.Snapshot(container(),order,probe(),maxBytes)) {
       if(!allowed(before,snapshot.generation))return null;
       RawIconStore.Entry entry=snapshot.find(key.name);
-      if(entry==null||entry.width!=key.size||entry.height!=key.size)return null;
+      if(entry==null||key.size>0&&(entry.width!=key.size||entry.height!=key.size))return null;
       // Hash the bounded source payload before any Bitmap construction.
       byte[] pixels=snapshot.pixels(entry);
       Bitmap bitmap=Bitmap.createBitmap(entry.width,entry.height,Bitmap.Config.ARGB_8888);
@@ -164,15 +178,25 @@ class AppIconDiskCache {
     Pending(Key key,Bitmap bitmap,long bytes){this.key=key;this.bitmap=bitmap;this.bytes=bytes;}
   }
   /** Called only by the catalog's exact-draw callback, never by publication or decoding. */
-  void afterDraw(Key key,Bitmap bitmap) {
-    if(!valid(key)||bitmap==null||bitmap.isRecycled()||bitmap.getConfig()!=Bitmap.Config.ARGB_8888||bitmap.getWidth()!=key.size||bitmap.getHeight()!=key.size)return;
+  boolean afterDraw(Key key,Bitmap bitmap) {
+    // Invalid/unsupported work is terminal. Only bounded writer backpressure requests a retry.
+    if(!valid(key)||bitmap==null||bitmap.isRecycled()||bitmap.getConfig()!=Bitmap.Config.ARGB_8888||bitmap.getDensity()!=Bitmap.DENSITY_NONE||bitmap.getWidth()>MAX_PIXELS||bitmap.getHeight()>MAX_PIXELS||key.size>0&&(bitmap.getWidth()!=key.size||bitmap.getHeight()!=key.size))return true;
     long bytes=bitmap.getAllocationByteCount();
     synchronized(this) {
+      if(writer.isShutdown()||bytes>MAX_PENDING_BYTES)return true;
       Pending existing=pending.get(key.name);
       if(existing!=null&&!valid(existing.key)){pending.remove(key.name);pendingBytes-=existing.bytes;outstanding--;}
-      if(drawn.containsKey(bitmap)||pending.containsKey(key.name)||outstanding>=8||bytes>MAX_PENDING_BYTES-pendingBytes)return;
-      pending.put(key.name,new Pending(key,bitmap,bytes));pendingBytes+=bytes;outstanding++;drawn.put(bitmap,true);schedule();
+      if(drawn.containsKey(bitmap)||pending.containsKey(key.name))return true;
+      if(outstanding>=8||bytes>MAX_PENDING_BYTES-pendingBytes)return false;
+      pending.put(key.name,new Pending(key,bitmap,bytes));pendingBytes+=bytes;outstanding++;drawn.put(bitmap,true);schedule();return true;
     }
+  }
+  /** Weak callbacks retain neither offscreen views nor an unbounded bitmap backlog.
+   * The completed-draw owner rechecks visibility, identity and generation when capacity opens. */
+  synchronized void retry(Runnable owner) {
+    if(writer.isShutdown())return;
+    if(outstanding<8&&pendingBytes==0)main.post(owner);
+    else retries.add(owner);
   }
   synchronized void schedule() {
     if(scheduled!=null&&!scheduled.isDone()||writer.isShutdown())return;
@@ -217,7 +241,7 @@ class AppIconDiskCache {
       for(Revision r:before.packages.values())dirty|=r.dirty;
       if(additions.isEmpty()&&!dirty)return;
       File target=container(),temp=temporary();
-      try{old=new RawIconStore.Snapshot(target,order,probe(),MAX_BYTES);}catch(IOException invalid){}
+      try{old=new RawIconStore.Snapshot(target,order,probe(),maxBytes);}catch(IOException invalid){}
       if(old!=null&&!allowed(before,old.generation)){old.close();old=null;}
       if(old!=null)advance(old.latest);
       for(RawIconStore.Entry e:additions)e.recency=tick();
@@ -247,7 +271,9 @@ class AppIconDiskCache {
     finally {
       if(old!=null)try{old.close();}catch(IOException ignored){}
       try{File temp=temporary();if(temp.exists())temp.delete();}catch(IOException|RuntimeException ignored){}
-      synchronized(this){for(Pending p:batch){pendingBytes-=p.bytes;outstanding--;}if(!pending.isEmpty())schedule();}
+      List<Runnable> retry;
+      synchronized(this){for(Pending p:batch){pendingBytes-=p.bytes;outstanding--;}if(!pending.isEmpty())schedule();retry=new ArrayList<Runnable>(retries);retries.clear();}
+      for(Runnable owner:retry)main.post(owner);
     }
   }
   void checkpoint(String phase){}

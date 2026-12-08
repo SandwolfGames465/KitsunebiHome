@@ -334,41 +334,9 @@ class LiveGuide {
   }
 
   static void loadLogo(final android.app.Activity a, final String url, final ImageView iv) {
-    iv.setTag(url); iv.setImageDrawable(null);
-    if (url == null || !url.startsWith("http")) return;
-    Bitmap b = logos.get(url); if (b != null) { iv.setImageBitmap(b); return; }
-    logoWorker.execute(new Runnable() { public void run() {
-      HttpURLConnection cn = null;
-      try {
-        if (a.isFinishing() || a.isDestroyed()) return;
-        cn = (HttpURLConnection) new URL(url).openConnection();
-        cn.setConnectTimeout(8000); cn.setReadTimeout(8000);
-        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
-        try (InputStream in = cn.getInputStream()) {
-          byte[] chunk = new byte[8192]; int read;
-          while ((read = in.read(chunk)) != -1) {
-            if (bytes.size() + read > MAX_LOGO_BYTES) return;
-            bytes.write(chunk, 0, read);
-          }
-        }
-        byte[] encoded = bytes.toByteArray();
-        BitmapFactory.Options o = new BitmapFactory.Options(); o.inJustDecodeBounds = true;
-        BitmapFactory.decodeByteArray(encoded, 0, encoded.length, o);
-        if (o.outWidth <= 0 || o.outHeight <= 0) return;
-        o.inSampleSize = 1;
-        while (o.outWidth / o.inSampleSize > 128 || o.outHeight / o.inSampleSize > 128) o.inSampleSize *= 2;
-        o.inJustDecodeBounds = false;
-        final Bitmap bm = BitmapFactory.decodeByteArray(encoded, 0, encoded.length, o);
-        if (bm != null) {
-          logos.put(url, bm);
-          a.runOnUiThread(new Runnable() { public void run() {
-            if (url.equals(iv.getTag()) && iv.isAttachedToWindow() && !a.isFinishing() && !a.isDestroyed()) iv.setImageBitmap(bm);
-          }});
-        }
-      } catch (Exception | LinkageError unavailable) {
-        // Missing logos never block guide preparation or playback.
-      } finally { if (cn != null) cn.disconnect(); }
-    }});
+    iv.setTag(url);iv.setImageDrawable(null);
+    if(url==null||!url.startsWith("http"))return;
+    loadLogoCandidates(a,java.util.Collections.singletonList(url),null,iv);
   }
 
   /** Tries each candidate (http/https/content/android.resource) in order; shows fallback if none decode. */
@@ -377,19 +345,35 @@ class LiveGuide {
     iv.setTag(tag); iv.setImageDrawable(fallback);
     if (urls == null || urls.isEmpty()) return;
     final java.util.List<String> list = new java.util.ArrayList<String>(urls);
-    for (String u : list) { Bitmap hit = logos.get(u); if (hit != null) { iv.setImageBitmap(hit); return; } }
+    for (String u : list) { Bitmap hit = logos.get(u); if (hit != null) { publishLogo(a,iv,tag,u,hit,null); return; } }
     logoWorker.execute(new Runnable() { public void run() {
       for (final String u : list) {
         if (a.isFinishing() || a.isDestroyed()) return;
-        final Bitmap bm = fetchBounded(a, u);
+        ChannelLogoDiskCache store=ChannelLogoDiskCache.shared(a);
+        final AppIconDiskCache.Key key=store.key(u);
+        Bitmap restored=store.read(key);
+        final boolean diskHit=restored!=null;
+        final Bitmap bm=restored!=null?restored:fetchBounded(a,u);
         if (bm == null) continue;
+        if(diskHit)store.drawn.put(bm,true);
         logos.put(u, bm);
         a.runOnUiThread(new Runnable() { public void run() {
-          if (tag.equals(iv.getTag()) && iv.isAttachedToWindow() && !a.isFinishing() && !a.isDestroyed()) iv.setImageBitmap(bm);
+          if (tag.equals(iv.getTag()) && iv.isAttachedToWindow() && !a.isFinishing() && !a.isDestroyed()) publishLogo(a,iv,tag,u,bm,diskHit?null:key);
         }});
         return;
       }
     }});
+  }
+
+  static void publishLogo(final android.app.Activity a,final ImageView view,final Object tag,final String url,final Bitmap bitmap,final AppIconDiskCache.Key key) {
+    final ChannelLogoDiskCache store=ChannelLogoDiskCache.shared(a);
+    if(key!=null){store.publish(a,view,tag,bitmap,key);return;}
+    view.setImageBitmap(bitmap);
+    if(store.drawn.containsKey(bitmap))return;
+    logoWorker.execute(()->{
+      final AppIconDiskCache.Key identity=store.key(url);
+      a.runOnUiThread(()->{if(tag.equals(view.getTag())&&view.isAttachedToWindow()&&!a.isFinishing()&&!a.isDestroyed())store.publish(a,view,tag,bitmap,identity);});
+    });
   }
 
   static Bitmap fetchBounded(android.content.Context c, String u) {
@@ -412,8 +396,10 @@ class LiveGuide {
       if (o.outWidth <= 0 || o.outHeight <= 0) return null;
       o.inSampleSize = 1;
       while (o.outWidth / o.inSampleSize > 128 || o.outHeight / o.inSampleSize > 128) o.inSampleSize *= 2;
-      o.inJustDecodeBounds = false;
-      return BitmapFactory.decodeByteArray(enc, 0, enc.length, o);
+      o.inJustDecodeBounds = false;o.inPreferredConfig=Bitmap.Config.ARGB_8888;o.inScaled=false;
+      Bitmap bitmap=BitmapFactory.decodeByteArray(enc,0,enc.length,o);
+      if(bitmap!=null)bitmap.setDensity(Bitmap.DENSITY_NONE);
+      return bitmap;
     } catch (Exception | LinkageError e) { return null; }
     finally { if (cn != null) cn.disconnect(); }
   }

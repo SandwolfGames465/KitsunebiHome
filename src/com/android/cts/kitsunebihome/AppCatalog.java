@@ -220,7 +220,7 @@ final class AppCatalog {
   }
   /** Holds the same catalog-owned immutable-after-render bitmap, never a converted copy.
    * BitmapDrawable.draw returning is a completed software draw/recording, not GPU scanout. */
-  final class DrawnIcon extends BitmapDrawable {
+  final class DrawnIcon extends BitmapDrawable implements Runnable {
     final WeakReference<ImageView> target;
     final AppIconDiskCache.Key diskKey;
     final String key;final int token;
@@ -237,11 +237,14 @@ final class AppCatalog {
       }
       return true;
     }
+    public void run() {
+      if(!accepted&&current(target.get())){accepted=disk.afterDraw(diskKey,getBitmap());if(!accepted)disk.retry(this);}
+    }
     @Override public void draw(Canvas canvas) {
       ImageView view=target.get();Rect clip=new Rect();
       boolean eligible=!accepted&&current(view)&&canvas.getClipBounds(clip)&&Rect.intersects(clip,getBounds())&&getAlpha()>0;
       super.draw(canvas);
-      if(eligible&&current(view)){accepted=true;disk.afterDraw(diskKey,getBitmap());}
+      if(eligible&&current(view))run();
     }
   }
   final class IconJob implements Runnable {

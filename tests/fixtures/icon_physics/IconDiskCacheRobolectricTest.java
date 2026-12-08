@@ -18,7 +18,7 @@ import org.junit.runner.RunWith;
 import org.robolectric.*;
 import org.robolectric.annotation.*;
 
-/** Original testcase identities retained; format-specific assertions now exercise Thumbs.db.
+/** Original testcase identities retained; format-specific assertions now exercise Icons.db.
  * Direct afterDraw calls simulate the catalog callback only in storage unit tests.
  * Catalog integration tests must actually attach and draw the bound ImageView. */
 @RunWith(RobolectricTestRunner.class)
@@ -108,7 +108,7 @@ public class IconDiskCacheRobolectricTest {
     AppIconDiskCache.Key freshKey=bg(()->fresh.key(f,64,"configuration-A"));assertEquals(k.name,freshKey.name);
     Bitmap restored=bg(()->fresh.read(freshKey));assertNotNull(restored);assertTrue(source.sameAs(restored));assertEquals(Bitmap.DENSITY_NONE,restored.getDensity());
     ByteBuffer a=ByteBuffer.allocate(source.getByteCount()),b=ByteBuffer.allocate(restored.getByteCount());source.copyPixelsToBuffer(a);restored.copyPixelsToBuffer(b);assertArrayEquals(a.array(),b.array());
-    assertEquals(1,bg(()->disk.root().list().length).intValue());assertEquals("Thumbs.db",file().getName());fresh.writer.shutdownNow();
+    assertEquals(1,bg(()->disk.root().list().length).intValue());assertEquals("Icons.db",file().getName());fresh.writer.shutdownNow();
   }
   @Test public void fullIdentitySeparatesPackageProfileVersionUpdateSplitsSizeDensityAndConfig()throws Exception{
     Fake f=app("identity");String original=key(f,80).name;assertNotEquals(original,key(f,81).name);
@@ -219,7 +219,7 @@ public class IconDiskCacheRobolectricTest {
   }
   @Test public void symlinkAndPathEscapeAreMissesAndNeverReadOrDeleteTarget()throws Exception{
     Fake f=app("symlink");AppIconDiskCache.Key key=key(f,32);File root=bg(()->disk.root());File outside=bg(()->File.createTempFile("private-outside-",".txt",context.getCacheDir()));
-    bg(()->{try(OutputStream out=new FileOutputStream(outside)){out.write(new byte[]{1,2,3});}java.nio.file.Files.createSymbolicLink(new File(root,"Thumbs.db").toPath(),outside.toPath());return null;});
+    bg(()->{try(OutputStream out=new FileOutputStream(outside)){out.write(new byte[]{1,2,3});}java.nio.file.Files.createSymbolicLink(new File(root,"Icons.db").toPath(),outside.toPath());return null;});
     assertNull(read(key));assertEquals(3,outside.length());assertTrue(outside.exists());disk.afterDraw(key,bitmap(32,Color.GREEN));flush();assertEquals(3,outside.length());
   }
 }
