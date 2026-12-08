@@ -189,7 +189,7 @@ public class LiveTabGateRobolectricTest {
   @Test public void navigationSkipsHiddenTabAndReincludesItOnRefresh() {boot();a.select("music");assertEquals("apps",a.neighbor(1));slot(0,true);reload();assertEquals("livetv",a.neighbor(1));}
   @Test public void resumeRestoresGatedTabWithoutSavingFilteredOrder() {boot();controller.pause();slot(0,true);controller.resume();drain();visible(true);controller.pause();slot(0,false);controller.resume();drain();visible(false);assertEquals(SAVED,saved());}
   @Test public void zeroConfigControlPanelSettingsAndPlaylistEditorRemainReachable() {
-    boot();boolean offered=false;for(LauncherControls.MenuEntry entry:LauncherControls.topLevelModel(app))if("live".equals(entry.section))offered=true;assertTrue(offered);
+    boot();boolean offered=false;for(LauncherControls.MenuEntry entry:LauncherControls.kitsunebiModel(app))if("live".equals(entry.section))offered=true;assertTrue(offered);
     LauncherControls.open(a,"live");assertNotNull(find(dialog().getWindow().getDecorView(),"Live TV Settings"));click("Playlist slots");
     List<EditText> fields=new ArrayList<EditText>();edits(dialog().getWindow().getDecorView(),fields);assertEquals(6,fields.size());fields.get(4).setText("https://unreachable.invalid/third.m3u");click("Save");reload();visible(true);assertEquals(2,a.tabs.indexOf("livetv"));assertEquals(SAVED,saved());
   }

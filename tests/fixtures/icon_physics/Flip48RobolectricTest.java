@@ -43,7 +43,7 @@ public class Flip48RobolectricTest extends CompactLayoutRobolectricTest {
   }
   @Test public void movedActionsExistOnceOnlyAndKeepOriginalDialogs() {
     int more=0,order=0;
-    for(LauncherControls.MenuEntry e:LauncherControls.topLevelModel(a)) {
+    for(LauncherControls.MenuEntry e:LauncherControls.kitsunebiModel(a)) {
       if("getMoreApps".equals(e.section))more++;if("appsOrder".equals(e.section))order++;
     }
     assertEquals(1,more);assertEquals(1,order);
@@ -58,7 +58,7 @@ public class Flip48RobolectricTest extends CompactLayoutRobolectricTest {
     LinearLayout cell=(LinearLayout)a.cell(a.getApplicationInfo(),0);
     assertEquals(a.dp(32),cell.getChildAt(0).getLayoutParams().width);
     assertEquals(1,((TextView)cell.getChildAt(1)).getMaxLines());
-    for(LauncherControls.MenuEntry e:LauncherControls.topLevelModel(a)) {
+    for(LauncherControls.MenuEntry e:LauncherControls.kitsunebiModel(a)) {
       assertNotEquals("getMoreApps",e.section);assertNotEquals("appsOrder",e.section);
     }
     a.land=false;a.updateHint();assertEquals(14f,((TextView)a.hint.getChildAt(0)).getTextSize(),0f);

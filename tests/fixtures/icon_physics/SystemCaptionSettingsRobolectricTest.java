@@ -32,11 +32,18 @@ public class SystemCaptionSettingsRobolectricTest {
   @Test public void captionIntentWhenResolvable(){resolveCaption();SystemCaptionSettings.open(a);assertAction(Settings.ACTION_CAPTIONING_SETTINGS);}
   @Test public void accessibilityFallback(){SystemCaptionSettings.open(a);assertAction(Settings.ACTION_ACCESSIBILITY_SETTINGS);}
   @Test public void actualTopLevelRoute(){
-    resolveCaption();boolean found=false;
-    for(LauncherControls.MenuEntry e:LauncherControls.topLevelModel(a))if("Closed Captions".equals(e.label)){
-      found=true;assertEquals("captions",e.section);LauncherControls.open(a,e.section);
-    }
-    assertTrue(found);assertAction(Settings.ACTION_CAPTIONING_SETTINGS);
+    resolveCaption();
+    for(LauncherControls.MenuEntry e:LauncherControls.topLevelModel(a))assertNotEquals("captions",e.section);
+    for(LauncherControls.MenuEntry e:LauncherControls.kitsunebiModel(a))assertNotEquals("captions",e.section);
+    LauncherControls.open(a,"kitsunebi");
+    assertTrue(clickLabel(OsdDialog.OPEN.get(OsdDialog.OPEN.size()-1).body,"Live TV Settings"));
+    assertTrue(click(OsdDialog.OPEN.get(OsdDialog.OPEN.size()-1).body));
+    assertAction(Settings.ACTION_CAPTIONING_SETTINGS);
+  }
+  boolean clickLabel(View v,String label){
+    if(v instanceof TextView && label.contentEquals(((TextView)v).getText()))return v.performClick();
+    if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)if(clickLabel(g.getChildAt(i),label))return true;}
+    return false;
   }
   boolean click(View v){
     if(v instanceof TextView && "Closed Captions...".contentEquals(((TextView)v).getText()))return v.performClick();

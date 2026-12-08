@@ -101,7 +101,7 @@ final class LauncherControls {
     });
   }
 
-  /** One row of the top-level menu. section is a GlobalOsd section id ("system" has none and opens Android settings). */
+  /** One row of a settings menu. section is a GlobalOsd section id ("system" has none and opens Android settings). */
   static final class MenuEntry {
     final String label, section;
     MenuEntry(String label, String section) { this.label = label; this.section = section; }
@@ -111,6 +111,14 @@ final class LauncherControls {
   static java.util.List<MenuEntry> topLevelModel(android.content.Context c) {
     java.util.List<MenuEntry> m = new java.util.ArrayList<MenuEntry>();
     m.add(new MenuEntry("System Settings", "system"));
+    m.add(new MenuEntry("Kitsunebi Settings", "kitsunebi"));
+    if (SoftmodSettings.granted(c)) m.add(new MenuEntry("Softmod Settings", "softmod"));
+    return m;
+  }
+
+  /** Launcher-specific entries retain their existing routes and per-device conditions. */
+  static java.util.List<MenuEntry> kitsunebiModel(Context c) {
+    java.util.List<MenuEntry> m = new java.util.ArrayList<MenuEntry>();
     m.add(new MenuEntry("General Settings", "general"));
     if (compactAppsActions(c)) {
       m.add(new MenuEntry("Get More Apps", "getMoreApps"));
@@ -121,11 +129,23 @@ final class LauncherControls {
     if (NativeSettings.amlogic(c) != null) m.add(new MenuEntry("AmLogic Settings", "amlogic"));
     m.add(new MenuEntry("Tab Management", "tabs"));
     m.add(new MenuEntry("Live TV Settings", "live"));
-    m.add(new MenuEntry("Closed Captions", "captions"));
     m.add(new MenuEntry("Libraries & Paths", "libraries"));
     m.add(new MenuEntry("File Manager Settings", "files"));
-    if (SoftmodSettings.granted(c)) m.add(new MenuEntry(SoftmodSettings.LABEL, "softmod"));
     return m;
+  }
+
+  private static void kitsunebiSettings(final Context a) {
+    final java.util.List<MenuEntry> entries = kitsunebiModel(a);
+    String[] labels = new String[entries.size()];
+    for (int i = 0; i < labels.length; i++) labels[i] = entries.get(i).label;
+    OsdDialog dialog = new OsdDialog.Builder(a).setTitle("Kitsunebi Settings")
+      .setItems(labels, new DialogInterface.OnClickListener() {
+        public void onClick(DialogInterface d, int which) { open(a, entries.get(which).section); }
+      }).setNegativeButton("Back", null).create();
+    for (int i = 0; i < entries.size(); i++)
+      if ("updater".equals(entries.get(i).section))
+        UpdaterBadge.bindEntry((TextView) dialog.body.getChildAt(i), entries.get(i).label);
+    dialog.show();
   }
 
   static boolean compactAppsActions(Context c) {
@@ -136,6 +156,7 @@ final class LauncherControls {
   /** Opens a section by id. Unknown ids do nothing. Softmod is re-checked at selection time. */
   static void open(final Context a, String section) {
     if ("system".equals(section)) NativeSettings.launch(a, new Intent(android.provider.Settings.ACTION_SETTINGS));
+    else if ("kitsunebi".equals(section)) kitsunebiSettings(a);
     else if ("general".equals(section)) general(a);
     else if (("getMoreApps".equals(section) || "appsOrder".equals(section)) && compactAppsActions(a)) launcherAction(a, section);
     else if ("updater".equals(section)) UpdaterSettings.show(a, UpdaterController.get(a));

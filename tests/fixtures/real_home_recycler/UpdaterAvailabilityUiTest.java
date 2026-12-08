@@ -83,14 +83,15 @@ public class UpdaterAvailabilityUiTest {
     }
     @Test public void topLevelControlPanelHasUpdaterWithoutDroppingExistingRoutes(){
         int count=0;boolean general=false,live=false;
-        for(LauncherControls.MenuEntry e:LauncherControls.topLevelModel(app)){
+        for(LauncherControls.MenuEntry e:LauncherControls.topLevelModel(app))assertNotEquals("updater",e.section);
+        for(LauncherControls.MenuEntry e:LauncherControls.kitsunebiModel(app)){
             if("updater".equals(e.section)){count++;assertEquals(UpdaterSettings.LABEL,e.label);}
             general|="general".equals(e.section);live|="live".equals(e.section);
         }
         assertEquals(1,count);assertTrue(general);assertTrue(live);assertTrue(GlobalOsd.allowedSection("updater"));
     }
     TextView row(View v){
-        if(v instanceof TextView&&UpdaterSettings.LABEL.contentEquals(((TextView)v).getText()))return(TextView)v;
+        if(v instanceof TextView&&"Kitsunebi Settings".contentEquals(((TextView)v).getText()))return(TextView)v;
         if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++){TextView t=row(g.getChildAt(i));if(t!=null)return t;}}
         return null;
     }

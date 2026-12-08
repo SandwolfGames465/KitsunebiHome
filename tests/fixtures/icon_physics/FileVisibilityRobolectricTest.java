@@ -50,7 +50,7 @@ public class FileVisibilityRobolectricTest {
     Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.SYSTEM_ALERT_WINDOW);
     Activity a=Robolectric.buildActivity(Activity.class).setup().get();
     try {
-      boolean found=false;for(LauncherControls.MenuEntry e:LauncherControls.topLevelModel(a))if("File Manager Settings".equals(e.label)){assertEquals("files",e.section);found=true;}
+      boolean found=false;for(LauncherControls.MenuEntry e:LauncherControls.kitsunebiModel(a))if("File Manager Settings".equals(e.label)){assertEquals("files",e.section);found=true;}
       assertTrue(found);assertTrue(GlobalOsd.allowedSection("files"));assertFalse(a.getSharedPreferences("k",0).getBoolean(FileVisibility.KEY,false));
       LauncherControls.open(a,"files");assertFalse(OsdDialog.OPEN.isEmpty());
       assertTrue(click(OsdDialog.OPEN.get(OsdDialog.OPEN.size()-1).getWindow().getDecorView()));

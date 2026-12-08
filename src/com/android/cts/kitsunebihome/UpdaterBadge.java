@@ -14,13 +14,16 @@ final class UpdaterBadge implements View.OnAttachStateChangeListener,Runnable {
     static final CopyOnWriteArrayList<UpdaterBadge> ACTIVE=new CopyOnWriteArrayList<UpdaterBadge>();
     final View view;
     final boolean menu;
+    final String label;
     boolean attached,registered,shown,initialized;
     final ContentObserver observer=new ContentObserver(MAIN){
         @Override public void onChange(boolean self){if(attached)UpdaterAvailability.refresh(view.getContext());}
     };
-    UpdaterBadge(View v,boolean m){view=v;menu=m;v.addOnAttachStateChangeListener(this);if(v.isAttachedToWindow())onViewAttachedToWindow(v);}
+    UpdaterBadge(View v,boolean m){this(v,m,m?"Launcher menu":UpdaterSettings.LABEL);}
+    UpdaterBadge(View v,boolean m,String base){view=v;menu=m;label=base;v.addOnAttachStateChangeListener(this);if(v.isAttachedToWindow())onViewAttachedToWindow(v);}
     static void bindMenu(View v){new UpdaterBadge(v,true);}
     static void bindEntry(TextView v){new UpdaterBadge(v,false);}
+    static void bindEntry(TextView v,String label){new UpdaterBadge(v,false,label);}
     static void changed(){MAIN.post(new Runnable(){public void run(){for(UpdaterBadge b:ACTIVE)b.run();}});}
     @Override public void onViewAttachedToWindow(View v){
         if(attached)return;attached=true;ACTIVE.add(this);
@@ -35,7 +38,7 @@ final class UpdaterBadge implements View.OnAttachStateChangeListener,Runnable {
     public void run(){
         if(!attached)return;
         boolean pending=UpdaterAvailability.pending;
-        String base=menu?"Launcher menu":UpdaterSettings.LABEL;
+        String base=label;
         if(initialized&&shown==pending)return;
         view.setContentDescription(base+(pending?", updates available":""));
         initialized=true;
