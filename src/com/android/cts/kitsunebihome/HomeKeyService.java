@@ -75,6 +75,23 @@ public class HomeKeyService extends AccessibilityService {
   }
 
   /** Mouse input yields to the OSD, key learning, Blank Screen and interrupts: held state dies, tails are still swallowed. */
+  /** Flip RSK: DOWN and short UP pass through untouched; a held RSK toggles mouse mode (initial DOWN already delivered). */
+  private boolean rskTracking, rskToggled; private long rskDownTime;
+  boolean rskHold(KeyEvent e, boolean up) {
+    if (Build.VERSION.SDK_INT < 24 || !CompactClass.is(this) || CompactKeyMap.index(this, e) != 1) { rskTracking = false; rskToggled = false; return false; }
+    if (e.getAction() == KeyEvent.ACTION_DOWN) {
+      if (e.getRepeatCount() == 0) { rskTracking = true; rskToggled = false; rskDownTime = e.getDownTime(); return false; }
+      if (!rskTracking || e.getDownTime() != rskDownTime) return false;
+      if (rskToggled) return true;
+      boolean longHeld = (e.getFlags() & KeyEvent.FLAG_LONG_PRESS) != 0
+        || e.getEventTime() - rskDownTime >= android.view.ViewConfiguration.getLongPressTimeout();
+      if (!longHeld) return false; // early auto-repeats are still a short press
+      rskToggled = true; if (mouse) exitMouse(); else enterMouse(); return true;
+    }
+    if (up && rskTracking && e.getDownTime() == rskDownTime) { boolean t = rskToggled; rskTracking = false; rskToggled = false; return t; } // canceled UP of a short press also passes through
+    return false;
+  }
+
   void suspendMouse() {
     for (int i = 0; i < owned.size(); i++) owned.get(i).live = false;
     ticking = false; edgeSince = 0; h.removeCallbacks(tickR);
@@ -111,6 +128,7 @@ public class HomeKeyService extends AccessibilityService {
     int k = e.getKeyCode(); boolean up = e.getAction() == KeyEvent.ACTION_UP;
     Owned own = findOwned(e);
     if (own != null) return ownedEvent(e, own);
+    if (rskHold(e, up)) return true;
     String a = RemoteMap.actionFor(this, e);
     OsdDialog.revalidateAll();
     if ((GlobalOsd.visible() && GlobalOsd.revalidate(this)) || OsdDialog.visible()) {
