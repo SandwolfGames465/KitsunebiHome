@@ -1075,7 +1075,7 @@ public class MainActivity extends Activity {
     c.setPadding(dp(4), dp(6), dp(4), dp(6)); c.setFocusable(true); c.setClickable(true); c.setBackground(focusBg(0));
     ImageView iv = new ImageView(this);
     int s = dp(c instanceof PhonePortraitCell ? 60 : land ? 56 : 48); c.addView(iv, new LinearLayout.LayoutParams(s, s));
-    TextView t = new TextView(this); t.setText(catalog().label(a)); t.setTextSize(land ? 14 : 12); t.setMaxLines(1); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    TextView t = new TextView(this); t.setText(catalog().label(a)); t.setTextSize(c instanceof PhonePortraitCell ? 13.5f : land ? 14 : 12); t.setMaxLines(1); t.setEllipsize(android.text.TextUtils.TruncateAt.END);
     t.setGravity(Gravity.CENTER); t.setTextColor(0xffffffff); shadow(t); c.addView(t, new LinearLayout.LayoutParams(-1, -2));
     }
     styleTabletCell(c, false);

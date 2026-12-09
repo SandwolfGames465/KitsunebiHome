@@ -48,7 +48,7 @@ abstract class IconSurface {
       c.setPadding(a.dp(4),a.dp(6),a.dp(4),a.dp(6));c.setFocusable(true);c.setClickable(true);c.setBackground(a.focusBg(0));
       TextView icon=new TextView(a);icon.setText("\uD83D\uDCC1");icon.setTextSize(a.land?36:32);icon.setGravity(Gravity.CENTER);
       int size=a.dp(c instanceof PhonePortraitCell?60:a.land?56:48);c.addView(icon,new LinearLayout.LayoutParams(size,size));
-      TextView title=new TextView(a);title.setText(IconLayout.name(item.key));title.setTextSize(a.land?14:12);title.setTextColor(-1);title.setMaxLines(1);title.setGravity(Gravity.CENTER);a.shadow(title);
+      TextView title=new TextView(a);title.setText(IconLayout.name(item.key));title.setTextSize(c instanceof PhonePortraitCell?13.5f:a.land?14:12);title.setTextColor(-1);title.setMaxLines(1);title.setGravity(Gravity.CENTER);a.shadow(title);
       if(c instanceof PhonePortraitCell)title.setEllipsize(android.text.TextUtils.TruncateAt.END);
       c.addView(title,new LinearLayout.LayoutParams(-1,-2));v=c;
     }else {

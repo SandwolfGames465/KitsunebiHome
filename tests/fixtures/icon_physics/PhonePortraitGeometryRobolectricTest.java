@@ -65,7 +65,7 @@ public class PhonePortraitGeometryRobolectricTest {
  void cell(LinearLayout cell,int size){
   assertTrue(cell instanceof PhonePortraitCell);
   assertEquals(size,cell.getChildAt(0).getMeasuredWidth());assertEquals(size,cell.getChildAt(0).getMeasuredHeight());
-  TextView label=(TextView)cell.getChildAt(1);assertEquals(12*a.getResources().getDisplayMetrics().scaledDensity,label.getTextSize(),.01);
+  TextView label=(TextView)cell.getChildAt(1);assertEquals(13.5f*a.getResources().getDisplayMetrics().scaledDensity,label.getTextSize(),.01);
   assertEquals(1,label.getMaxLines());assertEquals(android.text.TextUtils.TruncateAt.END,label.getEllipsize());
   assertEquals(a.dp(4),cell.getPaddingLeft());assertEquals(a.dp(4),cell.getPaddingRight());
   assertEquals(a.dp(6),cell.getPaddingTop());assertEquals(a.dp(6),cell.getPaddingBottom());
@@ -115,7 +115,7 @@ public class PhonePortraitGeometryRobolectricTest {
   g.rv.setPadding(a.dp(8),g.rv.getPaddingTop(),a.dp(8),g.rv.getPaddingBottom());layout();fitted(first(g));
   c=(LinearLayout)a.bindGridCell(null,a.getApplicationInfo(),false);int row=a.dp(55);c.measure(exact(a.dp(76)),exact(row));
   TextView label=(TextView)c.getChildAt(1);assertEquals(row-a.dp(12)-label.getMeasuredHeight(),c.getChildAt(0).getMeasuredHeight());
-  assertEquals(12*a.getResources().getDisplayMetrics().scaledDensity,label.getTextSize(),.01);
+  assertEquals(13.5f*a.getResources().getDisplayMetrics().scaledDensity,label.getTextSize(),.01);
  }
  @Test public void pinnedShortcutAndFolderGlyphUseHomeGeometryNotDockGeometry() throws Exception {
   start();String key=HomeShortcuts.stage(a,new JSONObject().put("label","Pinned activity").put("intent",new Intent(Intent.ACTION_VIEW).toUri(Intent.URI_INTENT_SCHEME)));
@@ -128,10 +128,11 @@ public class PhonePortraitGeometryRobolectricTest {
   LinearLayout dock=(LinearLayout)a.page.dock.slots.get(0);assertFalse(dock instanceof PhonePortraitCell);assertEquals(a.dp(48),dock.getChildAt(0).getLayoutParams().width);
   LinearLayout recent=(LinearLayout)a.cell(a.getApplicationInfo(),a.dp(84));assertFalse(recent instanceof PhonePortraitCell);assertEquals(a.dp(48),recent.getChildAt(0).getLayoutParams().width);
  }
+ // Legacy method name is retained for baseline testcase identity. The label is now 13.5sp (measured against Samsung reference, see phonelabel-measure-report.md).
  @Test public void fontScalingNeverShrinksThe12spLabel() throws Exception {
   start();a.getResources().getDisplayMetrics().scaledDensity=3;
   LinearLayout c=(LinearLayout)a.bindGridCell(null,a.getApplicationInfo(),false);c.measure(exact(a.dp(76)),exact(a.dp(85)));
-  TextView t=(TextView)c.getChildAt(1);assertEquals(36,t.getTextSize(),.01);
+  TextView t=(TextView)c.getChildAt(1);assertEquals(40.5f,t.getTextSize(),.01);
   assertEquals(Math.min(a.dp(60),a.dp(85)-a.dp(12)-t.getMeasuredHeight()),c.getChildAt(0).getMeasuredHeight());
  }
  @Test @Config(qualifiers="sw600dp-w600dp-h1024dp-port-mdpi") public void tabletKeepsExistingColumnsIconsAndLabels() throws Exception {

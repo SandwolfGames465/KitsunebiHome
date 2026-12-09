@@ -301,7 +301,7 @@ public class TabletSizingRobolectricTest {
     for(int sw:new int[]{320,411}){
       start(sw,240,false,Math.round(sw*1.5f),1280,false);assertNull(a.tablet);
       assertEquals(4,a.homeAppsCols());LinearLayout cell=firstCell();
-      assertEquals(a.dp(60),cell.getChildAt(0).getWidth());assertEquals(12*a.getResources().getDisplayMetrics().scaledDensity,((TextView)cell.getChildAt(1)).getTextSize(),0.01f);assertEquals(0,cell.getMinimumHeight());stop();
+      assertEquals(a.dp(60),cell.getChildAt(0).getWidth());assertEquals(13.5f*a.getResources().getDisplayMetrics().scaledDensity,((TextView)cell.getChildAt(1)).getTextSize(),0.01f);assertEquals(0,cell.getMinimumHeight());stop();
     }
   }
 }
