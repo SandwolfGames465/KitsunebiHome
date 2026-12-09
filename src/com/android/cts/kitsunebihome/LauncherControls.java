@@ -113,6 +113,7 @@ final class LauncherControls {
     m.add(new MenuEntry("System Settings", "system"));
     m.add(new MenuEntry("Kitsunebi Settings", "kitsunebi"));
     if (SoftmodSettings.granted(c)) m.add(new MenuEntry("Softmod Settings", "softmod"));
+    m.add(new MenuEntry(AccessibilitySettings.LABEL, "accessibility"));
     return m;
   }
 
@@ -167,6 +168,7 @@ final class LauncherControls {
     else if ("live".equals(section)) liveSettings(a);
     else if ("libraries".equals(section)) LibrarySettings.show(a);
     else if ("files".equals(section)) fileSettings(a);
+    else if ("accessibility".equals(section)) AccessibilitySettings.show(a);
     else if ("softmod".equals(section)) { if (SoftmodSettings.granted(a)) SoftmodSettings.show(a); }
   }
   static void open(final MainActivity a, View anchor, String section) { open((Context) a, section); }

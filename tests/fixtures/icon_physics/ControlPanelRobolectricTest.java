@@ -39,11 +39,11 @@ public class ControlPanelRobolectricTest {
  @Test public void exactlyThreeApprovedTopLevelEntriesWhenGranted(){
   shadowOf(app).grantPermissions(SecureSettingsAccess.WRITE_SECURE);
   List<LauncherControls.MenuEntry> m=LauncherControls.topLevelModel(app);
-  assertEquals(Arrays.asList("system","kitsunebi","softmod"),sections(m));
-  assertEquals("System Settings",m.get(0).label);assertEquals("Kitsunebi Settings",m.get(1).label);assertEquals("Softmod Settings",m.get(2).label);
+  assertEquals(Arrays.asList("system","kitsunebi","softmod","accessibility"),sections(m));
+  assertEquals("System Settings",m.get(0).label);assertEquals("Kitsunebi Settings",m.get(1).label);assertEquals("Softmod Settings",m.get(2).label);assertEquals("Accessibility Settings",m.get(3).label);
  }
  @Test public void deniedSoftmodIsAbsentAndCannotOpen(){
-  assertEquals(Arrays.asList("system","kitsunebi"),sections(LauncherControls.topLevelModel(app)));
+  assertEquals(Arrays.asList("system","kitsunebi","accessibility"),sections(LauncherControls.topLevelModel(app)));
   LauncherControls.open(app,"softmod");assertTrue(OsdDialog.OPEN.isEmpty());
  }
  @Test public void staleSoftmodSelectionRechecksPermission(){
