@@ -67,6 +67,27 @@ final class GlobalOsd {
 
   private GlobalOsd(Context c) { ctx = c; wm = (WindowManager) c.getSystemService(Context.WINDOW_SERVICE); }
 
+  /** Blank rows of space kept between the last entry and Close. */
+  static final int BLANK_ROWS = 1;
+  /** Approved total is six rows: four action entries (System, Kitsunebi, Softmod, Accessibility), one blank row, and Close. Reserved now so the card does not resize when Accessibility lands; without the Softmod grant the extra space stays blank. */
+  static final int ACTION_SLOTS = 4;
+  /** OsdDialog.styledRow minimum height in dp. */
+  static final int OSD_ROW_DP = 52;
+  static int cardWidth(Context c) {
+    android.util.DisplayMetrics m = c.getResources().getDisplayMetrics();
+    return Math.min((int)(440 * m.density), (int)(m.widthPixels * 0.92f));
+  }
+  /** The old fixed size is now only the ceiling, so small windows clamp as before. */
+  static int cardMaxHeight(Context c) {
+    android.util.DisplayMetrics m = c.getResources().getDisplayMetrics();
+    return Math.min((int)(560 * m.density), (int)(m.heightPixels * 0.85f));
+  }
+  /** Title, padding and six row footprints (entries, blank, Close), measured at the card width, never above the ceiling. */
+  static int cardHeight(Context c, View card) {
+    card.measure(View.MeasureSpec.makeMeasureSpec(cardWidth(c), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+    return Math.min(card.getMeasuredHeight(), cardMaxHeight(c));
+  }
+
   private boolean show() {
     try {
       float d = ctx.getResources().getDisplayMetrics().density;
@@ -81,11 +102,14 @@ final class GlobalOsd {
       ScrollView scroll = new ScrollView(ctx); LinearLayout body = new LinearLayout(ctx); body.setOrientation(LinearLayout.VERTICAL);
       scroll.addView(body); panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
       softmod = SoftmodSettings.granted(ctx);
-      for (LauncherControls.MenuEntry e : LauncherControls.topLevelModel(ctx)) item(body, e.label, e.section, "system".equals(e.section) ? new Intent(Settings.ACTION_SETTINGS) : null);
+      java.util.List<LauncherControls.MenuEntry> entries = LauncherControls.topLevelModel(ctx);
+      for (LauncherControls.MenuEntry e : entries) item(body, e.label, e.section, "system".equals(e.section) ? new Intent(Settings.ACTION_SETTINGS) : null);
+      // The card is sized to its content, not the screen: six rows total: four action slots, one blank row, then Close.
+      body.setMinimumHeight(Math.max(entries.size() + BLANK_ROWS, ACTION_SLOTS + BLANK_ROWS) * (int)(OSD_ROW_DP * d + 0.5f));
       TextView close = OsdDialog.styledRow(ctx, "Close menu");
       close.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { GlobalOsd.dismiss(); OsdDialog.dismissAll(); }});
       panel.addView(close, new LinearLayout.LayoutParams(-1, -2));
-      int w = Math.min((int)(440 * d), (int)(m.widthPixels * 0.92f)), h = Math.min((int)(560 * d), (int)(m.heightPixels * 0.85f));
+      int w = cardWidth(ctx), h = cardHeight(ctx, panel);
       WindowManager.LayoutParams lp = new WindowManager.LayoutParams(w, h, OsdWindow.type(ctx),
         WindowManager.LayoutParams.FLAG_DIM_BEHIND, PixelFormat.TRANSLUCENT);
       lp.dimAmount = 0.5f; lp.gravity = Gravity.CENTER;
